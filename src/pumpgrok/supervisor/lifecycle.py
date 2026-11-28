@@ -5,7 +5,8 @@ running cycles with a virtual-time grace, ``install_signal_handlers`` maps
 SIGINT/SIGTERM to an orderly stop, and ``cancel_and_wait`` drops one task
 without leaking ``CancelledError``. ``shutdown`` stops scheduling, drains
 within 30 s, writes a ledger snapshot, flushes the JSONL export, writes
-``var/health.json`` with ``status=stopped``, and returns 0.
+``var/health.json`` with ``status=stopped``, and returns 0 on success or
+non-zero when a final write fails (HOST-06).
 
 Second signal never forces: ``request_stop`` is idempotent and only logs.
 A hard kill mid-append stays consistent via the 04-01 batch rollback
@@ -29,6 +30,7 @@ from pumpgrok.ledger.export import export_ledger
 from pumpgrok.ledger.reducer import dump_state, initial_state, reduce
 from pumpgrok.replay.clock import format_ts_utc
 from pumpgrok.supervisor.health import write_health_json
+from pumpgrok.supervisor.health_server import shutdown_exit_code
 
 if TYPE_CHECKING:
     from pumpgrok.ledger.store import LedgerStore
@@ -130,7 +132,11 @@ async def shutdown(
     trades_path: str,
     grace_s: float = SHUTDOWN_GRACE_S,
 ) -> int:
-    """Orderly shutdown: stop, drain, snapshot, export, stopped health, 0."""
+    """Orderly shutdown: stop, drain, snapshot, export, stopped health.
+
+    Snapshot/export/health-write failures are recorded in the final health
+    output and the process exits non-zero (HOST-06).
+    """
     supervisor.request_stop("shutdown")
     running = supervisor.running_tasks()
     finished, cancelled = await drain(set(running), grace_s, supervisor.clock)
@@ -138,6 +144,7 @@ async def shutdown(
 
     clock = supervisor.clock
     ts_utc = format_ts_utc(clock.now())
+    failed = False
     try:
         head = store.read(since_seq=1, limit=None)
         if head:
@@ -165,19 +172,23 @@ async def shutdown(
     except CorruptState:
         raise
     except Exception as exc:
+        failed = True
         log.warning("shutdown snapshot failed: %s", exc)
     try:
         export_ledger(store, journal_dir=journal_dir, trades_path=trades_path)
     except Exception as exc:
+        failed = True
         log.warning("shutdown export flush failed: %s", exc)
     try:
         status = supervisor.health_status()
         status["status"] = "stopped"
+        status["shutdown"] = "failed" if failed else "ok"
         write_health_json(health_path, status)
     except Exception as exc:
+        failed = True
         log.warning("shutdown health write failed: %s", exc)
     _notify_stopped(supervisor)
-    return 0
+    return shutdown_exit_code(failed)
 
 
 def _notify_stopped(supervisor: Supervisor) -> None:
