@@ -62,7 +62,7 @@ def _seq(event: Mapping[str, Any]) -> Any:
     return event.get("seq", "?")
 
 
-def halt_reason(events: Iterable[Mapping[str, Any]]) -> str | None:
+def halt_reason(events: Iterable[Any]) -> str | None:
     """Active halt reason, or None when no halt holds (last valid row wins)."""
     active: str | None = None
     for event in events:
@@ -81,7 +81,7 @@ def halt_reason(events: Iterable[Mapping[str, Any]]) -> str | None:
     return active
 
 
-def kill_reason(events: Iterable[Mapping[str, Any]]) -> str | None:
+def kill_reason(events: Iterable[Any]) -> str | None:
     """Active kill-switch reason, or None when cleared (last valid row wins)."""
     active: str | None = None
     for event in events:
@@ -102,7 +102,7 @@ def kill_reason(events: Iterable[Mapping[str, Any]]) -> str | None:
     return active
 
 
-def open_breaker_names(events: Iterable[Mapping[str, Any]]) -> tuple[str, ...]:
+def open_breaker_names(events: Iterable[Any]) -> tuple[str, ...]:
     """Breakers currently open, in first-tripped order (resets release)."""
     opened: dict[str, None] = {}
     for event in events:
@@ -122,8 +122,38 @@ def open_breaker_names(events: Iterable[Mapping[str, Any]]) -> tuple[str, ...]:
     return tuple(opened)
 
 
+def _strategy_kill_set(
+    killed: dict[str, None], event: Mapping[str, Any], strategy_id: str | None
+) -> str | None:
+    """Apply one StrategyKillSet row; a corrupt-row message, else None."""
+    payload = _payload(event)
+    if payload is None:
+        return f"corrupt StrategyKillSet row at seq {_seq(event)}"
+    name = str(payload.get("strategy_id") or "")
+    if not name:
+        return f"corrupt StrategyKillSet row at seq {_seq(event)}"
+    if strategy_id is not None and name != strategy_id:
+        return None
+    killed.setdefault(name)
+    return None
+
+
+def _strategy_kill_cleared(
+    killed: dict[str, None], event: Mapping[str, Any], strategy_id: str | None
+) -> str | None:
+    """Apply one StrategyKillCleared row; a corrupt-row message, else None."""
+    payload = _payload(event)
+    if payload is None:
+        return f"corrupt StrategyKillCleared row at seq {_seq(event)}"
+    name = str(payload.get("strategy_id", ""))
+    if strategy_id is not None and name != strategy_id:
+        return None
+    killed.pop(name, None)
+    return None
+
+
 def killed_strategy_names(
-    events: Iterable[Mapping[str, Any]], strategy_id: str | None = None
+    events: Iterable[Any], strategy_id: str | None = None
 ) -> tuple[str, ...]:
     """Strategy ids currently killed (clears release)."""
     killed: dict[str, None] = {}
@@ -131,22 +161,13 @@ def killed_strategy_names(
         if not isinstance(event, Mapping):
             continue
         kind = str(event.get("type", ""))
+        corrupt: str | None = None
         if kind == "StrategyKillSet":
-            payload = _payload(event)
-            if payload is None:
-                return (f"corrupt StrategyKillSet row at seq {_seq(event)}",)
-            name = str(payload.get("strategy_id") or "")
-            if not name:
-                return (f"corrupt StrategyKillSet row at seq {_seq(event)}",)
-            if strategy_id is None or name == strategy_id:
-                killed.setdefault(name)
+            corrupt = _strategy_kill_set(killed, event, strategy_id)
         elif kind == "StrategyKillCleared":
-            payload = _payload(event)
-            if payload is None:
-                return (f"corrupt StrategyKillCleared row at seq {_seq(event)}",)
-            name = str(payload.get("strategy_id", ""))
-            if strategy_id is None or name == strategy_id:
-                killed.pop(name, None)
+            corrupt = _strategy_kill_cleared(killed, event, strategy_id)
+        if corrupt is not None:
+            return (corrupt,)
     if strategy_id is not None:
         return (strategy_id,) if strategy_id in killed else ()
     return tuple(killed)
@@ -156,6 +177,50 @@ def _as_list(events: Any) -> list[Mapping[str, Any]]:
     if isinstance(events, list):
         return [event for event in events if isinstance(event, Mapping)]
     return []
+
+
+def _fold_halt(rows: list[Mapping[str, Any]]) -> tuple[str, str] | None:
+    """Halt source/detail pair, or None when no halt holds."""
+    halted = halt_reason(rows)
+    if halted is None:
+        return None
+    if halted.startswith("corrupt "):
+        return ("corrupt", halted)
+    return ("halt", f"halt active: {halted}")
+
+
+def _fold_kill(rows: list[Mapping[str, Any]]) -> tuple[str, str] | None:
+    """Kill-switch source/detail pair, or None when clear."""
+    killed = kill_reason(rows)
+    if killed is None:
+        return None
+    if killed.startswith("corrupt "):
+        return ("corrupt", killed)
+    return ("kill", f"kill switch active: {killed}")
+
+
+def _fold_breakers(rows: list[Mapping[str, Any]]) -> list[tuple[str, str]]:
+    """Breaker source/detail pairs in first-tripped order."""
+    pairs: list[tuple[str, str]] = []
+    for name in open_breaker_names(rows):
+        if name.startswith("corrupt "):
+            pairs.append(("corrupt", name))
+        else:
+            pairs.append((f"breaker:{name}", f"breaker open: {name}"))
+    return pairs
+
+
+def _fold_strategy_kills(
+    rows: list[Mapping[str, Any]], strategy_id: str | None
+) -> list[tuple[str, str]]:
+    """Strategy-kill source/detail pairs."""
+    pairs: list[tuple[str, str]] = []
+    for name in killed_strategy_names(rows, strategy_id):
+        if name.startswith("corrupt "):
+            pairs.append(("corrupt", name))
+        else:
+            pairs.append((f"strategy-kill:{name}", f"strategy killed: {name}"))
+    return pairs
 
 
 def fold_stop_events(
@@ -168,37 +233,21 @@ def fold_stop_events(
     sources: list[str] = []
     details: list[str] = []
 
-    halted = halt_reason(rows)
+    halted = _fold_halt(rows)
     if halted is not None:
-        if halted.startswith("corrupt "):
-            sources.append("corrupt")
-        else:
-            sources.append("halt")
-        details.append(f"halt active: {halted}")
+        sources.append(halted[0])
+        details.append(halted[1])
 
-    killed = kill_reason(rows)
-    if killed is not None:
-        if killed.startswith("corrupt "):
-            sources.append("corrupt")
-        else:
-            sources.append("kill")
-        details.append(f"kill switch active: {killed}")
+    switched = _fold_kill(rows)
+    if switched is not None:
+        sources.append(switched[0])
+        details.append(switched[1])
 
-    for name in open_breaker_names(rows):
-        if name.startswith("corrupt "):
-            sources.append("corrupt")
-            details.append(name)
-        else:
-            sources.append(f"breaker:{name}")
-            details.append(f"breaker open: {name}")
-
-    for name in killed_strategy_names(rows, strategy_id):
-        if name.startswith("corrupt "):
-            sources.append("corrupt")
-            details.append(name)
-        else:
-            sources.append(f"strategy-kill:{name}")
-            details.append(f"strategy killed: {name}")
+    for source, detail in _fold_breakers(rows) + _fold_strategy_kills(
+        rows, strategy_id
+    ):
+        sources.append(source)
+        details.append(detail)
 
     if not sources:
         return StopReport(met=True, stopped=False, reason="no stop active", sources=())
