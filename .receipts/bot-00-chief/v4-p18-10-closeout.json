@@ -14,19 +14,19 @@
   },
   {
    "claim": "Desk holds no key or signer import; doctor flags the HMAC key; signer-service halves deferred to paused 18-04.",
-   "evidence_command_index": 4
+   "evidence_command_index": 3
   },
   {
    "claim": "Shadow/mirror recorded deferred with missing-file evidence; go_live.md present with human-only arming; signer/live_rollback halves deferred.",
-   "evidence_command_index": 6
+   "evidence_command_index": 5
   },
   {
    "claim": "Replay pins hold on the D18-5 baseline; verify pair equal; trading-smoke pin suite green.",
-   "evidence_command_index": 9
+   "evidence_command_index": 8
   },
   {
    "claim": "Criterion 1 swept: lint/typecheck/check/test legs recorded; paper-smoke leg exit 0 observed (D18-7 exit-1 expectation not observed in this checkout).",
-   "evidence_command_index": 11
+   "evidence_command_index": 10
   }
  ],
  "commands": [
@@ -53,12 +53,6 @@
    "exit_code": 0,
    "id": "desk-no-signing",
    "log": "30 passed in 3.79s"
-  },
-  {
-   "cmd": "! grep -rnE '^(from|import) (solders|solana)|sendTransaction|Keypair' src/pumpgrok",
-   "exit_code": 0,
-   "id": "no-signer-import",
-   "log": "inner grep exit 1, zero matches; negated exit 0"
   },
   {
    "cmd": "ls services/desk-signer/ tests/live/",
@@ -151,6 +145,7 @@
  "phase": "18-dormant-live-path",
  "plan": 10,
  "refs": "Refs SPE-39959",
+ "rollback_plan": "Revert the squash-merge commit with git revert and re-run the targeted verification (live-refusal exit 3, no-signing pytest, replay pins) to confirm the tree state; recovery time under 5 minutes via a single git command. Data implications none: planning records and one G-2 receipt only, no ledger, config, or source state changes.",
  "unverified": [
   "Signer-service halves (18-04) deferred to paused amendment-wait plans.",
   "Shadow/mirror (18-06/18-08) deferred: tests/live/ absent.",
