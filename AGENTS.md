@@ -135,3 +135,5 @@ Read these before the first edit. Each linked file is the rule; a summary elsewh
 ## v4 event mode
 
 Agents on the desk operate under `wake_mode` (cadence default, event dispatch optional). Doctor v4 sections are read-only status text; agents never treat doctor output as an order to act. Live mode is always refused (exit 3).
+
+Doctor v4 covers bus depth and lanes, per-source states (`live`, `stale`, `resyncing`, `disconnected`, `unknown`), Grok budget windows, strategy stages, kills, and signer attestation by name and source only. `var/health.json` carries the `events`, `strategies`, and `promotion` sections; per-strategy P/L counters and the stage gauge emit in event mode only (`src/pumpgrok/supervisor/metrics_events.py`). The event-mode soak suite rides nightly CI (`PUMPGROK_REQUIRE_SOAK=1` with `-m slow`).

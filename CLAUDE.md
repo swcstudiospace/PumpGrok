@@ -116,3 +116,5 @@ Assumptions and path differences the reader must not mistake for verified fact.
 ## v4 event mode
 
 The desk runs in cadence mode by default and supports event mode via `--wake-mode event`. `pumpgrok doctor` reports bus depth, source states, Grok budget windows, strategy stages, kills, and signer attestation read-only. `run --mode live` is refused with exit 3 in every mode (paper-only invariant).
+
+Doctor reports bus depth and the lane map. `var/health.json` carries the `events`, `strategies`, and `promotion` sections, and the registry adds per-strategy P/L counters and a stage gauge that emit in event mode only (see `src/pumpgrok/supervisor/metrics_events.py`). Alert rules name only registry metrics (`docs/observability/alerts.yaml`). The event-mode soak suite rides nightly CI (`PUMPGROK_REQUIRE_SOAK=1` with `-m slow`).
