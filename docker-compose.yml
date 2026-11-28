@@ -164,8 +164,8 @@ services:
     environment:
       PUMPGROK_PROFILE: "${PUMPGROK_PROFILE:-paper}"
       DESK_SIGNER_HOST: "127.0.0.1"
-      DESK_SIGNER_PORT: "8789"
-      DESK_SIGNER_DATA_DIR: "/app/var/desk-signer"
+      DESK_SIGNER_PORT: "${DESK_SIGNER_PORT:-8789}"
+      DESK_SIGNER_DATA_DIR: "${DESK_SIGNER_DATA_DIR:-/app/var/desk-signer}"
     secrets:
       - pumpgrok_env
     volumes:
