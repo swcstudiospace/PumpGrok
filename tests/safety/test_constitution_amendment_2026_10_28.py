@@ -103,13 +103,9 @@ def _frozen() -> dict[str, str]:
     missing = [name for name in EXPECTED_SECTIONS if name not in sections]
     assert not missing, f"frozen oracle missing sections: {missing}"
     return sections
-def test_frozen_oracle_covers_every_amended_final() -> None:
-    sections = _frozen()
-    assert sections["clause-8-body"] in sections["rules-clause-8"]
 
 
 def _rule_clause(prefix: str) -> str:
-
     for line in RULES.read_text(encoding="utf-8").splitlines():
         if line.startswith(prefix):
             return line
@@ -127,7 +123,6 @@ def _core_section_text(section_id: str) -> str:
 def test_frozen_oracle_covers_every_amended_final() -> None:
     sections = _frozen()
     assert sections["clause-8-body"] in sections["rules-clause-8"]
-    assert sections["core-clause-10-exception"] if False else True
 
 
 def test_anchor_bullets_match_frozen() -> None:
@@ -184,9 +179,13 @@ def test_claude_live_line_matches_frozen() -> None:
 def test_risk_policy_rows_match_frozen() -> None:
     sections = _frozen()
     policy_text = RISK_POLICY.read_text(encoding="utf-8")
-    for row, key in (("1", "risk-policy-row-1-quote"), ("2", "risk-policy-row-2-quote"),
-                     ("3", "risk-policy-row-3-quote"), ("4", "risk-policy-row-4-quote"),
-                     ("8", "risk-policy-row-8-quote")):
+    for row, key in (
+        ("1", "risk-policy-row-1-quote"),
+        ("2", "risk-policy-row-2-quote"),
+        ("3", "risk-policy-row-3-quote"),
+        ("4", "risk-policy-row-4-quote"),
+        ("8", "risk-policy-row-8-quote"),
+    ):
         quote = sections[key]
         assert quote in policy_text, f"RISK_POLICY row {row} drifted"
         line = next(line for line in policy_text.splitlines() if line.startswith(f"| {row} |"))

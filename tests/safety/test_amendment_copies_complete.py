@@ -21,114 +21,161 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ORACLE = REPO_ROOT / "tests" / "safety" / "amendment_2026_10_28_frozen.txt"
 
-SEAT_FILES = tuple(f"agents/{seat}.md" for seat in (
-    "chief", "exit", "journal", "risk", "rug",
-    "scout", "shill", "signal", "sniper", "whale",
-))
+SEAT_FILES = tuple(
+    f"agents/{seat}.md"
+    for seat in (
+        "chief",
+        "exit",
+        "journal",
+        "risk",
+        "rug",
+        "scout",
+        "shill",
+        "signal",
+        "sniper",
+        "whale",
+    )
+)
 
 # marker -> files allowed to contain it, as repo-relative posix paths.
 MARKERS: dict[str, frozenset[str]] = {
-    "A live send happens only inside an arm record": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "skills/desk-operating-model/SKILL.md",
-        "docs/RISK_POLICY.md",
-        "prompts/_shared/core-directives.xml",
-        *SEAT_FILES,
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "The desk-signer process holds one signing key": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "rules/README.md",
-        "docs/RISK_POLICY.md",
-        "AGENTS.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "desk-signer process alone holds one signing key, placed by the human outside git": frozenset({
-        "prompts/_shared/core-directives.xml",
-        *SEAT_FILES,
-        ".planning/PROJECT.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "A KILL ends new entries on that token path": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-        "prompts/_shared/core-directives.xml",
-        *SEAT_FILES,
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "which continue under clauses 2 and 8": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "are governed by clauses 2 and 8": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-        "prompts/_shared/core-directives.xml",
-        *SEAT_FILES,
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "is never stored, and never authorises a send": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "only inside an arm record a human created (constitution clause 2)": frozenset({
-        ".planning/PROJECT.md",
-        "AGENTS.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "v4 ships the path dormant": frozenset({
-        ".planning/PROJECT.md",
-        "CLAUDE.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "no arm record widens them": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "Live entries run only inside an arm record under clause 2": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "SNIPER (buys) and EXIT (sells) remain the only seats that request sends": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "No return claims and no derived live status as authority": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-        ".planning/amendment-decisions-2026-11-17.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "the desk-signer process sends only after RISK clearance": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "Each send is recorded as SIGNED before its RPC call": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "a notional cap in SOL no higher than 1.0": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "skills/desk-operating-model/SKILL.md",
-        "docs/RISK_POLICY.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "expiry no more than 168 hours after creation": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "skills/desk-operating-model/SKILL.md",
-        "docs/RISK_POLICY.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
-    "bound to (strategy id, parameter-set hash) pairs": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "skills/desk-operating-model/SKILL.md",
-        "docs/RISK_POLICY.md",
-        "tests/safety/amendment_2026_10_28_frozen.txt",
-    }),
+    "A live send happens only inside an arm record": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "skills/desk-operating-model/SKILL.md",
+            "docs/RISK_POLICY.md",
+            "prompts/_shared/core-directives.xml",
+            *SEAT_FILES,
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "The desk-signer process holds one signing key": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "rules/README.md",
+            "docs/RISK_POLICY.md",
+            "AGENTS.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "desk-signer process alone holds one signing key, placed by the human outside git": frozenset(
+        {
+            "prompts/_shared/core-directives.xml",
+            *SEAT_FILES,
+            ".planning/PROJECT.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "A KILL ends new entries on that token path": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+            "prompts/_shared/core-directives.xml",
+            *SEAT_FILES,
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "which continue under clauses 2 and 8": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "are governed by clauses 2 and 8": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+            "prompts/_shared/core-directives.xml",
+            *SEAT_FILES,
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "is never stored, and never authorises a send": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "only inside an arm record a human created (constitution clause 2)": frozenset(
+        {
+            ".planning/PROJECT.md",
+            "AGENTS.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "v4 ships the path dormant": frozenset(
+        {
+            ".planning/PROJECT.md",
+            "CLAUDE.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "no arm record widens them": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "Live entries run only inside an arm record under clause 2": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "SNIPER (buys) and EXIT (sells) remain the only seats that request sends": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "No return claims and no derived live status as authority": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+            ".planning/amendment-decisions-2026-11-17.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "the desk-signer process sends only after RISK clearance": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "Each send is recorded as SIGNED before its RPC call": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "a notional cap in SOL no higher than 1.0": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "skills/desk-operating-model/SKILL.md",
+            "docs/RISK_POLICY.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "expiry no more than 168 hours after creation": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "skills/desk-operating-model/SKILL.md",
+            "docs/RISK_POLICY.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
+    "bound to (strategy id, parameter-set hash) pairs": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "skills/desk-operating-model/SKILL.md",
+            "docs/RISK_POLICY.md",
+            "tests/safety/amendment_2026_10_28_frozen.txt",
+        }
+    ),
 }
 
 # stale marker -> files that must not contain it. Three grandfathered copies
@@ -144,59 +191,85 @@ STALE: dict[str, frozenset[str]] = {
     ),
     "Never set `mode: live`. Never put keys": frozenset({"rules/pumpgrok-team.mdc"}),
     "No code path can move real funds": frozenset({".planning/PROJECT.md"}),
-    "A send requires the user's exact approval message": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "skills/desk-operating-model/SKILL.md",
-        "docs/RISK_POLICY.md",
-        "prompts/_shared/core-directives.xml",
-        *SEAT_FILES,
-    }),
-    "wait for a fresh human approval": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-    }),
-    "for every spend until the human writes a higher autonomy level in the journal": frozenset({
-        "skills/desk-operating-model/SKILL.md",
-        "prompts/_shared/core-directives.xml",
-        *SEAT_FILES,
-    }),
-    "for every live spend. Simulated paper fills": frozenset({
-        "prompts/_shared/core-directives.xml",
-        "agents/risk.md",
-    }),
-    "exact human approval by ticket ID": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "prompts/_shared/core-directives.xml",
-        *SEAT_FILES,
-    }),
-    "Live entries and exits run only on approved tickets": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-    }),
-    "no agent and no desk process can move real funds": frozenset({
-        ".planning/PROJECT.md",
-    }),
-    "No private keys, seed phrases or keypairs ever enter the system": frozenset({
-        ".planning/PROJECT.md",
-        "AGENTS.md",
-    }),
-    "No private keys or seed phrases ever enter the system": frozenset({
-        "rules/README.md",
-    }),
-    "Live trading is never enabled by v4.": frozenset({
-        ".planning/PROJECT.md",
-    }),
-    "Live trading is fail-closed: this release runs paper only": frozenset({
-        "CLAUDE.md",
-    }),
-    "There is no live-capital level in these instructions.": frozenset({
-        "rules/pumpgrok-team.mdc",
-    }),
-    "Only a dedicated throwaway wallet <=": frozenset({
-        "rules/pumpgrok-team.mdc",
-        "docs/RISK_POLICY.md",
-        "AGENTS.md",
-    }),
+    "A send requires the user's exact approval message": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "skills/desk-operating-model/SKILL.md",
+            "docs/RISK_POLICY.md",
+            "prompts/_shared/core-directives.xml",
+            *SEAT_FILES,
+        }
+    ),
+    "wait for a fresh human approval": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+        }
+    ),
+    "for every spend until the human writes a higher autonomy level in the journal": frozenset(
+        {
+            "skills/desk-operating-model/SKILL.md",
+            "prompts/_shared/core-directives.xml",
+            *SEAT_FILES,
+        }
+    ),
+    "for every live spend. Simulated paper fills": frozenset(
+        {
+            "prompts/_shared/core-directives.xml",
+            "agents/risk.md",
+        }
+    ),
+    "exact human approval by ticket ID": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "prompts/_shared/core-directives.xml",
+            *SEAT_FILES,
+        }
+    ),
+    "Live entries and exits run only on approved tickets": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+        }
+    ),
+    "no agent and no desk process can move real funds": frozenset(
+        {
+            ".planning/PROJECT.md",
+        }
+    ),
+    "No private keys, seed phrases or keypairs ever enter the system": frozenset(
+        {
+            ".planning/PROJECT.md",
+            "AGENTS.md",
+        }
+    ),
+    "No private keys or seed phrases ever enter the system": frozenset(
+        {
+            "rules/README.md",
+        }
+    ),
+    "Live trading is never enabled by v4.": frozenset(
+        {
+            ".planning/PROJECT.md",
+        }
+    ),
+    "Live trading is fail-closed: this release runs paper only": frozenset(
+        {
+            "CLAUDE.md",
+        }
+    ),
+    "There is no live-capital level in these instructions.": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+        }
+    ),
+    "Only a dedicated throwaway wallet <=": frozenset(
+        {
+            "rules/pumpgrok-team.mdc",
+            "docs/RISK_POLICY.md",
+            "AGENTS.md",
+        }
+    ),
 }
 
 SKIP_DIRS = {".git", "__pycache__", "node_modules", "var", ".venv", ".receipts"}

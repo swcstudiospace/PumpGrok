@@ -37,6 +37,7 @@ EXPECTED_SECTIONS = (
     "project-strategy-row",
 )
 
+
 def _load_frozen() -> dict[str, str]:
     sections: dict[str, str] = {}
     current: str | None = None
@@ -160,5 +161,3 @@ def test_project_blind_constraint_and_strategy_row_match_frozen() -> None:
         "PROJECT.md BLIND constraint drifted"
     )
     assert f"- {sections['project-strategy-row']}" in lines
-
-
