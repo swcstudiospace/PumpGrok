@@ -142,6 +142,54 @@ services:
         limits:
           memory: 512M
 
+  # Desk signer (LIV-08/LIV-18): the segregated single-send signing service, served by
+  # `python -m desk_signer`. Dormant by default: behind the `live` profile, never in the
+  # default run path and never auto-started with the paper desk. Keys arrive only through
+  # the signer process environment (DESK_SIGNER_ATTEST_KEY, DESK_SIGNER_BLOCKHASH), never
+  # baked into the image or carried in desk config. Loopback only: 127.0.0.1:8789.
+  desk-signer:
+    profiles: ["live"]
+    build:
+      context: .
+      dockerfile: services/desk-signer/Dockerfile
+    image: pumpgrok-desk-signer:local
+    container_name: desk-signer
+    read_only: true                  # root filesystem read-only; only ./var and tmpfs /tmp are writable
+    tmpfs:
+      - /tmp:size=64M
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PUMPGROK_PROFILE: "${PUMPGROK_PROFILE:-paper}"
+      DESK_SIGNER_HOST: "127.0.0.1"
+      DESK_SIGNER_PORT: "8789"
+      DESK_SIGNER_DATA_DIR: "/app/var/desk-signer"
+    secrets:
+      - pumpgrok_env
+    volumes:
+      - pumpgrok-state:/app/var
+    ports:
+      - "127.0.0.1:8789:8789"    # loopback only; length-prefixed JSON IPC
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket,struct,json;s=socket.create_connection(('127.0.0.1',8789),timeout=4);body=json.dumps({'type':'health'}).encode();s.sendall(struct.pack('!I',len(body))+body);print(s.recv(4))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: "no"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
 volumes:
   pumpgrok-state:
 

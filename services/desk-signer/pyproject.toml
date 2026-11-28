@@ -1,0 +1,46 @@
+[project]
+name = "desk-signer"
+version = "0.1.0"
+description = "Desk signer: segregated single-send signing service over loopback IPC (LIV-08, LIV-18)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "AGPL-3.0-only" }
+dependencies = [
+    "pumpgrok",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1,<10",
+    "pytest-asyncio>=1.4.0,<2",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "desk_signer"
+module-root = "src"
+
+[tool.uv.sources]
+pumpgrok = { path = "../..", editable = true }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "C4", "SIM", "RUF", "S", "T20", "PL"]
+ignore = [
+    "S101",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["desk_signer", "pumpgrok"]
