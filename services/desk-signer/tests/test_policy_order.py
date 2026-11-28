@@ -56,9 +56,7 @@ def test_first_deny_wins_over_later_denies() -> None:
         address_table_refs=("lookup-1",),
         desk_blockhash="STALE",
         final_bytes=b"tampered",
-        instructions=(
-            Instruction(program="evil", name="drain", amount_lamports=10**12),
-        ),
+        instructions=(Instruction(program="evil", name="drain", amount_lamports=10**12),),
     )
     decision = policy.evaluate(multi)
     assert decision.allowed is False

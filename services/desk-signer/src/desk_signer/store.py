@@ -104,9 +104,7 @@ class SignedStore:
         if not frame_id:
             raise ValueError("frame_id must be non-empty")
         if any(row.frame_id == frame_id for row in self._rows):
-            raise FrameAlreadySettled(
-                f"frame {frame_id} was already recorded", frame_id=frame_id
-            )
+            raise FrameAlreadySettled(f"frame {frame_id} was already recorded", frame_id=frame_id)
         self._append(
             Row(
                 frame_id=frame_id,
@@ -117,9 +115,7 @@ class SignedStore:
 
     def is_settled(self, frame_id: str) -> bool:
         """True when a terminal row exists for the frame id (never resend)."""
-        return any(
-            row.frame_id == frame_id and row.status != STATUS_SIGNED for row in self._rows
-        )
+        return any(row.frame_id == frame_id and row.status != STATUS_SIGNED for row in self._rows)
 
     def mark_settled(self, frame_id: str, outcome: SendOutcome, ref: str = "") -> None:
         """Append the terminal row for one frame id after its one attempt."""
@@ -183,9 +179,7 @@ class SignedStore:
                 return row.canonical_b64
         return ""
 
-    def attempt(
-        self, frame_id: str, approved: bytes, send_once: SendOnceFn
-    ) -> SendResult:
+    def attempt(self, frame_id: str, approved: bytes, send_once: SendOnceFn) -> SendResult:
         """Run the one single-send attempt for a frame id.
 
         The SIGNED row is fsynced before the send call (``SEND_ORDER``); then

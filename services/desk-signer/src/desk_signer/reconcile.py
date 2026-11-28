@@ -24,6 +24,7 @@ class ReconcileError(PumpgrokError):
 
     code = "reconcile_failed"
 
+
 class ChainView(Protocol):
     """Chain state read for reconcile: terminal outcome per ref, if known."""
 

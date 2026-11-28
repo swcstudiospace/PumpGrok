@@ -100,9 +100,7 @@ def build_attestation(*, key: bytes, policy_digest: str, nonce: str) -> Attestat
     )
 
 
-def verify_attestation(
-    candidate: Attestation, *, key: bytes, expected_digest: str
-) -> None:
+def verify_attestation(candidate: Attestation, *, key: bytes, expected_digest: str) -> None:
     """Verify one attestation; raise on any mismatch (fail closed)."""
     if not key:
         raise AttestationError("attestation key is empty")

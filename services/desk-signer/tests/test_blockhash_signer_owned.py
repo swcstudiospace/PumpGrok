@@ -65,7 +65,5 @@ def test_stale_final_bytes_fail_after_rotation() -> None:
     decision = rotated.evaluate(stale)
     assert decision.allowed is False
     assert decision.step == "verify_final_bytes"
-    fresh = replace(
-        _frame(), final_bytes=rotated.canonical_bytes(_frame(), blockhash="BH-10")
-    )
+    fresh = replace(_frame(), final_bytes=rotated.canonical_bytes(_frame(), blockhash="BH-10"))
     assert rotated.evaluate(fresh).allowed is True

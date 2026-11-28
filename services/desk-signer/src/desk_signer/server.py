@@ -256,9 +256,7 @@ class SignerServer:
             "type": "result",
         }
 
-    def _checked_frame(
-        self, message: dict[str, Any], handshake: str | None
-    ) -> tuple[Frame, bytes]:
+    def _checked_frame(self, message: dict[str, Any], handshake: str | None) -> tuple[Frame, bytes]:
         """Gate one submit frame; return it with its policy-approved bytes."""
         if handshake is None or message.get("nonce") != handshake:
             raise _Refused("attestation required before submit")
