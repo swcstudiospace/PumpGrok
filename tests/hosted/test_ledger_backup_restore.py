@@ -88,7 +88,9 @@ def test_cli_restore_missing_candidate_exits_nonzero(tmp_path: Path) -> None:
     settings = Settings()
     active = tmp_path / "ledger.sqlite"
     _make_ledger(active, n=1)
-    args = argparse.Namespace(cmd="restore", ledger=str(active), from_=str(tmp_path / "absent.sqlite"))
+    args = argparse.Namespace(
+        cmd="restore", ledger=str(active), from_=str(tmp_path / "absent.sqlite")
+    )
     assert _ledger_verb(args, settings) == 1
 
 

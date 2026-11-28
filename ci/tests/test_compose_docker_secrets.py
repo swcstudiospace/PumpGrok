@@ -14,7 +14,7 @@ SECRET_KEY_HINTS = ("token", "secret", "password", "credential")
 LITERAL_ENV_ALLOWLIST = {
     "paper",
     "pending",
-    "0.0.0.0",
+    "0.0.0.0",  # noqa: S104 - test data in forbidden-binds list, asserts refusal
     "127.0.0.1",
     "8080",
     "8090",
