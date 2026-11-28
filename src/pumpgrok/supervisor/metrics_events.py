@@ -94,6 +94,18 @@ class EventMetrics:
             registry=self._registry,
         )
 
+    def note_strategy_performance(self, strategy: str) -> None:
+        """Count one per-strategy performance event, labelled by strategy id only."""
+        self.strategy_p_total.labels(strategy=strategy).inc()
+
+    def note_strategy_live(self, strategy: str) -> None:
+        """Count one per-strategy live event, labelled by strategy id only."""
+        self.strategy_l_total.labels(strategy=strategy).inc()
+
+    def note_stage_transition(self, strategy: str, stage: str) -> None:
+        """Count one strategy stage transition, labelled by strategy id and stage only."""
+        self.strategy_stage.labels(strategy=strategy, stage=stage).inc()
+
     @property
     def registry(self) -> CollectorRegistry:
         return self._registry
