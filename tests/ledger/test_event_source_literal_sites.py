@@ -73,10 +73,7 @@ def _vocabulary_values(node: ast.AST) -> tuple[str, ...] | None:
     if (
         isinstance(node, (ast.List, ast.Set, ast.Tuple))
         and node.elts
-        and all(
-            isinstance(e, ast.Constant) and isinstance(e.value, str)
-            for e in node.elts
-        )
+        and all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in node.elts)
     ):
         values = tuple(sorted(e.value for e in node.elts))
         if values in VOCABULARIES:
@@ -87,15 +84,11 @@ def _vocabulary_values(node: ast.AST) -> tuple[str, ...] | None:
 SiteMap = dict[str, list[tuple[int, tuple[str, ...]]]]
 
 
-def _record(
-    found: SiteMap, rel: str, lineno: int, values: tuple[str, ...]
-) -> None:
+def _record(found: SiteMap, rel: str, lineno: int, values: tuple[str, ...]) -> None:
     found.setdefault(rel, []).append((lineno, values))
 
 
-def _walk_literal(
-    node: ast.Subscript, rel: str, literal: SiteMap, bare: SiteMap
-) -> None:
+def _walk_literal(node: ast.Subscript, rel: str, literal: SiteMap, bare: SiteMap) -> None:
     values = _vocabulary_values(node.slice)
     if values is not None:
         _record(literal, rel, node.lineno, values)
@@ -121,9 +114,7 @@ def _read_tree(path: Path, rel_parts: str) -> ast.Module:
     try:
         return ast.parse(path.read_text(encoding="utf-8"))
     except (OSError, SyntaxError) as exc:
-        raise AssertionError(
-            f"event-source pin cannot read {rel_parts}: {exc}"
-        ) from exc
+        raise AssertionError(f"event-source pin cannot read {rel_parts}: {exc}") from exc
 
 
 def _collect() -> tuple[SiteMap, SiteMap]:
