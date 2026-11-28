@@ -23,7 +23,6 @@ until 18-05 merges (this branch cuts from main before that merge).
 from __future__ import annotations
 
 import ast
-import importlib.util
 import sys
 from pathlib import Path
 
@@ -39,6 +38,22 @@ from pumpgrok.replay.clock import FixtureClock
 from pumpgrok.replay.rng import make_rng
 from pumpgrok.risk.engine import RiskEngine
 from pumpgrok.supervisor.live_paper import LivePaperError, build_live_paper
+
+try:
+    from pumpgrok.execution.live.reconcile import reconcile
+except ImportError:  # 18-05 reconcile.py not merged yet
+    reconcile = None  # type: ignore[assignment]
+
+try:
+    from pumpgrok.execution.live.shadow import (
+        IntendedFrame,
+        ShadowRecorder,
+        ShadowSendRefused,
+    )
+except ImportError:  # 18-05 shadow.py not merged yet
+    IntendedFrame = None  # type: ignore[assignment]
+    ShadowRecorder = None  # type: ignore[assignment]
+    ShadowSendRefused = None  # type: ignore[assignment]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC = REPO_ROOT / "src" / "pumpgrok"
@@ -233,23 +248,15 @@ def test_reconcile_path_has_no_timers() -> None:
     _no_timer_symbols(RECONCILE_SRC)
     if SHADOW_SRC.exists():
         _no_timer_symbols(SHADOW_SRC)
-    if importlib.util.find_spec("pumpgrok.execution.live.reconcile") is None:
+    if reconcile is None:
         pytest.skip("18-05 reconcile module not importable yet")
-    from pumpgrok.execution.live.reconcile import reconcile  # noqa: PLC0415 - lazy: runs only after the find_spec guard above
-
     assert reconcile([], {}) == ()
 
 
 def test_shadow_records_intended_frames_without_sending() -> None:
     """Shadow shape: intended frames recorded, zero place frames sent."""
-    if importlib.util.find_spec("pumpgrok.execution.live.shadow") is None:
+    if ShadowRecorder is None:
         pytest.skip("18-05 shadow.py not merged yet; send-surface proof lands with it")
-    from pumpgrok.execution.live.shadow import (  # noqa: PLC0415 - lazy: runs only after the find_spec guard above
-        IntendedFrame,
-        ShadowRecorder,
-        ShadowSendRefused,
-    )
-
     recorder = ShadowRecorder()
     gap = recorder.record(
         IntendedFrame(
