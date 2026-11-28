@@ -70,50 +70,72 @@ def _is_literal(func: ast.AST) -> bool:
 
 
 def _vocabulary_values(node: ast.AST) -> tuple[str, ...] | None:
-    if isinstance(node, (ast.List, ast.Set, ast.Tuple)) and node.elts:
-        if all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in node.elts):
-            values = tuple(sorted(e.value for e in node.elts))
-            if values in VOCABULARIES:
-                return values
+    if (
+        isinstance(node, (ast.List, ast.Set, ast.Tuple))
+        and node.elts
+        and all(
+            isinstance(e, ast.Constant) and isinstance(e.value, str)
+            for e in node.elts
+        )
+    ):
+        values = tuple(sorted(e.value for e in node.elts))
+        if values in VOCABULARIES:
+            return values
     return None
 
 
-def _collect() -> tuple[dict[str, list[tuple[int, tuple[str, ...]]]], dict[str, list[tuple[int, tuple[str, ...]]]]]:
-    literal: dict[str, list[tuple[int, tuple[str, ...]]]] = {}
-    bare: dict[str, list[tuple[int, tuple[str, ...]]]] = {}
+SiteMap = dict[str, list[tuple[int, tuple[str, ...]]]]
 
-    def record(found: dict[str, list[tuple[int, tuple[str, ...]]]], rel: str, lineno: int, values: tuple[str, ...]) -> None:
-        found.setdefault(rel, []).append((lineno, values))
 
-    def walk(node: ast.AST, rel: str) -> None:
-        if isinstance(node, ast.Subscript) and _is_literal(node.value):
-            values = _vocabulary_values(node.slice)
-            if values is not None:
-                record(literal, rel, node.lineno, values)
-            for child in ast.iter_child_nodes(node):
-                if child is node.slice:
-                    continue
-                walk(child, rel)
-            return
-        values = _vocabulary_values(node)
-        if values is not None:
-            record(bare, rel, node.lineno, values)
-            return
-        for child in ast.iter_child_nodes(node):
-            walk(child, rel)
+def _record(
+    found: SiteMap, rel: str, lineno: int, values: tuple[str, ...]
+) -> None:
+    found.setdefault(rel, []).append((lineno, values))
 
+
+def _walk_literal(
+    node: ast.Subscript, rel: str, literal: SiteMap, bare: SiteMap
+) -> None:
+    values = _vocabulary_values(node.slice)
+    if values is not None:
+        _record(literal, rel, node.lineno, values)
+    for child in ast.iter_child_nodes(node):
+        if child is node.slice:
+            continue
+        _walk(child, rel, literal, bare)
+
+
+def _walk(node: ast.AST, rel: str, literal: SiteMap, bare: SiteMap) -> None:
+    if isinstance(node, ast.Subscript) and _is_literal(node.value):
+        _walk_literal(node, rel, literal, bare)
+        return
+    values = _vocabulary_values(node)
+    if values is not None:
+        _record(bare, rel, node.lineno, values)
+        return
+    for child in ast.iter_child_nodes(node):
+        _walk(child, rel, literal, bare)
+
+
+def _read_tree(path: Path, rel_parts: str) -> ast.Module:
+    try:
+        return ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError) as exc:
+        raise AssertionError(
+            f"event-source pin cannot read {rel_parts}: {exc}"
+        ) from exc
+
+
+def _collect() -> tuple[SiteMap, SiteMap]:
+    literal: SiteMap = {}
+    bare: SiteMap = {}
     for path in sorted(SRC_ROOT.rglob("*.py")):
         rel_parts = path.relative_to(SRC_ROOT).as_posix()
         if any(part.startswith(".") for part in path.relative_to(SRC_ROOT).parts):
             continue
         if ".venv" in path.parts or "site-packages" in path.parts:
             continue
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except (OSError, SyntaxError) as exc:
-            raise AssertionError(f"event-source pin cannot read {rel_parts}: {exc}") from exc
-        walk(tree, rel_parts)
-
+        _walk(_read_tree(path, rel_parts), rel_parts, literal, bare)
     for found in (literal, bare):
         for sites in found.values():
             sites.sort()

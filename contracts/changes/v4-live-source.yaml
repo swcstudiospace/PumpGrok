@@ -23,6 +23,9 @@ surfaces:
 - contracts/events/promotion_stage_set.schema.json
 - contracts/events/strategy_kill_cleared.schema.json
 - contracts/events/strategy_kill_set.schema.json
+breaking: false
+version: "1.3.0"
+previous_version: "1.2.0"
 summary: >-
   Adds the live event source as pure vocabulary (LIV-14, dormant): the
   EventSource enum gains the live value and a new LiveSource event kind records

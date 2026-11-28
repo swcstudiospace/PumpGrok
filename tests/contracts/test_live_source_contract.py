@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from pumpgrok.ledger.events import event_json_schemas  # noqa: E402
+from pumpgrok.ledger.events import event_json_schemas
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVENTS_DIR = REPO_ROOT / "contracts" / "events"

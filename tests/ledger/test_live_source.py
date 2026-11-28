@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from pumpgrok.ledger.events import (  # noqa: E402
+from pumpgrok.ledger.events import (
     EVENT_MODELS,
     EventSource,
     EventType,
@@ -26,7 +26,7 @@ from pumpgrok.ledger.events import (  # noqa: E402
     event_json_schemas,
     event_type_to_snake,
 )
-from pumpgrok.ledger.store import SOURCES  # noqa: E402
+from pumpgrok.ledger.store import SOURCES
 
 
 def test_event_source_includes_live() -> None:
@@ -84,4 +84,4 @@ def test_live_source_validates_minimally_and_round_trips() -> None:
 def test_store_boundary_still_refuses_live() -> None:
     """Dormancy pin: models name "live", but the store SOURCES set stays narrow."""
     assert "live" not in SOURCES
-    assert SOURCES == frozenset({"paper", "replay", "manual"})
+    assert frozenset({"paper", "replay", "manual"}) == SOURCES
