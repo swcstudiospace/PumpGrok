@@ -37,17 +37,18 @@ def _fmt(moment: datetime) -> str:
 def test_exactly_168h_verifies_when_unexpired() -> None:
     record = create_arm(settings=_settings(), now=NOW, scopes=[SCOPE], hours=168.0)
     met, _ = verify(
-        record, _settings(), NOW + timedelta(hours=167),
-        strategy_id="strat-a", params_hash="a" * 64,
+        record,
+        _settings(),
+        NOW + timedelta(hours=167),
+        strategy_id="strat-a",
+        params_hash="a" * 64,
     )
     assert met is True
 
 
 def test_168h_plus_one_second_refused_at_creation() -> None:
     with pytest.raises(ValueError):
-        create_arm(
-            settings=_settings(), now=NOW, scopes=[SCOPE], hours=168.0 + 1.0 / 3600.0
-        )
+        create_arm(settings=_settings(), now=NOW, scopes=[SCOPE], hours=168.0 + 1.0 / 3600.0)
 
 
 def test_zero_and_negative_hours_refused_at_creation() -> None:

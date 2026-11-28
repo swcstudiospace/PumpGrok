@@ -26,6 +26,7 @@ def test_notional_cap_above_one_sol_refuses_on_load(clean_env: None) -> None:
     assert "notional_cap_lamports" in text
     assert str(above) not in text
 
+
 def test_arm_expiry_defaults_to_72h() -> None:
     assert LiveSettings().arm_expiry_hours == 72.0
 

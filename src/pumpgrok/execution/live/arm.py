@@ -16,9 +16,10 @@ signs, or connects.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Sequence
+from typing import Any
 
 from pumpgrok.config.sections.core import (
     DEFAULT_ARM_EXPIRY_HOURS,
@@ -129,7 +130,7 @@ def _default_hours(settings: Any) -> float:
     hours = getattr(live, "arm_expiry_hours", None)
     if hours is None:
         return DEFAULT_ARM_EXPIRY_HOURS
-    return hours
+    return float(hours)
 
 
 def create_arm(
@@ -163,6 +164,70 @@ def create_arm(
     )
 
 
+class _Unmet(Exception):
+    """Internal fail-closed signal: verify maps it to ``(False, reason)``."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _expected_hash(settings: Any) -> str:
+    """Hash the current settings, or raise _Unmet when they cannot hash."""
+    try:
+        return settings_hash(settings)
+    except ValueError as exc:
+        raise _Unmet(f"arm cannot hash the current settings: {exc}") from exc
+
+
+def _checked_config_hash(record: ArmRecord, expected: str) -> None:
+    """Refuse a config hash that moved since arming, raising _Unmet."""
+    if not isinstance(record.config_hash, str) or record.config_hash != expected:
+        raise _Unmet("config hash mismatch: settings changed since arming; a new arm is needed")
+
+
+def _checked_bounds(record: ArmRecord) -> tuple[datetime, datetime]:
+    """Parse and order the arm bounds, raising _Unmet on any refusal."""
+    armed = _parse_utc(record.armed_at)
+    if armed is None:
+        raise _Unmet("armed_at is not ISO-8601 UTC; want a timezone-aware timestamp")
+    expires = _parse_utc(record.expires_at)
+    if expires is None:
+        raise _Unmet("expires_at is not ISO-8601 UTC; want a timezone-aware timestamp")
+    if expires <= armed:
+        raise _Unmet("expires_at is not after armed_at")
+    if (expires - armed).total_seconds() > MAX_ARM_LIFETIME_SECONDS:
+        raise _Unmet("arm lifetime exceeds the 168 h ceiling; a new arm is needed")
+    return (armed, expires)
+
+
+def _checked_freshness(expires: datetime, now: Any, expires_at: str) -> None:
+    """Refuse a naive now or a passed expiry, raising _Unmet either way."""
+    if not isinstance(now, datetime) or now.tzinfo is None:
+        raise _Unmet("arm now is not a timezone-aware datetime")
+    if now.astimezone(UTC) >= expires:
+        raise _Unmet(f"arm expired at {expires_at}; a new arm is needed")
+
+
+def _scope_reason(
+    record: ArmRecord, strategy_id: str | None, params_hash: str | None
+) -> str | None:
+    """Scope verdict: raise _Unmet on refusal, the scoped reason, or None when unscoped."""
+    if (strategy_id is None) != (params_hash is None):
+        raise _Unmet("a scope candidate needs both strategy_id and params_hash")
+    if strategy_id is None or params_hash is None:
+        return None
+    armed_pair = any(
+        isinstance(entry, ScopeBinding)
+        and entry.strategy_id == strategy_id
+        and entry.params_hash == params_hash
+        for entry in record.scopes
+    )
+    if not armed_pair:
+        raise _Unmet("scope is not armed; a new arm is needed")
+    return "arm verifies: settings, expiry and scope all hold"
+
+
 def verify(
     record: Any,
     settings: Any,
@@ -180,38 +245,15 @@ def verify(
     ``strategy_id`` and ``params_hash``; without a candidate only the hash and
     expiry are checked.
     """
-    if not isinstance(record, ArmRecord):
-        return (False, "not an arm record")
     try:
-        expected = settings_hash(settings)
-    except ValueError as exc:
-        return (False, f"arm cannot hash the current settings: {exc}")
-    if not isinstance(record.config_hash, str) or record.config_hash != expected:
-        return (False, "config hash mismatch: settings changed since arming; a new arm is needed")
-    armed = _parse_utc(record.armed_at)
-    if armed is None:
-        return (False, "armed_at is not ISO-8601 UTC; want a timezone-aware timestamp")
-    expires = _parse_utc(record.expires_at)
-    if expires is None:
-        return (False, "expires_at is not ISO-8601 UTC; want a timezone-aware timestamp")
-    if expires <= armed:
-        return (False, "expires_at is not after armed_at")
-    if (expires - armed).total_seconds() > MAX_ARM_LIFETIME_SECONDS:
-        return (False, "arm lifetime exceeds the 168 h ceiling; a new arm is needed")
-    if not isinstance(now, datetime) or now.tzinfo is None:
-        return (False, "arm now is not a timezone-aware datetime")
-    if now.astimezone(UTC) >= expires:
-        return (False, f"arm expired at {record.expires_at}; a new arm is needed")
-    if (strategy_id is None) != (params_hash is None):
-        return (False, "a scope candidate needs both strategy_id and params_hash")
-    if strategy_id is not None and params_hash is not None:
-        armed_pair = any(
-            isinstance(entry, ScopeBinding)
-            and entry.strategy_id == strategy_id
-            and entry.params_hash == params_hash
-            for entry in record.scopes
-        )
-        if not armed_pair:
-            return (False, "scope is not armed; a new arm is needed")
-        return (True, "arm verifies: settings, expiry and scope all hold")
-    return (True, "arm verifies against the current settings and has not expired")
+        if not isinstance(record, ArmRecord):
+            return (False, "not an arm record")
+        _checked_config_hash(record, _expected_hash(settings))
+        _, expires = _checked_bounds(record)
+        _checked_freshness(expires, now, record.expires_at)
+        scoped = _scope_reason(record, strategy_id, params_hash)
+        if scoped is not None:
+            return (True, scoped)
+        return (True, "arm verifies against the current settings and has not expired")
+    except _Unmet as exc:
+        return (False, exc.reason)

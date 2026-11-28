@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 
 import pytest
 
@@ -104,12 +103,11 @@ def test_naive_bounds_fail_verification() -> None:
     assert met is False
     assert "armed_at" in reason
 
+
 def test_settings_hash_is_deterministic_and_settings_sensitive() -> None:
     """The arm hash is stable for identical settings and moves with any change."""
     assert settings_hash(_settings()) == settings_hash(_settings())
-    assert settings_hash(_settings()) != settings_hash(
-        _settings(live={"notional_cap_lamports": 1})
-    )
+    assert settings_hash(_settings()) != settings_hash(_settings(live={"notional_cap_lamports": 1}))
 
 
 def test_scope_binding_carries_exact_pair() -> None:

@@ -32,6 +32,7 @@ def _settings(*, allowlist: tuple[str, ...] = (), cap: int | None = LAMPORTS_PER
         live={"notional_cap_lamports": cap},
     )
 
+
 def _by_id(gate: LiveGate) -> dict:
     return {item.id: item for item in gate.evaluate(now=NOW)}
 

@@ -50,9 +50,7 @@ def test_unlisted_strategy_fails() -> None:
 def test_rotated_params_hash_fails_for_same_strategy() -> None:
     """A rotated param hash needs a new arm, even for the same strategy id."""
     record = _arm([("strat-a", HASH_A)])
-    met, reason = verify(
-        record, _settings(), NOW, strategy_id="strat-a", params_hash=HASH_ROTATED
-    )
+    met, reason = verify(record, _settings(), NOW, strategy_id="strat-a", params_hash=HASH_ROTATED)
     assert met is False
     assert "scope" in reason
 
@@ -72,9 +70,7 @@ def test_blank_scope_entries_refused_at_creation() -> None:
 def test_multi_strategy_record_verifies_each_pair_independently() -> None:
     record = _arm([("strat-a", HASH_A), ("strat-b", HASH_B)])
     for strategy_id, params_hash in (("strat-a", HASH_A), ("strat-b", HASH_B)):
-        met, _ = verify(
-            record, _settings(), NOW, strategy_id=strategy_id, params_hash=params_hash
-        )
+        met, _ = verify(record, _settings(), NOW, strategy_id=strategy_id, params_hash=params_hash)
         assert met is True
     met, _ = verify(record, _settings(), NOW, strategy_id="strat-c", params_hash=HASH_A)
     assert met is False
@@ -91,7 +87,5 @@ def test_scope_candidate_needs_both_fields() -> None:
 
 def test_prefix_match_does_not_verify() -> None:
     record = _arm([("strat-a", HASH_A)])
-    met, _ = verify(
-        record, _settings(), NOW, strategy_id="strat-a", params_hash=HASH_A[:32]
-    )
+    met, _ = verify(record, _settings(), NOW, strategy_id="strat-a", params_hash=HASH_A[:32])
     assert met is False
