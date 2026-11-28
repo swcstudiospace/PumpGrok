@@ -80,5 +80,8 @@ def test_event_mode_soak_zero_idle_grok(tmp_path: Path) -> None:
         sidecar_path=tmp_path / "sidecar.sqlite",
         params={"momentum_breakout": {"breakout_bps": 100}},
     )
+    # Idle-zero-Grok invariant (OBS-06, EVT-12): a full virtual day with no
+    # admitted candidates must cost zero transport calls. PAPER mode only,
+    # recorded fixture traffic, no network, no live mode, no key material.
     clock.jump(24 * 3600.0)
     assert desk.gateway.transport_calls == 0
