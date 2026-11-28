@@ -19,9 +19,9 @@ from pumpgrok.ledger.events import (
 )
 
 
-def test_all_21_models_validate_and_forbid_extra() -> None:
-    assert len(EventType) == 21
-    assert len(EVENT_MODELS) == 21
+def test_all_22_models_validate_and_forbid_extra() -> None:
+    assert len(EventType) == 22
+    assert len(EVENT_MODELS) == 22
     seen_types = set()
     for event_type in EventType:
         model = EVENT_MODELS[event_type]
@@ -48,7 +48,7 @@ def test_all_21_models_validate_and_forbid_extra() -> None:
         seen_types.add(event_type.value)
         with pytest.raises(ValidationError):
             model(**{**kwargs, "bogus_extra_field": 1})
-    assert len(seen_types) == 21
+    assert len(seen_types) == 22
 
 
 def test_journal_note_kind_note_ok_halt_rejected() -> None:
@@ -97,9 +97,9 @@ def test_money_int_and_decimal_string_price() -> None:
         )
 
 
-def test_schema_export_produces_21_valid_schemas() -> None:
+def test_schema_export_produces_22_valid_schemas() -> None:
     schemas = event_json_schemas()
-    assert len(schemas) == 21
+    assert len(schemas) == 22
     for _name, schema in schemas.items():
         assert isinstance(schema, dict)
         assert schema.get("type") == "object"
