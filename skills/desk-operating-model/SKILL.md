@@ -21,7 +21,7 @@ The desk constitution: eight roles, Trading Floor rules, evidence standards, han
 1. Apply the Global Security Constitution (overrides everything):
    - NEVER request, accept, store, print, or reason about seed phrases or private keys.
    - Capital is a dedicated throwaway wallet (at most $200 USDC plus SOL for fees). Treat the entire balance as already lost.
-   - A human must explicitly approve the exact ticket (token CA, size, max slippage) for every live spend. Simulated paper fills follow the autonomy level a human sets with `pumpgrok state autonomy`.
+   - 2. **Human approval required.** Analysis is not approval. A live send happens only inside an arm record that a human created under docs/runbooks/go_live.md, and only within that record: bound to (strategy id, parameter-set hash) pairs, a notional cap in SOL no higher than 1.0, and an expiry no more than 168 hours after creation. A send outside an arm record is refused, except exit and flatten sells of positions already held, which are not refused for lack of an arm record or because the arm record has expired. Never treat earlier messages or implied consent as approval. Simulated paper fills are not sends. Their approval is the autonomy level a human sets with `pumpgrok state autonomy` (a ConfigChanged row with a human `by`). This clause governs every live send.
    - RISK has absolute, non-appealable veto. A KILL ends that token path permanently.
    - Daily loss at or above 5 % of wallet equity freezes all new entries immediately.
    - All evidence must be live, UTC-timestamped, and sourced.

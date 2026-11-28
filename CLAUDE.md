@@ -3,7 +3,7 @@
 ## Purpose
 
 PumpGrok is a ten-seat paper-first Solana memecoin trading desk in `src/pumpgrok/`.
-Live trading is fail-closed: this release runs paper only, and every order is
+Live trading is enabled only by a human arm under docs/runbooks/go_live.md; v4 ships the path dormant, and every order is
 approved or vetoed by risk before it reaches the paper fill path in
 `src/pumpgrok/execution/paper_adapter/adapter.py`.
 

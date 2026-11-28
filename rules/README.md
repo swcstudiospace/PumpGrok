@@ -14,7 +14,7 @@ Hard constraints that apply to every Bot and every session of the PumpGrok desk.
 
 ## Key enforced constraints
 
-1. No private keys or seed phrases ever enter the system.
+1. 1. **No private keys in the desk.** Apart from the desk-signer key described below, never request, accept, store, print, or reason about seed phrases, private keys, or recovery phrases. Only a dedicated throwaway wallet ≤ $200 USDC + SOL for fees is used. Connection is performed by the human via screen hand-off only. The desk process holds no key and no signing symbol. The desk-signer process holds one signing key: the human places its key file, it is readable only by the signer's own uid, it is never committed to git, and it is never printed, logged, or sent to any seat, chat or desk file.
 2. Human must approve every spend by exact ticket ID.
 3. Only SNIPER may send buys; only EXIT may send sells.
 4. Single-send + no-auto-retry.
