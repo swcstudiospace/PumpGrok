@@ -48,6 +48,18 @@ PRECONDITION_IDS: tuple[str, ...] = (
     "no_active_stop",
 )
 
+#: Rows an exit sell checks (RSK-09 exit carve-out, criterion 7). Exits skip
+#: the entry-only rows: paper history (3), performance (4), the arm/confirmation
+#: record (7) and no_active_stop (9). Membership is pinned literally by
+#: tests/live/test_gate_exit_rows.py: adding or dropping a row breaks the test.
+EXIT_ROW_IDS: tuple[str, ...] = (
+    "mode_live",
+    "live_enable_env",
+    "wallet_allowlist",
+    "notional_cap",
+    "adapter_registered",
+)
+
 
 @dataclass(frozen=True)
 class Precondition:
@@ -70,6 +82,8 @@ class LiveGate:
         wallet_allowlist: Sequence[str] = (),
         notional_cap_lamports: int | None = None,
         settings: Any | None = None,
+        registry: Any | None = None,
+        ledger: Any | None = None,
     ) -> None:
         if settings is not None:
             wallet_allowlist = tuple(settings.wallet.allowlist)
@@ -80,6 +94,8 @@ class LiveGate:
         self._live_enabled = live_enabled
         self._wallet_allowlist = tuple(wallet_allowlist)
         self._notional_cap_lamports = notional_cap_lamports
+        self._registry = registry
+        self._ledger = ledger
 
     def evaluate(self, *, now: str) -> tuple[Precondition, ...]:
         """Evaluate every precondition as of ``now``.
@@ -116,8 +132,8 @@ class LiveGate:
                 if not confirmation.exists()
                 else "confirmation record verifier is not built in this release",
             ),
-            (False, "no live adapter implementation ships in this release"),
-            (False, "halt, kill switch and breaker state are not readable in this release"),
+            self._adapter_row(),
+            self._stop_row(),
         )
         return tuple(
             Precondition(number=index, id=name, met=met, reason=reason)
@@ -126,9 +142,61 @@ class LiveGate:
             )
         )
 
+    def check_entry(self, *, now: str) -> list[str]:
+        """Ids of every unmet precondition for an entry, in R21 order.
+
+        Entries need all nine rows (existing behavior; ``check()`` delegates here).
+        """
+        return [item.id for item in self.evaluate(now=now) if not item.met]
+
+    def check_exit(self, *, now: str) -> list[str]:
+        """Ids of the unmet exit rows, in R21 order. Empty means exits may proceed.
+
+        Exits check only :data:`EXIT_ROW_IDS` (RSK-09): the entry-only rows
+        (paper history, performance, confirmation/arm record, no_active_stop)
+        never refuse an exit, even with a halt, kill, breaker or expired arm.
+        """
+        by_id = {item.id: item for item in self.evaluate(now=now)}
+        return [row_id for row_id in EXIT_ROW_IDS if not by_id[row_id].met]
+
     def check(self, *, now: str) -> list[str]:
         """Ids of every unmet precondition, in R21 order. Empty means the gate is open."""
-        return [item.id for item in self.evaluate(now=now) if not item.met]
+        return self.check_entry(now=now)
+
+    def _adapter_row(self) -> tuple[bool, str]:
+        """Precondition 8 through the closed registry (LIV-06, criterion 8).
+
+        Met if and only if the registry holds exactly ``signer``. Any other
+        content, an unreadable registry, or no registry at all stays unmet.
+        """
+        try:
+            from pumpgrok.execution.live import registry as adapter_registry
+
+            registry = self._registry if self._registry is not None else adapter_registry
+            names = tuple(registry.available())
+            registered = registry.is_registered(adapter_registry.SIGNER_NAME)
+            expected = (adapter_registry.SIGNER_NAME,)
+        except Exception as exc:
+            return (False, f"adapter registry unreadable: {type(exc).__name__}")
+        if tuple(names) == expected and registered:
+            return (True, f"adapter '{expected[0]}' registered through the closed registry")
+        return (False, f"adapter registry holds {list(names)}; exactly ('signer',) required")
+
+    def _stop_row(self) -> tuple[bool, str]:
+        """Precondition 9 through the 18-01 stop_state reader (LIV-05).
+
+        Read-only: the ledger is only ever read, the kill latch and env kill
+        use the desk paths, and an unreadable ledger stays unmet (never raises).
+        """
+        from pumpgrok.ledger.stop_state import no_active_stop
+        from pumpgrok.risk.killswitch import killswitch_file
+
+        report = no_active_stop(
+            self._ledger,
+            killswitch_path=killswitch_file(self._root / "var" / "desk"),
+            env=self._environ,
+        )
+        return (report.met, report.reason)
 
 
 def _allowlist_row(allowlist: tuple[str, ...]) -> tuple[bool, str]:

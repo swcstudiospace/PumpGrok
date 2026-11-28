@@ -194,7 +194,7 @@ def test_ticket_ids_restart_each_day(tmp_path: Path) -> None:
         store.close()
 
 
-def test_approval_kinds_are_exactly_seven() -> None:
+def test_approval_kinds_are_exactly_eight() -> None:
     kinds = get_args(ApprovalRecord.model_fields["kind"].annotation)
     assert sorted(kinds) == sorted(
         [
@@ -202,6 +202,7 @@ def test_approval_kinds_are_exactly_seven() -> None:
             "human_sell",
             "exit_rule",
             "autonomous_paper",
+            "autonomous_live",
             "killswitch_clear",
             "halt_clear",
             "live_gate",

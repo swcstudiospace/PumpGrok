@@ -27,6 +27,7 @@ QUARANTINE_MODULE = "pumpgrok.execution.live.live_adapter"
 QUARANTINE_SYMBOL = "LiveAdapterStub"
 GATE_MODULE = "pumpgrok.execution.live.live_gate"
 GATE_PACKAGE = "pumpgrok.execution.live"
+REGISTRY_MODULE = "pumpgrok.execution.live.registry"
 CLI_ROOT = "pumpgrok.cli"
 
 GUARDED_PREFIXES = (
@@ -275,6 +276,30 @@ def test_live_package_holds_no_network_client() -> None:
     offenders = []
     for path in _live_files():
         offenders.extend(_network_references(path))
+    assert offenders == []
+
+
+def test_gate_reaches_registry_not_adapter() -> None:
+    """LIV-06: the gate consults the closed registry, never the adapter."""
+    modules = _module_map()
+    graph = _edges(modules)
+    gate_seen = _closure({GATE_MODULE}, graph)
+    assert REGISTRY_MODULE in gate_seen
+    assert QUARANTINE_MODULE not in gate_seen
+
+
+def test_registry_never_reaches_live_adapter() -> None:
+    """LIV-06: the registry names the signer without importing the adapter."""
+    modules = _module_map()
+    assert REGISTRY_MODULE in modules, "closed registry module is missing"
+    graph = _edges(modules)
+    seen = _closure({REGISTRY_MODULE}, graph)
+    assert QUARANTINE_MODULE not in seen, " -> ".join(
+        seen.get(QUARANTINE_MODULE, [QUARANTINE_MODULE])
+    )
+    offenders = []
+    for module in sorted(seen):
+        offenders.extend(_stub_references(modules[module]))
     assert offenders == []
 
 

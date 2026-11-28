@@ -3,8 +3,8 @@
 Even with every precondition met, no live write happens in this
 release: ``LiveAdapterStub.place``/``cancel`` append one
 ``LiveWriteAttempted`` row and raise ``LiveGateError``. Precondition (8)
-(``adapter_registered``) is structurally unmet because no implementation
-ships.
+(``adapter_registered``) is met only through the closed registry holding
+exactly ``signer``; no adapter instance is constructed.
 """
 
 from __future__ import annotations
@@ -71,8 +71,27 @@ async def test_live_adapter_cancel_raises_and_audits(tmp_path: Path) -> None:
     assert rows[0]["payload"]["method"] == "cancel"
 
 
-def test_adapter_precondition_unmet_because_nothing_ships(tmp_path: Path) -> None:
-    """INV-C-03: precondition (8) is unmet with no implementation."""
+def test_adapter_precondition_met_only_through_registry(tmp_path: Path) -> None:
+    """INV-C-03: precondition (8) is met through the closed registry only."""
     gate = LiveGate(mode="live", environ={"PUMPGROK_LIVE_ENABLE": "1"}, root=tmp_path)
     by_id = {item.id: item for item in gate.evaluate(now=NOW)}
-    assert by_id["adapter_registered"].met is False
+    assert by_id["adapter_registered"].met is True
+    assert "registered through the closed registry" in by_id["adapter_registered"].reason
+
+    class _ExtraRegistry:
+        @staticmethod
+        def available() -> tuple[str, ...]:
+            return ("signer", "paper")
+
+        @staticmethod
+        def is_registered(name: str) -> bool:
+            return True
+
+    tampered = LiveGate(
+        mode="live",
+        environ={"PUMPGROK_LIVE_ENABLE": "1"},
+        root=tmp_path,
+        registry=_ExtraRegistry(),
+    )
+    tampered_by_id = {item.id: item for item in tampered.evaluate(now=NOW)}
+    assert tampered_by_id["adapter_registered"].met is False
