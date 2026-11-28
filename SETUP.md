@@ -240,3 +240,5 @@ You have now built PumpGrok. Hand control back to the user.
 ## v4 event mode
 
 After setup, the operator may switch the desk to event mode with `--wake-mode event` (cadence remains the default). `pumpgrok doctor` verifies the event bus, source states, Grok budget windows, strategy stages, kills, and signer attestation read-only. Hosted runs require `PUMPGROK_STATE_DIR` to be an absolute path and `PUMPGROK_LOG_LEVEL` to be one of DEBUG, INFO, WARNING, ERROR.
+
+The event-mode soak suite rides nightly CI (`PUMPGROK_REQUIRE_SOAK=1` with `-m slow` in `.github/workflows/ci.yml`). Per-source states (`live`, `stale`, `resyncing`, `disconnected`, `unknown`) and resync behavior are reported read-only by `pumpgrok doctor` (see `src/pumpgrok/datafeed/resync.py`).
