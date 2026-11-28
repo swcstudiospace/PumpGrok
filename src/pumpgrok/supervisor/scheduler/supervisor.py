@@ -531,7 +531,8 @@ class Supervisor:
             dlq = getattr(bus, "dlq_depth", getattr(bus, "dlq", 0))
             dlq = dlq() if callable(dlq) else dlq
             return {"depth": int(depth), "sources": dict(sources), "dlq": int(dlq)}
-        except Exception:
+        except Exception as exc:
+            log.debug("events section unreadable; using defaults: %s", exc)
             return {"depth": 0, "sources": {}, "dlq": 0}
 
     def _strategies_section(self) -> dict[str, dict[str, Any]]:
@@ -544,7 +545,8 @@ class Supervisor:
             if hasattr(snapshot, "stages") and callable(snapshot.stages):
                 snapshot = snapshot.stages()
             return {str(sid): dict(info) for sid, info in dict(snapshot).items()}
-        except Exception:
+        except Exception as exc:
+            log.debug("strategies section unreadable; using defaults: %s", exc)
             return {}
 
     def _promotion_section(self) -> dict[str, Any]:
@@ -563,7 +565,8 @@ class Supervisor:
                 recent = snapshot.get("recent", [])
             recent = recent() if callable(recent) else recent
             return {"stages": dict(stages or {}), "recent": list(recent or [])}
-        except Exception:
+        except Exception as exc:
+            log.debug("promotion section unreadable; using defaults: %s", exc)
             return {"stages": {}, "recent": []}
 
     def _performance_section(self) -> dict[str, Any]:
@@ -574,7 +577,8 @@ class Supervisor:
                 return {}
             snapshot = performance() if callable(performance) else performance
             return dict(snapshot)
-        except Exception:
+        except Exception as exc:
+            log.debug("performance section unreadable; using defaults: %s", exc)
             return {}
 
     def _live_section(self) -> dict[str, Any]:
@@ -591,7 +595,8 @@ class Supervisor:
             reason = getattr(snapshot, "reason", "live-gate")
             reason = reason() if callable(reason) else reason
             return {"refused": bool(refused), "reason": str(reason)}
-        except Exception:
+        except Exception as exc:
+            log.debug("live section unreadable; using refused default: %s", exc)
             return {"refused": True, "reason": "live-gate"}
 
     def health_status(self) -> dict[str, Any]:
@@ -609,23 +614,28 @@ class Supervisor:
         breakers = dict(latches.breakers)
         try:
             events = self._events_section()
-        except Exception:
+        except Exception as exc:
+            log.debug("events snapshot unreadable; using defaults: %s", exc)
             events = {"depth": 0, "sources": {}, "dlq": 0}
         try:
             strategies = self._strategies_section()
-        except Exception:
+        except Exception as exc:
+            log.debug("strategies snapshot unreadable; using defaults: %s", exc)
             strategies = {}
         try:
             promotion = self._promotion_section()
-        except Exception:
+        except Exception as exc:
+            log.debug("promotion snapshot unreadable; using defaults: %s", exc)
             promotion = {"stages": {}, "recent": []}
         try:
             performance = self._performance_section()
-        except Exception:
+        except Exception as exc:
+            log.debug("performance snapshot unreadable; using defaults: %s", exc)
             performance = {}
         try:
             live = self._live_section()
-        except Exception:
+        except Exception as exc:
+            log.debug("live snapshot unreadable; using refused default: %s", exc)
             live = {"refused": True, "reason": "live-gate"}
         return build_status(
             mode=self._mode,
