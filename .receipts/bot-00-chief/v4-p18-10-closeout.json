@@ -6,6 +6,7 @@
  },
  "bot": "bot-00-chief",
  "branch": "bot-00-chief/phase-18-closeout",
+ "task_id": "phase-18-10-closeout",
  "claims": [
   {
    "claim": "Live stays refused on the merged head: --mode live exits 3 with nine refusal rows, every overlay ships live disabled.",
@@ -150,6 +151,12 @@
  "phase": "18-dormant-live-path",
  "plan": 10,
  "refs": "Refs SPE-39959",
+ "unverified": [
+  "Signer-service halves (18-04) deferred to paused amendment-wait plans.",
+  "Shadow/mirror (18-06/18-08) deferred: tests/live/ absent.",
+  "Full make test not green on this branch (pre-existing main-red coverage floor); targeted legs green instead.",
+  "Not reviewed by Greptile (operator instruction: Greptile Review skipped)."
+ ],
  "rulings": [
   "D18-2 amendment gate: absence of paused-plan files is evidence, recorded DEFERRED, never fabricated",
   "D18-5 replay baseline is 1dffa784 (roadmap b69c29 literal superseded; owner confirms before 18-11)",
