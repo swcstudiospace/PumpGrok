@@ -28,7 +28,7 @@ from desk_signer.nonce import NonceRejected, NonceWindow
 from desk_signer.policy import Frame, FrameRejected, Policy, allowlist_digest
 from desk_signer.store import FrameAlreadySettled, SignedStore
 from pumpgrok.core.errors import PumpgrokError
-from pumpgrok.core.signer_protocol import SEND_ORDER, SendOutcome
+from pumpgrok.core.signer_protocol import SEND_ORDER, SendOutcome, SendResult
 
 #: Hosts considered loopback for the bind refusal (gateway precedent).
 LOOPBACK_HOSTS: Final[frozenset[str]] = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -243,21 +243,16 @@ class SignerServer:
             return exc.refusal
         steps = ["signed_row_fsync"]
         try:
-            self._store.record_signed(frame.frame_id, approved)
+            result: SendResult = self._store.attempt(frame.frame_id, approved, self._send)
         except FrameAlreadySettled as exc:
             return {"type": "refused", "reason": str(exc)}
-        try:
-            outcome, ref = self._send(approved)
-        except Exception:
-            outcome, ref = SendOutcome.UNKNOWN, ""
         steps.append("send")
         if steps != list(SEND_ORDER):
             raise SignerOrderError(f"send pipeline left {SEND_ORDER}: {steps}")
-        self._store.mark_settled(frame.frame_id, outcome, ref)
         return {
-            "attempts": 1,
-            "outcome": outcome.value,
-            "ref": ref,
+            "attempts": result.attempts,
+            "outcome": result.outcome.value,
+            "ref": result.ref,
             "type": "result",
         }
 

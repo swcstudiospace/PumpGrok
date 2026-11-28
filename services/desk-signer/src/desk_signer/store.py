@@ -3,9 +3,11 @@
 One JSONL row per frame id. ``record_signed`` appends the SIGNED row and
 fsyncs it before the send call ever runs (``SEND_ORDER``); ``mark_settled``
 appends the terminal row afterwards. A retried frame id is never sent twice:
-``is_settled`` reports terminal rows and ``record_signed`` refuses a frame id
-the store has already seen. ``pending`` lists SIGNED-but-unconfirmed rows for
-explicit reconcile or restart recovery, which replays without resending
+``is_settled`` reports rows from any attempt and ``record_signed`` refuses a
+frame id the store has already seen. ``pending_frames`` lists frames with no
+confirmed/failed row: signed-only rows (send may never have run) and unknown
+rows (send ran, confirmation unknown). Explicit reconcile resolves them from
+chain state by ref; restart recovery replays the store without resending
 terminal frames.
 """
 
@@ -14,12 +16,16 @@ from __future__ import annotations
 import base64
 import json
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
 from pumpgrok.core.errors import PumpgrokError
 from pumpgrok.core.signer_protocol import MAX_SEND_RETRIES, SendOutcome, SendResult
+
+#: One send call: canonical approved bytes in, terminal outcome and ref out.
+SendOnceFn = Callable[[bytes], tuple[SendOutcome, str]]
 
 #: Row status for a SIGNED-but-unconfirmed frame (send ran at most once).
 STATUS_SIGNED: Final[str] = "signed"
@@ -126,12 +132,46 @@ class SignedStore:
             )
         )
 
-    def pending(self) -> tuple[Row, ...]:
-        """SIGNED-but-unconfirmed rows, for explicit reconcile or recovery."""
-        settled = {row.frame_id for row in self._rows if row.status != STATUS_SIGNED}
-        return tuple(
-            row for row in self._rows if row.status == STATUS_SIGNED and row.frame_id not in settled
+    def mark_unknown(self, frame_id: str, ref: str) -> None:
+        """Record that a send ran with unknown confirmation (operator recovery).
+
+        Used when the signer crashed after the send returned but before the
+        terminal row was appended and the ref was recovered out of band
+        (transport logs). The frame stays reconcile-eligible but is settled
+        against resends: it is never sent twice. Empty refs are refused:
+        without a ref the chain cannot resolve the row.
+        """
+        if not ref:
+            raise ValueError("mark_unknown requires the send ref")
+        self._append(
+            Row(
+                frame_id=frame_id,
+                canonical_b64=self._canonical_of(frame_id),
+                status=SendOutcome.UNKNOWN.value,
+                ref=ref,
+            )
         )
+
+    def pending_frames(self) -> tuple[str, ...]:
+        """Frame ids with no confirmed/failed row, in first-seen order."""
+        resolved = {
+            row.frame_id
+            for row in self._rows
+            if row.status in (SendOutcome.CONFIRMED.value, SendOutcome.FAILED.value)
+        }
+        ordered: list[str] = []
+        for row in self._rows:
+            if row.frame_id not in resolved and row.frame_id not in ordered:
+                ordered.append(row.frame_id)
+        return tuple(ordered)
+
+    def latest_ref(self, frame_id: str) -> str:
+        """Latest non-empty send ref for one frame id, or empty."""
+        ref = ""
+        for row in self._rows:
+            if row.frame_id == frame_id and row.ref:
+                ref = row.ref
+        return ref
 
     def rows_for(self, frame_id: str) -> tuple[Row, ...]:
         """Every durable row for one frame id, oldest first."""
@@ -143,10 +183,20 @@ class SignedStore:
                 return row.canonical_b64
         return ""
 
-    def single_send_attempts(self) -> int:
-        """Attempts allowed per frame: ``MAX_SEND_RETRIES`` + the one attempt."""
-        return MAX_SEND_RETRIES + 1
+    def attempt(
+        self, frame_id: str, approved: bytes, send_once: SendOnceFn
+    ) -> SendResult:
+        """Run the one single-send attempt for a frame id.
 
-    def settle_result(self, outcome: SendOutcome, ref: str = "") -> SendResult:
-        """Terminal result of the one attempt (attempts is always 1)."""
-        return SendResult(outcome=outcome, attempts=self.single_send_attempts(), ref=ref)
+        The SIGNED row is fsynced before the send call (``SEND_ORDER``); then
+        exactly one ``send_once`` call runs. A transport failure is an UNKNOWN
+        outcome, returned never retried. A repeated frame id is refused by
+        ``record_signed`` and never resent.
+        """
+        self.record_signed(frame_id, approved)
+        try:
+            outcome, ref = send_once(approved)
+        except Exception:
+            outcome, ref = SendOutcome.UNKNOWN, ""
+        self.mark_settled(frame_id, outcome, ref)
+        return SendResult(outcome=outcome, attempts=MAX_SEND_RETRIES + 1, ref=ref)

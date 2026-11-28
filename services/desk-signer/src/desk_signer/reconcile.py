@@ -42,25 +42,26 @@ class ReconcileReport:
 
 
 def reconcile(store: SignedStore, chain: ChainView) -> ReconcileReport:
-    """Settle pending rows from chain state; unknown refs stay pending."""
+    """Settle pending frames from chain state; refless rows stay pending."""
     confirmed: list[str] = []
     failed: list[str] = []
     still_pending: list[str] = []
-    for row in store.pending():
-        if not row.ref:
-            still_pending.append(row.frame_id)
+    for frame_id in store.pending_frames():
+        ref = store.latest_ref(frame_id)
+        if not ref:
+            still_pending.append(frame_id)
             continue
-        outcome = chain.status_of(row.ref)
+        outcome = chain.status_of(ref)
         if outcome is None:
-            still_pending.append(row.frame_id)
+            still_pending.append(frame_id)
         elif outcome is SendOutcome.CONFIRMED:
-            store.mark_settled(row.frame_id, SendOutcome.CONFIRMED, row.ref)
-            confirmed.append(row.frame_id)
+            store.mark_settled(frame_id, SendOutcome.CONFIRMED, ref)
+            confirmed.append(frame_id)
         elif outcome is SendOutcome.FAILED:
-            store.mark_settled(row.frame_id, SendOutcome.FAILED, row.ref)
-            failed.append(row.frame_id)
+            store.mark_settled(frame_id, SendOutcome.FAILED, ref)
+            failed.append(frame_id)
         else:
-            still_pending.append(row.frame_id)
+            still_pending.append(frame_id)
     return ReconcileReport(
         confirmed=tuple(confirmed), failed=tuple(failed), still_pending=tuple(still_pending)
     )
@@ -70,14 +71,14 @@ def recover(store: SignedStore, chain: ChainView) -> ReconcileReport:
     """Restart recovery: replay the durable store without resending anything.
 
     The caller builds a fresh ``SignedStore`` on the same path (which reloads
-    every fsynced row), then runs this: pending rows settle from chain state
-    exactly like an explicit reconcile. Terminal rows are never resent
+    every fsynced row), then runs this: pending frames settle from chain state
+    exactly like an explicit reconcile. Terminal frames are never resent
     because this path holds no send call at all, and settlement only moves
     forward because rows are append-only.
     """
-    before = {row.frame_id for row in store.pending()}
+    before = set(store.pending_frames())
     report = reconcile(store, chain)
-    after = {row.frame_id for row in store.pending()}
+    after = set(store.pending_frames())
     if not after <= before:
         raise ReconcileError("recovery grew the pending set; settlement refused")
     return report

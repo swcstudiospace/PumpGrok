@@ -329,6 +329,8 @@ ownership:
     owner: bot-09-journal
   - pattern: "services/desk-gateway/**"
     owner: bot-00-chief
+  - pattern: "services/desk-signer/**"
+    owner: bot-02-risk
   - pattern: "tools/**"
     owner: bot-02-risk
   - pattern: "vendor/**"
