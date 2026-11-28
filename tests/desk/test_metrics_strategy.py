@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import re
 
 from prometheus_client import generate_latest
 
@@ -58,3 +59,39 @@ def test_no_skipped() -> None:
     src = inspect.getsource(mod)
     assert "pytest.skip" not in src
     assert "pytest.mark.skip" not in src
+
+
+def test_strategy_helpers_increment_families() -> None:
+    registry = build_registry()
+    metrics = EventMetrics(registry=registry)
+    metrics.note_strategy_performance("s1")
+    metrics.note_strategy_performance("s1")
+    metrics.note_strategy_live("s1")
+    metrics.note_stage_transition("s1", "PAPER")
+    counts: dict[str, float] = {}
+    for family in registry.collect():
+        for sample in family.samples:
+            counts[sample.name] = counts.get(sample.name, 0.0) + float(sample.value)
+    assert counts.get(STRATEGY_P_TOTAL, 0.0) == 2.0
+    assert counts.get(STRATEGY_LIVE_L_TOTAL, 0.0) == 1.0
+    assert counts.get(STRATEGY_STAGE + "_total", 0.0) == 1.0
+
+
+def test_strategy_exposition_labels_are_ids_only() -> None:
+    registry = build_registry()
+    metrics = EventMetrics(registry=registry)
+    metrics.note_strategy_performance("s1")
+    metrics.note_strategy_live("s1")
+    metrics.note_stage_transition("s1", "PAPER")
+    text = generate_latest(registry).decode("utf-8")
+    label_names: dict[str, set[str]] = {}
+    for line in text.splitlines():
+        if line.startswith("#") or "{" not in line:
+            continue
+        family, _, rest = line.partition("{")
+        labels, _, _ = rest.partition("}")
+        names = set(re.findall(r"(\w+)=", labels))
+        label_names.setdefault(family, set()).update(names)
+    assert label_names.get(STRATEGY_P_TOTAL) == {"strategy"}
+    assert label_names.get(STRATEGY_LIVE_L_TOTAL) == {"strategy"}
+    assert label_names.get(STRATEGY_STAGE + "_total") == {"strategy", "stage"}

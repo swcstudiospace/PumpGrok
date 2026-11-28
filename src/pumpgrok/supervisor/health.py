@@ -59,6 +59,8 @@ def build_status(
     events: Mapping[str, Any] | None = None,
     strategies: Mapping[str, Mapping[str, Any]] | None = None,
     promotion: Mapping[str, Any] | None = None,
+    performance: Mapping[str, Any] | None = None,
+    live: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the /healthz body. ``status`` is ok/degraded/stopped."""
     stale = any(bool(info.get("stale", False)) for info in seats.values())
@@ -92,6 +94,8 @@ def build_status(
         "events": dict(events or {"depth": 0, "sources": {}, "dlq": 0}),
         "strategies": {sid: dict(info) for sid, info in (strategies or {}).items()},
         "promotion": dict(promotion or {"stages": {}, "recent": []}),
+        "performance": dict(performance or {}),
+        "live": dict(live or {"refused": True, "reason": "live-gate"}),
     }
 
 

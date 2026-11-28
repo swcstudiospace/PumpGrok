@@ -511,6 +511,94 @@ class Supervisor:
         """Current kill-switch latch over this supervisor's store (fail-closed)."""
         return kill_switch_engaged(self._store)
 
+    def _events_section(self) -> dict[str, Any]:
+        """Read-only event-desk snapshot for health; defaults when unreadable."""
+        try:
+            bus = getattr(self, "_event_bus", None)
+            if bus is None:
+                return {"depth": 0, "sources": {}, "dlq": 0}
+            if isinstance(bus, Mapping):
+                snapshot = dict(bus)
+                return {
+                    "depth": int(snapshot.get("depth", 0)),
+                    "sources": dict(snapshot.get("sources", {})),
+                    "dlq": int(snapshot.get("dlq", 0)),
+                }
+            depth = getattr(bus, "depth", 0)
+            depth = depth() if callable(depth) else depth
+            sources = getattr(bus, "sources", {})
+            sources = sources() if callable(sources) else sources
+            dlq = getattr(bus, "dlq_depth", getattr(bus, "dlq", 0))
+            dlq = dlq() if callable(dlq) else dlq
+            return {"depth": int(depth), "sources": dict(sources), "dlq": int(dlq)}
+        except Exception as exc:
+            log.debug("events section unreadable; using defaults: %s", exc)
+            return {"depth": 0, "sources": {}, "dlq": 0}
+
+    def _strategies_section(self) -> dict[str, dict[str, Any]]:
+        """Read-only strategy registry snapshot for health; defaults when unreadable."""
+        try:
+            registry = getattr(self, "_strategies", getattr(self, "_strategy_registry", None))
+            if registry is None:
+                return {}
+            snapshot = registry() if callable(registry) else registry
+            if hasattr(snapshot, "stages") and callable(snapshot.stages):
+                snapshot = snapshot.stages()
+            return {str(sid): dict(info) for sid, info in dict(snapshot).items()}
+        except Exception as exc:
+            log.debug("strategies section unreadable; using defaults: %s", exc)
+            return {}
+
+    def _promotion_section(self) -> dict[str, Any]:
+        """Read-only promotion snapshot for health; defaults when unreadable."""
+        try:
+            promotion = getattr(self, "_promotion", None)
+            if promotion is None:
+                return {"stages": {}, "recent": []}
+            snapshot = promotion() if callable(promotion) else promotion
+            stages = getattr(snapshot, "stages", None)
+            if stages is None and isinstance(snapshot, Mapping):
+                stages = snapshot.get("stages", {})
+            stages = stages() if callable(stages) else stages
+            recent = getattr(snapshot, "recent", None)
+            if recent is None and isinstance(snapshot, Mapping):
+                recent = snapshot.get("recent", [])
+            recent = recent() if callable(recent) else recent
+            return {"stages": dict(stages or {}), "recent": list(recent or [])}
+        except Exception as exc:
+            log.debug("promotion section unreadable; using defaults: %s", exc)
+            return {"stages": {}, "recent": []}
+
+    def _performance_section(self) -> dict[str, Any]:
+        """Read-only performance snapshot for health; defaults when unreadable."""
+        try:
+            performance = getattr(self, "_performance", None)
+            if performance is None:
+                return {}
+            snapshot = performance() if callable(performance) else performance
+            return dict(snapshot)
+        except Exception as exc:
+            log.debug("performance section unreadable; using defaults: %s", exc)
+            return {}
+
+    def _live_section(self) -> dict[str, Any]:
+        """Read-only live-gate snapshot for health; refused default when unreadable."""
+        try:
+            gate = getattr(self, "_live_gate", getattr(self, "_live", None))
+            if gate is None:
+                return {"refused": True, "reason": "live-gate"}
+            snapshot = gate() if callable(gate) else gate
+            if isinstance(snapshot, Mapping):
+                return dict(snapshot)
+            refused = getattr(snapshot, "refused", True)
+            refused = refused() if callable(refused) else refused
+            reason = getattr(snapshot, "reason", "live-gate")
+            reason = reason() if callable(reason) else reason
+            return {"refused": bool(refused), "reason": str(reason)}
+        except Exception as exc:
+            log.debug("live section unreadable; using refused default: %s", exc)
+            return {"refused": True, "reason": "live-gate"}
+
     def health_status(self) -> dict[str, Any]:
         """Current /healthz body.
 
@@ -524,6 +612,31 @@ class Supervisor:
             log.warning("ledger latches unreadable; reporting halted: %s", exc)
             latches = LedgerLatches(kill_event=None, halted=True, breakers={})
         breakers = dict(latches.breakers)
+        try:
+            events = self._events_section()
+        except Exception as exc:
+            log.debug("events snapshot unreadable; using defaults: %s", exc)
+            events = {"depth": 0, "sources": {}, "dlq": 0}
+        try:
+            strategies = self._strategies_section()
+        except Exception as exc:
+            log.debug("strategies snapshot unreadable; using defaults: %s", exc)
+            strategies = {}
+        try:
+            promotion = self._promotion_section()
+        except Exception as exc:
+            log.debug("promotion snapshot unreadable; using defaults: %s", exc)
+            promotion = {"stages": {}, "recent": []}
+        try:
+            performance = self._performance_section()
+        except Exception as exc:
+            log.debug("performance snapshot unreadable; using defaults: %s", exc)
+            performance = {}
+        try:
+            live = self._live_section()
+        except Exception as exc:
+            log.debug("live snapshot unreadable; using refused default: %s", exc)
+            live = {"refused": True, "reason": "live-gate"}
         return build_status(
             mode=self._mode,
             autonomy_level=self.autonomy_level(),
@@ -536,6 +649,11 @@ class Supervisor:
             breaker="open" if "open" in breakers.values() else "closed",
             breakers=breakers,
             rollover_failed=self._rollover_latched(utc_day(self._clock.now())),
+            events=events,
+            strategies=strategies,
+            promotion=promotion,
+            performance=performance,
+            live=live,
         )
 
     def _ledger_status(self) -> str:
