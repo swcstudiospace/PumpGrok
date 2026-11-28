@@ -28,7 +28,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
-EventSource = Literal["paper", "replay", "manual"]
+EventSource = Literal["paper", "replay", "manual", "live"]
 
 
 def _reject_float(value: Any) -> Any:
@@ -73,6 +73,7 @@ class EventType(StrEnum):
     Escalation = "Escalation"
     JournalNote = "JournalNote"
     ApprovalRecorded = "ApprovalRecorded"
+    LiveSource = "LiveSource"
 
 
 class NoteKind(StrEnum):
@@ -358,6 +359,19 @@ class ApprovalRecorded(_ClosedModel):
     consumed: StrictBool = False
 
 
+class LiveSource(_ClosedModel):
+    """Live event source declared in the ledger vocabulary (LIV-14, dormant).
+
+    No adapter is registered, no network call is made, and no key material is
+    touched: this kind exists so contracts and tooling can name the ``live``
+    source value before any live path is amended in (D18-1). Additive only.
+    """
+
+    source: EventSource
+    name: str
+    detail: str = ""
+
+
 EVENT_MODELS: dict[EventType, type[_ClosedModel]] = {
     EventType.OrderPlaced: OrderPlaced,
     EventType.OrderRejected: OrderRejected,
@@ -380,6 +394,7 @@ EVENT_MODELS: dict[EventType, type[_ClosedModel]] = {
     EventType.StrategyKillSet: StrategyKillSet,
     EventType.StrategyKillCleared: StrategyKillCleared,
     EventType.PromotionStageSet: PromotionStageSet,
+    EventType.LiveSource: LiveSource,
 }
 
 _CAMEL_BOUNDARY = re.compile(r"(?<!^)(?=[A-Z])")

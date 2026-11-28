@@ -1,0 +1,65 @@
+change_id: v4-live-source
+proposed_by: bot-02-risk
+surface: contracts/events/live_source.schema.json
+surfaces:
+- contracts/events/approval_recorded.schema.json
+- contracts/events/breaker_reset.schema.json
+- contracts/events/breaker_tripped.schema.json
+- contracts/events/config_changed.schema.json
+- contracts/events/daily_rollover.schema.json
+- contracts/events/escalation.schema.json
+- contracts/events/fill_recorded.schema.json
+- contracts/events/halt_cleared.schema.json
+- contracts/events/halt_set.schema.json
+- contracts/events/journal_note.schema.json
+- contracts/events/kill_switch_cleared.schema.json
+- contracts/events/kill_switch_set.schema.json
+- contracts/events/live_write_attempted.schema.json
+- contracts/events/mark_to_market.schema.json
+- contracts/events/order_placed.schema.json
+- contracts/events/order_rejected.schema.json
+- contracts/events/position_closed.schema.json
+- contracts/events/position_opened.schema.json
+- contracts/events/promotion_stage_set.schema.json
+- contracts/events/strategy_kill_cleared.schema.json
+- contracts/events/strategy_kill_set.schema.json
+breaking: false
+version: "1.3.0"
+previous_version: "1.2.0"
+summary: >-
+  Adds the live event source as pure vocabulary (LIV-14, dormant): the
+  EventSource enum gains the live value and a new LiveSource event kind records
+  a declared live source (name plus optional detail). Additive and
+  non-breaking: no existing event kind is removed or renamed, no existing
+  required field is added, and every pre-existing schema changes only in its
+  source enum gaining live, except that regeneration also absorbs seven
+  pre-existing pydantic-render pattern lines on Decimal string branches in
+  fill_recorded, position_opened and position_closed (drift already present on
+  main before this change; no model changed for it). No adapter is registered,
+  no network call is added, and no key material is touched (D18-1): a live
+  start still exits 3. Version 1.3.0 is the next minor after 1.2.0 of
+  contracts/changes/phase-17-strategy-kill-events.yaml, the latest change
+  document whose surfaces include contracts/events/**.
+semantic_changes: []
+migration_note: ""
+acknowledgements:
+- bot: bot-00-chief
+  ack: true
+- bot: bot-01-scout
+  ack: true
+- bot: bot-02-risk
+  ack: true
+- bot: bot-03-whale
+  ack: true
+- bot: bot-04-sniper
+  ack: true
+- bot: bot-05-rug
+  ack: true
+- bot: bot-06-exit
+  ack: true
+- bot: bot-07-shill
+  ack: true
+- bot: bot-08-signal
+  ack: true
+- bot: bot-09-journal
+  ack: true
