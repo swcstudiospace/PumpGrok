@@ -86,3 +86,24 @@ def test_doctor_report_includes_endpoint_probes_when_unbound(
     assert any("/healthz" in line for line in lines)
     assert any("/metrics" in line for line in lines)
     assert lines[-1].startswith("doctor:")
+
+def test_doctor_report_default_carries_v4_markers_and_probes() -> None:
+    lines = doctor_report(Settings(mode="paper"))
+    text = "\n".join(lines)
+    for marker in ("bus", "source", "grok-budget", "stages", "kills", "signer"):
+        assert marker in text, f"missing v4 section {marker}"
+    assert any("/healthz" in line for line in lines)
+    assert any("/metrics" in line for line in lines)
+    assert lines[-1].startswith("doctor:")
+
+
+def test_doctor_report_unbound_port_warn_shape() -> None:
+    assert Settings(mode="paper").health.port == 0
+    lines = doctor_report(Settings(mode="paper"))
+    warns = [line for line in lines if line.startswith("warn")]
+    assert (
+        "warn  /healthz (not served: health.port=0, only `run --serve` binds a port)" in warns
+    )
+    assert (
+        "warn  /metrics (not served: health.port=0, only `run --serve` binds a port)" in warns
+    )

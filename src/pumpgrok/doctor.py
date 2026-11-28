@@ -171,13 +171,10 @@ def doctor_stage_lines(settings: Settings, *, stages: dict[str, str] | None = No
 def doctor_kills_lines(settings: Settings, *, kills: tuple[str, ...] | None = None) -> list[str]:
     """Active kills from the ledger kill surface, read-only (OBS-01 D-02)."""
     if kills is None:
-        import os as _os  # noqa: PLC0415
-        from pathlib import Path as _P  # noqa: PLC0415
-
         found: list[str] = []
-        if _os.environ.get("PUMPGROK_KILLSWITCH"):
+        if os.environ.get("PUMPGROK_KILLSWITCH"):
             found.append("env:PUMPGROK_KILLSWITCH")
-        latch = _P("var/desk/KILLSWITCH")
+        latch = Path("var/desk/KILLSWITCH")
         try:
             if latch.is_file():
                 found.append("file:var/desk/KILLSWITCH")

@@ -91,3 +91,49 @@ def test_doctor_probes_are_read_only() -> None:
         assert f"def {fn}(" in src
     assert "write_text" not in src.split("def doctor_bus_lines")[1].split("def doctor_report")[0]
     assert "os.replace" not in src.split("def doctor_bus_lines")[1].split("def doctor_report")[0]
+
+def test_bus_section_defaults_no_args() -> None:
+    lines = doctor_bus_lines(Settings(mode="paper"))
+    assert lines == [
+        "info  bus depth=0 lanes=none sidecar=var/desk/events.sqlite enabled=False"
+    ]
+
+
+def test_source_section_default_feed_unknown() -> None:
+    assert doctor_source_lines(Settings(mode="paper")) == ["info  source feed status=unknown"]
+
+
+def test_grok_budget_section_default_daily_unset() -> None:
+    assert doctor_grok_budget_lines(Settings(mode="paper")) == [
+        "info  grok-budget daily state=unset"
+    ]
+
+
+def test_stage_section_default_none_shape() -> None:
+    assert doctor_stage_lines(Settings(mode="paper")) == ["info  stages none"]
+
+
+def test_kills_section_default_none_shape(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("PUMPGROK_KILLSWITCH", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert doctor_kills_lines(Settings(mode="paper")) == ["info  kills none"]
+
+
+def test_kills_section_default_reads_env_kill(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PUMPGROK_KILLSWITCH", "1")
+    lines = doctor_kills_lines(Settings(mode="paper"))
+    assert "info  kill env:PUMPGROK_KILLSWITCH" in lines
+
+
+def test_signer_section_default_absent_from_settings() -> None:
+    assert doctor_signer_lines(Settings(mode="paper")) == [
+        "info  signer attestation=absent source=settings"
+    ]
+
+
+def test_doctor_report_default_markers_in_stable_order() -> None:
+    text = "\n".join(doctor_report(Settings(mode="paper")))
+    markers = ("bus", "source", "grok-budget", "stages", "kills", "signer")
+    positions = [text.index(marker) for marker in markers]
+    assert positions == sorted(positions), "v4 sections out of stable order"
