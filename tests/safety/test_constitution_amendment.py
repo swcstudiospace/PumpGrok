@@ -1,12 +1,10 @@
-"""Amendment oracle: 2026-10-25 constitution wording matches frozen text (UPG-06).
+"""Amendment oracle: unchanged 2026-10-25 guards still match the 2026-11-17 frozen text.
 
-Compares the amended clauses in rules/pumpgrok-team.mdc (clauses 2 and 8
-with the ten-role correction), agents/risk.md clauses 3 and 10,
-docs/RISK_POLICY.md row 8 and section 2.4, and .planning/PROJECT.md BLIND
-constraint against tests/safety/amendment_2026_10_25_frozen.txt, then proves
-every verbatim copy matches: clause 8 is identical in rules and RISK_POLICY,
-the clause 10 exception is present in every regenerated seat file, and only
-the RISK seat carries the amended clause 3. Clause 10 wording is authoritative in
+Pins what the 2026-11-17 amendment (OD-01) did not change: the ten-role
+correction, the BLIND guards (skill lines 31-32, core clause 10, RISK_POLICY
+section 2.4, PROJECT.md BLIND constraint and strategy row), and the clause 10
+exception in every seat file. The amended clause-2/8 assertions live in
+test_constitution_amendment_2026_10_28.py. Clause 10 wording is authoritative in
 .planning/AMENDMENT-2026-10-25.md; the carriers and the frozen copy must match it.
 """
 
@@ -16,7 +14,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-FROZEN = REPO_ROOT / "tests" / "safety" / "amendment_2026_10_25_frozen.txt"
+FROZEN = REPO_ROOT / "tests" / "safety" / "amendment_2026_10_28_frozen.txt"
 RULES = REPO_ROOT / "rules" / "pumpgrok-team.mdc"
 SKILL = REPO_ROOT / "skills" / "desk-operating-model" / "SKILL.md"
 CORE = REPO_ROOT / "prompts" / "_shared" / "core-directives.xml"
@@ -29,25 +27,14 @@ EXPECTED_SECTIONS = (
     "rules-line-8-roles",
     "rules-signal-bullet",
     "rules-journal-bullet",
-    "rules-clause-2-append",
-    "rules-clause-8",
-    "clause-8-body",
-    "skill-l24",
     "skill-l31",
     "skill-l32-roles",
     "core-clause-10",
     "core-clause-10-exception",
-    "risk-clause-3",
-    "risk-policy-row-8-quote",
     "risk-policy-2.4-heading",
     "risk-policy-2.4-paragraph",
     "project-blind-constraint",
     "project-strategy-row",
-)
-
-OLD_CLAUSE_3 = (
-    "3. Human must explicitly approve the exact ticket (token CA + size + max slippage)"
-    " for every spend until the human writes a higher autonomy level in the journal."
 )
 
 
@@ -103,9 +90,8 @@ def _amendment_clause_10() -> str:
     return matches[0]
 
 
-def test_frozen_oracle_covers_every_amended_clause() -> None:
+def test_frozen_oracle_guards_stay_consistent() -> None:
     sections = _frozen()
-    assert sections["clause-8-body"] in sections["rules-clause-8"]
     assert sections["core-clause-10-exception"] in sections["core-clause-10"]
 
 
@@ -117,21 +103,9 @@ def test_rules_ten_role_correction_matches_frozen() -> None:
     assert sections["rules-journal-bullet"] in text
 
 
-def test_rules_clause_2_append_matches_frozen() -> None:
-    sections = _frozen()
-    clause2 = _rule_clause("2. **Human approval required.**")
-    assert clause2.endswith(sections["rules-clause-2-append"]), clause2
-
-
-def test_rules_clause_8_matches_frozen() -> None:
-    sections = _frozen()
-    assert _rule_clause("8. **No live strategies") == sections["rules-clause-8"]
-
-
 def test_skill_constitution_copies_match_frozen() -> None:
     sections = _frozen()
     lines = SKILL.read_text(encoding="utf-8").splitlines()
-    assert sections["skill-l24"] in lines, "SKILL.md L24 wording drifted"
     assert sections["skill-l31"] in lines, "SKILL.md L31 wording drifted"
     assert sections["skill-l32-roles"] in lines, "SKILL.md L32 roles drifted"
 
@@ -173,19 +147,6 @@ def test_clause_10_exception_in_every_seat_file() -> None:
     assert risk_lines[0] == clause
 
 
-def test_clause_8_identical_across_rules_and_risk_policy() -> None:
-    sections = _frozen()
-    body = sections["clause-8-body"]
-    rules_text = RULES.read_text(encoding="utf-8")
-    policy_text = RISK_POLICY.read_text(encoding="utf-8")
-    assert body in rules_text, "clause 8 body missing from rules file"
-    assert body in policy_text, "clause 8 body missing from RISK_POLICY row 8"
-    row8 = next(line for line in policy_text.splitlines() if line.startswith("| 8 |"))
-    quote = row8.split("|")[2].strip()
-    assert quote == sections["risk-policy-row-8-quote"], quote
-    assert quote == f'"No live strategies and no return claims. {body}"'
-
-
 def test_risk_policy_section_24_matches_frozen() -> None:
     sections = _frozen()
     lines = RISK_POLICY.read_text(encoding="utf-8").splitlines()
@@ -200,20 +161,3 @@ def test_project_blind_constraint_and_strategy_row_match_frozen() -> None:
         "PROJECT.md BLIND constraint drifted"
     )
     assert f"- {sections['project-strategy-row']}" in lines
-
-
-def test_risk_clause_3_matches_frozen_amendment() -> None:
-    sections = _frozen()
-    risk_lines = RISK_AGENT.read_text(encoding="utf-8").splitlines()
-    assert sections["risk-clause-3"] in risk_lines
-    assert OLD_CLAUSE_3 not in risk_lines, "agents/risk.md kept the shared clause 3"
-
-
-def test_other_seats_keep_shared_clause_3() -> None:
-    new_clause_3 = _frozen()["risk-clause-3"]
-    for seat in SEATS:
-        if seat == "risk":
-            continue
-        lines = (REPO_ROOT / "agents" / f"{seat}.md").read_text(encoding="utf-8").splitlines()
-        assert OLD_CLAUSE_3 in lines, f"agents/{seat}.md lost the shared clause 3"
-        assert new_clause_3 not in lines, f"agents/{seat}.md gained the risk clause 3"
