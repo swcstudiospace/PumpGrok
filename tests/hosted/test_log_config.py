@@ -27,6 +27,14 @@ def test_bad_level_raises() -> None:
     raise AssertionError("bad level must raise")
 
 
+def test_lowercase_level_refused() -> None:
+    try:
+        log_level_from_env({"PUMPGROK_LOG_LEVEL": "debug"})
+    except ValueError:
+        return
+    raise AssertionError("lowercase level must raise: only the four named levels")
+
+
 def test_json_logging_in_every_profile() -> None:
     for profile in ("paper", "dev", "live"):
         setup_hosted_logging(mode="paper", profile=profile)

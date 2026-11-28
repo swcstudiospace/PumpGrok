@@ -19,11 +19,11 @@ def _fetch(port: int, path: str) -> dict:
         return json.loads(exc.read().decode("utf-8"))
 
 
-async def _bodies() -> dict[str, dict]:
+async def _bodies(status: dict | None = None) -> dict[str, dict]:
     clock = FixtureClock(start=1_700_000_000.0)
     server = HostedHealthServer(
         clock,
-        lambda: {"halted": False, "ledger_status": "CONSISTENT"},
+        lambda: {"halted": False, "ledger_status": "CONSISTENT", **(status or {})},
         lambda: True,
     )
     port = await server.start("127.0.0.1", 0)
@@ -39,6 +39,13 @@ async def _bodies() -> dict[str, dict]:
 
 def test_every_body_carries_replay_label() -> None:
     for name, body in asyncio.run(_bodies()).items():
+        assert body["replay_demo"] is True, name
+        assert body["ledger_source"] == "replay", name
+
+
+def test_hostile_status_cannot_clear_label() -> None:
+    hostile = {"replay_demo": False, "ledger_source": "live"}
+    for name, body in asyncio.run(_bodies(hostile)).items():
         assert body["replay_demo"] is True, name
         assert body["ledger_source"] == "replay", name
 

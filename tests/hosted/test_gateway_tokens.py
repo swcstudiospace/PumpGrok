@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services" / "desk-gateway" / "src"))
 
-from desk_gateway.config import validate_tokens
+from desk_gateway.config import MIN_TOKEN_BYTES, validate_tokens
 
 GOOD = "x" * 32
 OTHER = "y" * 32
@@ -23,6 +23,23 @@ def test_short_token_refused() -> None:
     except ValueError:
         return
     raise AssertionError("short token must raise")
+
+
+def test_31_byte_token_refused() -> None:
+    assert MIN_TOKEN_BYTES == 32
+    try:
+        validate_tokens({"a": "x" * (MIN_TOKEN_BYTES - 1)})
+    except ValueError:
+        return
+    raise AssertionError("31-byte token must raise")
+
+
+def test_empty_token_refused() -> None:
+    try:
+        validate_tokens({"a": ""})
+    except ValueError:
+        return
+    raise AssertionError("empty token must raise")
 
 
 def test_equal_tokens_refused() -> None:

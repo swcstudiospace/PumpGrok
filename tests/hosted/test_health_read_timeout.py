@@ -40,4 +40,7 @@ async def _main() -> float:
 
 def test_incomplete_request_closed_within_timeout() -> None:
     elapsed = asyncio.run(_main())
+    # The server waits out the configured timeout before closing: not instant,
+    # and well under the socket's own 3 s deadline.
+    assert elapsed >= 0.1
     assert elapsed < 3.0

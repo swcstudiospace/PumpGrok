@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
+from pumpgrok.cli.ledger import _ledger_verb
+from pumpgrok.config.settings import Settings
 from pumpgrok.ledger.backup import backup_ledger, restore_ledger, verify_candidate
 from pumpgrok.ledger.store import LedgerStore
 
@@ -66,3 +69,34 @@ def test_corrupt_candidate_refused_byte_identical(tmp_path: Path) -> None:
     assert restore_ledger(dest, active) is False
     after = active.read_bytes()
     assert before == after
+
+
+def test_cli_restore_corrupt_exits_nonzero_byte_identical(tmp_path: Path) -> None:
+    settings = Settings()
+    active = tmp_path / "ledger.sqlite"
+    _make_ledger(active, n=1)
+    dest = backup_ledger(active, tmp_path / "state")
+    raw = dest.read_bytes()
+    dest.write_bytes(raw[: len(raw) // 2])
+    before = active.read_bytes()
+    args = argparse.Namespace(cmd="restore", ledger=str(active), from_=str(dest))
+    assert _ledger_verb(args, settings) == 1
+    assert active.read_bytes() == before
+
+
+def test_cli_restore_missing_candidate_exits_nonzero(tmp_path: Path) -> None:
+    settings = Settings()
+    active = tmp_path / "ledger.sqlite"
+    _make_ledger(active, n=1)
+    args = argparse.Namespace(
+        cmd="restore", ledger=str(active), from_=str(tmp_path / "absent.sqlite")
+    )
+    assert _ledger_verb(args, settings) == 1
+
+
+def test_cli_backup_exits_zero(tmp_path: Path) -> None:
+    settings = Settings()
+    active = tmp_path / "ledger.sqlite"
+    _make_ledger(active, n=1)
+    args = argparse.Namespace(cmd="backup", ledger=str(active))
+    assert _ledger_verb(args, settings) == 0
