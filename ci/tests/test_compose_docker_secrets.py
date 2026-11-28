@@ -6,6 +6,23 @@ from pathlib import Path
 
 import yaml
 
+SECRET_KEY_HINTS = ("token", "secret", "password", "credential")
+
+#: Every non-interpolated environment value in the file. Anything not listed
+#: here must arrive as a ${...} operator-supplied interpolation; a literal
+#: secret added later fails this test closed.
+LITERAL_ENV_ALLOWLIST = {
+    "paper",
+    "pending",
+    "0.0.0.0",
+    "127.0.0.1",
+    "8080",
+    "8090",
+    "8787",
+    "/app/var",
+    "/app/services/desk-gateway/src",
+}
+
 
 def _compose() -> dict:
     return yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))
@@ -19,15 +36,21 @@ def test_no_env_file_entry() -> None:
 def test_secrets_mounted_under_run_secrets() -> None:
     data = _compose()
     assert "secrets" in data
+    for secret_name, secret in data["secrets"].items():
+        if isinstance(secret, dict) and "file" in secret:
+            assert not str(secret["file"]).startswith("/"), secret_name
     for name, svc in data["services"].items():
         assert "secrets" in svc, name
+        for entry in svc["secrets"]:
+            if isinstance(entry, str):
+                continue  # short syntax mounts at /run/secrets/<name>
+            target = entry.get("target", "")
+            assert str(target).startswith("/run/secrets/"), (name, entry)
 
 
 def test_no_secret_valued_environment_entry() -> None:
-    text = Path("docker-compose.yml").read_text(encoding="utf-8")
-    lowered = text.lower()
-    assert "token" not in lowered or "desK_GATEWAY_TOKEN" not in text
     for name, svc in _compose()["services"].items():
-        for key in svc.get("environment", {}):
-            assert "token" not in str(key).lower(), (name, key)
-            assert "secret" not in str(key).lower(), (name, key)
+        for key, value in (svc.get("environment", {}) or {}).items():
+            assert not any(h in str(key).lower() for h in SECRET_KEY_HINTS), (name, key)
+            text = "" if value is None else str(value)
+            assert "${" in text or text in LITERAL_ENV_ALLOWLIST, (name, key, text)

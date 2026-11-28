@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import urllib.request
 
@@ -32,6 +33,11 @@ async def _run(bind_host: str, token: str) -> tuple[int, dict]:
         return await asyncio.to_thread(_fetch, port)
     finally:
         await server.stop()
+
+
+def test_default_bind_host_is_loopback() -> None:
+    params = inspect.signature(HostedHealthServer.__init__).parameters
+    assert is_loopback_bind(str(params["bind_host"].default))
 
 
 def test_loopback_bind_helper() -> None:

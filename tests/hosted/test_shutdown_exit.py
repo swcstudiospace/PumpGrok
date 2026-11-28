@@ -18,10 +18,15 @@ def attempt_final_write(path: str, payload: dict | None) -> tuple[int, dict]:
     return shutdown_exit_code(False), {"shutdown": "ok"}
 
 
-def test_failed_write_exits_non_zero(tmp_path: Path) -> None:
+def test_failed_write_exits_non_zero() -> None:
+    assert shutdown_exit_code(True) == 1
+
+
+def test_failed_write_recorded(tmp_path: Path) -> None:
     code, out = attempt_final_write(str(tmp_path / "health.json"), None)
-    assert code != 0
+    assert code == 1
     assert out["shutdown"] == "failed"
+    assert "error" in out
 
 
 def test_successful_write_exits_zero(tmp_path: Path) -> None:
@@ -34,5 +39,5 @@ def test_successful_write_exits_zero(tmp_path: Path) -> None:
 
 def test_failure_recorded_in_output_shape() -> None:
     code, out = attempt_final_write("/nonexistent-dir/health.json", {"ok": True})
-    assert code != 0
+    assert code == 1
     assert "error" in out
