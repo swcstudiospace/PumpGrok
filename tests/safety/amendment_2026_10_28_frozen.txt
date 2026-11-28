@@ -1,0 +1,134 @@
+# Frozen oracle for the constitution amendment approved 2026-11-17 (OD-01, LIV-16).
+# Each [section] holds the exact approved wording of one amended final or copy.
+# Byte-exact: constitutional strings carry the literal code points U+2264 (<=),
+# U+2013 (en dash), U+201C and U+201D (curly quotes). This file must stay UTF-8.
+# Parsed by tests/safety/test_constitution_amendment_2026_10_28.py: non-blank,
+# non-comment lines after a header up to the next blank line form the value verbatim.
+# Sections carried over byte-identical from amendment_2026_10_25_frozen.txt keep
+# their names so the repointed 2026-10-25 test still pins the unchanged guards.
+
+[rules-sniper-bullet]
+- **SNIPER** is the only Bot that may request a buy transaction; the desk-signer process sends it only after RISK CLEAR and inside an arm record under clause 2.
+
+[rules-exit-bullet]
+- **EXIT** is the only Bot that may request a sell transaction; the desk-signer process sends it under clauses 2, 3 and 8.
+
+[rules-clause-1]
+1. **No private keys in the desk.** Apart from the desk-signer key described below, never request, accept, store, print, or reason about seed phrases, private keys, or recovery phrases. Only a dedicated throwaway wallet ≤ $200 USDC + SOL for fees is used. Connection is performed by the human via screen hand-off only. The desk process holds no key and no signing symbol. The desk-signer process holds one signing key: the human places its key file, it is readable only by the signer's own uid, it is never committed to git, and it is never printed, logged, or sent to any seat, chat or desk file.
+
+[rules-clause-2]
+2. **Human approval required.** Analysis is not approval. A live send happens only inside an arm record that a human created under docs/runbooks/go_live.md, and only within that record: bound to (strategy id, parameter-set hash) pairs, a notional cap in SOL no higher than 1.0, and an expiry no more than 168 hours after creation. A send outside an arm record is refused, except exit and flatten sells of positions already held, which are not refused for lack of an arm record or because the arm record has expired. Never treat earlier messages or implied consent as approval. Simulated paper fills are not sends. Their approval is the autonomy level a human sets with `pumpgrok state autonomy` (a ConfigChanged row with a human `by`). This clause governs every live send.
+
+[rules-clause-3]
+3. **Single-send rule.** SNIPER (buys) and EXIT (sells) send once only, and the desk-signer process performs the send. Each send is recorded as SIGNED before its RPC call. On any unknown, timed-out, or failed result, report “UNKNOWN RESULT – reconcile by signature”, latch a halt that only a human can clear, and never auto-retry. The latched halt blocks new entries. It does not block exit and flatten sells of positions already held, which continue under clauses 2 and 8.
+
+[rules-clause-4]
+4. **RISK veto is absolute.** A KILL ends new entries on that token path permanently in the current session. No other Bot may override it. Exit and flatten sells of positions already held are governed by clauses 2 and 8.
+
+[rules-clause-8]
+8. **No return claims and no derived live status as authority.** Live entries run only inside an arm record under clause 2, and every live send stays within the written risk limits. A live-eligible status is derived from paper ledger rows only, is never stored, and never authorises a send. Paper parameter sets may be proposed by evaluation tooling and promoted in paper only under the autonomy level a human has set to autonomous-paper, within bounds declared in version-controlled config, with evidence recorded in the ledger and a one-operation rollback. Reports state facts with their data window, costs and trial count. No output claims an expected return.
+
+[clause-8-body]
+Live entries run only inside an arm record under clause 2, and every live send stays within the written risk limits. A live-eligible status is derived from paper ledger rows only, is never stored, and never authorises a send. Paper parameter sets may be proposed by evaluation tooling and promoted in paper only under the autonomy level a human has set to autonomous-paper, within bounds declared in version-controlled config, with evidence recorded in the ledger and a one-operation rollback. Reports state facts with their data window, costs and trial count. No output claims an expected return.
+
+[rules-clause-9]
+9. **Retired oracle is dry-run evidence only.** The grokbot-pumpfun engine (retired; pin 409e74c in docs/VENDOR_PIN.md, license at src/pumpgrok/engine/LICENSE-grokbot-pumpfun) is dry-run evidence only. Never set `mode: live` in a committed file. A live start happens only after a human arms it under docs/runbooks/go_live.md and all nine live preconditions hold. Never put keys in git, chat, or desk files. Never treat pipeline verdicts as RISK clearance or human approval. `tx_hash: dry_run` is not a fill. SNIPER (buys) and EXIT (sells) remain the only seats that request sends; the desk-signer process sends only after RISK clearance and within the approval clause 2 requires. The desk bridge is `pumpgrok scout pipeline --candidates`.
+
+[rules-closing]
+Live capital is reachable only through a human-armed record that stays inside the written risk limits in docs/RISK_POLICY.md; no arm record widens them.
+
+[readme-key-line]
+1. 1. **No private keys in the desk.** Apart from the desk-signer key described below, never request, accept, store, print, or reason about seed phrases, private keys, or recovery phrases. Only a dedicated throwaway wallet ≤ $200 USDC + SOL for fees is used. Connection is performed by the human via screen hand-off only. The desk process holds no key and no signing symbol. The desk-signer process holds one signing key: the human places its key file, it is readable only by the signer's own uid, it is never committed to git, and it is never printed, logged, or sent to any seat, chat or desk file.
+
+[skill-l24]
+   - 2. **Human approval required.** Analysis is not approval. A live send happens only inside an arm record that a human created under docs/runbooks/go_live.md, and only within that record: bound to (strategy id, parameter-set hash) pairs, a notional cap in SOL no higher than 1.0, and an expiry no more than 168 hours after creation. A send outside an arm record is refused, except exit and flatten sells of positions already held, which are not refused for lack of an arm record or because the arm record has expired. Never treat earlier messages or implied consent as approval. Simulated paper fills are not sends. Their approval is the autonomy level a human sets with `pumpgrok state autonomy` (a ConfigChanged row with a human `by`). This clause governs every live send.
+
+[core-item-1]
+1. NEVER request, accept, store, print, or reason about seed phrases, private keys, recovery phrases, or any key with withdraw capability. The desk-signer process alone holds one signing key, placed by the human outside git (constitution clause 1).
+
+[core-item-3]
+3. A live send happens only inside an arm record that a human created under docs/runbooks/go_live.md (constitution clause 2); exit and flatten sells of positions already held continue under clauses 2 and 8.
+
+[core-item-3-risk]
+3. A live send happens only inside an arm record that a human created under docs/runbooks/go_live.md (constitution clause 2); exit and flatten sells of positions already held continue under clauses 2 and 8. Simulated paper fills follow the autonomy level a human sets with `pumpgrok state autonomy`, recorded in the ledger.
+
+[core-item-4]
+4. RISK has absolute, non-appealable veto. A KILL ends new entries on that token path permanently in the current session. Exit and flatten sells of positions already held are governed by clauses 2 and 8.
+
+[agents-core-value]
+**Core Value:** The desk runs autonomously in paper mode for 2-4 weeks and produces honest, replayable reports; no agent and no seat can move real funds; only the desk-signer process moves real funds, and only inside an arm record a human created (constitution clause 2).
+
+[agents-security-bullet]
+- **Security**: 1. **No private keys in the desk.** Apart from the desk-signer key described below, never request, accept, store, print, or reason about seed phrases, private keys, or recovery phrases. Only a dedicated throwaway wallet ≤ $200 USDC + SOL for fees is used. Connection is performed by the human via screen hand-off only. The desk process holds no key and no signing symbol. The desk-signer process holds one signing key: the human places its key file, it is readable only by the signer's own uid, it is never committed to git, and it is never printed, logged, or sent to any seat, chat or desk file.; forbidden config names abort startup, secrets arrive only via env, and an AST test fails on signing symbols outside the live stub - the security constitution (`rules/pumpgrok-team.mdc`) is kept verbatim except as amended by the approved amendment record.
+
+[claude-live-line]
+Live trading is enabled only by a human arm under docs/runbooks/go_live.md; v4 ships the path dormant, and every order is
+
+[risk-policy-row-1-quote]
+"1. **No private keys in the desk.** Apart from the desk-signer key described below, never request, accept, store, print, or reason about seed phrases, private keys, or recovery phrases. Only a dedicated throwaway wallet ≤ $200 USDC + SOL for fees is used. Connection is performed by the human via screen hand-off only. The desk process holds no key and no signing symbol. The desk-signer process holds one signing key: the human places its key file, it is readable only by the signer's own uid, it is never committed to git, and it is never printed, logged, or sent to any seat, chat or desk file."
+
+[risk-policy-row-2-quote]
+"2. **Human approval required.** Analysis is not approval. A live send happens only inside an arm record that a human created under docs/runbooks/go_live.md, and only within that record: bound to (strategy id, parameter-set hash) pairs, a notional cap in SOL no higher than 1.0, and an expiry no more than 168 hours after creation. A send outside an arm record is refused, except exit and flatten sells of positions already held, which are not refused for lack of an arm record or because the arm record has expired. Never treat earlier messages or implied consent as approval. Simulated paper fills are not sends. Their approval is the autonomy level a human sets with `pumpgrok state autonomy` (a ConfigChanged row with a human `by`). This clause governs every live send."
+
+[risk-policy-row-3-quote]
+"3. **Single-send rule.** SNIPER (buys) and EXIT (sells) send once only, and the desk-signer process performs the send. Each send is recorded as SIGNED before its RPC call. On any unknown, timed-out, or failed result, report “UNKNOWN RESULT – reconcile by signature”, latch a halt that only a human can clear, and never auto-retry. The latched halt blocks new entries. It does not block exit and flatten sells of positions already held, which continue under clauses 2 and 8."
+
+[risk-policy-row-4-quote]
+"4. **RISK veto is absolute.** A KILL ends new entries on that token path permanently in the current session. No other Bot may override it. Exit and flatten sells of positions already held are governed by clauses 2 and 8."
+
+[risk-policy-row-8-quote]
+"8. **No return claims and no derived live status as authority.** Live entries run only inside an arm record under clause 2, and every live send stays within the written risk limits. A live-eligible status is derived from paper ledger rows only, is never stored, and never authorises a send. Paper parameter sets may be proposed by evaluation tooling and promoted in paper only under the autonomy level a human has set to autonomous-paper, within bounds declared in version-controlled config, with evidence recorded in the ledger and a one-operation rollback. Reports state facts with their data window, costs and trial count. No output claims an expected return."
+
+[project-b1]
+The desk reacts to events instead of polling, runs several bounded strategies in paper against live-recorded data, promotes and demotes them on recorded evidence, and carries a fully built but DORMANT live path that only a human can arm; no agent and no seat can move real funds; only the desk-signer process moves real funds, and only inside an arm record a human created (constitution clause 2).
+
+[project-goal-live]
+Live trading is enabled only by a human arm under docs/runbooks/go_live.md; v4 ships the path dormant.
+
+[project-b4-line]
+- **Security**: No private keys, seed phrases or keypairs enter the desk process; the desk-signer process alone holds one signing key, placed by the human outside git; forbidden config names abort startup, secrets arrive only via env, and an AST test fails on signing symbols outside the live stub - the security constitution (`rules/pumpgrok-team.mdc`) is kept verbatim except as amended by the approved amendment record.
+
+[project-d4-row]
+| D4: Mode defaults to paper; PaperAdapter is the only enabled adapter; live adapters are disabled stubs behind the live gate; no private key in the desk process; the signing key lives only in services/desk-signer | Only the desk-signer process can move real funds, and only after the live gate opens | Decided |
+
+[project-v4-1-outcome]
+Superseded 2026-11-17 by the amendment record; the arm-once model is unchanged (D-1, D-8)
+
+[project-v4-3-exception]
+; the signer key is the one exception to constitution clauses 1 and 9 as amended.
+
+[project-v4-15-row]
+| V4-15: Owner decision 2026-11-17: the paper-only constraint of the approved v3 roadmap (Phase 10, precondition 8) is lifted for v4 real trading; the 2026-11-12 decision (v3 STATE.md line 108) is superseded on this point. Scope: amend next, with the amended text applied only by one human-approved pull request | Owner decision 2026-11-17 (amendment-decisions record, D-1 to D-13) | Decided |
+
+[rules-line-8-roles]
+Use the ten definitions under `agents/` as separate roles: CHIEF, SCOUT, RISK, WHALE, SNIPER, RUG, EXIT, SHILL, SIGNAL, JOURNAL.
+
+[rules-signal-bullet]
+- **SIGNAL** scores momentum and confidence from observed data; its output is evidence, never clearance.
+
+[rules-journal-bullet]
+- **JOURNAL** keeps the ledger of record and post-trade review; never authorises a trade.
+
+[skill-l31]
+   - If required live data cannot be obtained, output `BLIND - cannot proceed`, except for SAFE-4 and SAFE-8 while no paid RPC provider is recorded (section 4 of this amendment).
+
+[skill-l32-roles]
+2. Roles: CHIEF (orchestrator, never trades), SCOUT (discovery only), RISK (absolute safety gate), WHALE (holder analysis), SNIPER (single-write buys only), RUG (safety monitor), EXIT (position manager, sells only), SHILL (social velocity and quality), SIGNAL (momentum and confidence), JOURNAL (ledger of record and post-trade review).
+
+[core-clause-10]
+10. If you cannot obtain live data for a required check → output "BLIND – cannot proceed" and stop. Exception while no paid RPC provider is recorded: holder-concentration (SAFE-4) and deployer-history (SAFE-8) checks report BLIND as advisory; the reason is written into the verdict and is not, by itself, a KILL.
+
+[core-clause-10-exception]
+Exception while no paid RPC provider is recorded: holder-concentration (SAFE-4) and deployer-history (SAFE-8) checks report BLIND as advisory; the reason is written into the verdict and is not, by itself, a KILL.
+
+[risk-policy-2.4-heading]
+### 2.4 BLIND is KILL, except advisory holder checks while no paid RPC is recorded; blind positions are closed
+
+[risk-policy-2.4-paragraph]
+SAFE-4 (holder concentration) and SAFE-8 (deployer history) report BLIND as advisory while no paid RPC provider is recorded in .planning/STATE.md. The blind result and its reason are written into the safety verdict. Every other required check that reports BLIND still makes the token KILL for the session. Open positions keep the blind_flatten rule unchanged. The advisory exception ends when a provider is recorded.
+
+[project-blind-constraint]
+BLIND is treated as KILL except for SAFE-4 and SAFE-8 while no paid RPC provider is recorded (amendment approved 2026-10-25).
+
+[project-strategy-row]
+New alpha and new signal families. Paper parameter evaluation and bounded promotion are in scope under clause 8 as amended on 2026-10-25.

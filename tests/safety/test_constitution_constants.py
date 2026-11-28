@@ -108,7 +108,7 @@ def test_constants_match_rule_file_bytes() -> None:
     unknown_line = _rule_line_with("UNKNOWN RESULT")
     assert f"UNKNOWN RESULT {EN_DASH}" in unknown_line, repr(unknown_line)
     approval_line = _rule_line_with("Human approval required")
-    assert EN_DASH in approval_line or "slippage" in approval_line
+    assert "arm record" in approval_line and "168 hours" in approval_line
 
     engine_value = _assigned_string(ENGINE, "FLOOR_HALTED_DAILY")
     assert engine_value == floor_span, (repr(engine_value), repr(floor_span))
@@ -127,7 +127,7 @@ def test_constants_match_rule_file_bytes() -> None:
 
     approvals_text = APPROVALS.read_text(encoding="utf-8")
     assert "approve <ticket> <mint> <size> <slippage>" in approvals_text
-    assert "mint" in approval_line and "slippage" in approval_line
+    assert "strategy id" in approval_line and "parameter-set hash" in approval_line
 
     budget_text = RISK_BUDGET.read_text(encoding="utf-8")
     assert 'Decimal("0.05")' in budget_text
