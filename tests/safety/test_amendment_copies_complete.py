@@ -1,11 +1,12 @@
 """Closed-world guard: every quoting site of the 2026-11-17 amendment (OD-01).
 
-Plan 18-07 sections 1-6 enumerate the only files that may carry the amended
-finals. Each MARKERS entry pins one distinctive new phrase to the exact set of
-files allowed to contain it (reviewed 2026-11-28): a hit anywhere else is an
-unlisted copy and fails; a listed file that loses its phrase is drift and
-fails. Grandfathered pre-amendment prose the plan leaves in place is
-documented where it is excluded:
+Plan 18-07 sections 1-6 enumerate the source files that may carry the amended
+finals. `prompts-assembled/*.xml` are additionally enumerated: they are
+generated from `prompts/` (same generator family as `agents/*.md`) and
+`assemble-prompts.sh --check`, which runs inside `make check`, requires them
+in sync with the updated `core-directives.xml`, so the branch regenerates them
+rather than leaving `make check` red. Grandfathered pre-amendment prose the
+plan leaves in place is documented where it is excluded:
 - skills/desk-operating-model/SKILL.md:25 keeps the old veto sentence
   (plan 18-07 section 3 scopes the skill change to L24 only);
 - docs/RISK_POLICY.md row 9 keeps the old clause-9 quote (plan 18-07
@@ -37,6 +38,22 @@ SEAT_FILES = tuple(
     )
 )
 
+ASSEMBLED_FILES = tuple(
+    f"prompts-assembled/{seat}.xml"
+    for seat in (
+        "CHIEF",
+        "EXIT",
+        "JOURNAL",
+        "RISK",
+        "RUG",
+        "SCOUT",
+        "SHILL",
+        "SIGNAL",
+        "SNIPER",
+        "WHALE",
+    )
+)
+
 # marker -> files allowed to contain it, as repo-relative posix paths.
 MARKERS: dict[str, frozenset[str]] = {
     "A live send happens only inside an arm record": frozenset(
@@ -46,6 +63,7 @@ MARKERS: dict[str, frozenset[str]] = {
             "docs/RISK_POLICY.md",
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
+            *ASSEMBLED_FILES,
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
     ),
@@ -62,6 +80,7 @@ MARKERS: dict[str, frozenset[str]] = {
         {
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
+            *ASSEMBLED_FILES,
             ".planning/PROJECT.md",
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
@@ -72,6 +91,7 @@ MARKERS: dict[str, frozenset[str]] = {
             "docs/RISK_POLICY.md",
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
+            *ASSEMBLED_FILES,
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
     ),
@@ -88,6 +108,7 @@ MARKERS: dict[str, frozenset[str]] = {
             "docs/RISK_POLICY.md",
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
+            *ASSEMBLED_FILES,
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
     ),
@@ -187,6 +208,7 @@ STALE: dict[str, frozenset[str]] = {
             "docs/RISK_POLICY.md",
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
+            *ASSEMBLED_FILES,
         }
     ),
     "Never set `mode: live`. Never put keys": frozenset({"rules/pumpgrok-team.mdc"}),
@@ -211,12 +233,14 @@ STALE: dict[str, frozenset[str]] = {
             "skills/desk-operating-model/SKILL.md",
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
+            *ASSEMBLED_FILES,
         }
     ),
     "for every live spend. Simulated paper fills": frozenset(
         {
             "prompts/_shared/core-directives.xml",
             "agents/risk.md",
+            "prompts-assembled/RISK.xml",
         }
     ),
     "exact human approval by ticket ID": frozenset(
@@ -224,6 +248,7 @@ STALE: dict[str, frozenset[str]] = {
             "rules/pumpgrok-team.mdc",
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
+            *ASSEMBLED_FILES,
         }
     ),
     "Live entries and exits run only on approved tickets": frozenset(
