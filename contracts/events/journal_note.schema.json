@@ -25,7 +25,8 @@
       "enum": [
         "paper",
         "replay",
-        "manual"
+        "manual",
+        "live"
       ],
       "title": "Source",
       "type": "string"

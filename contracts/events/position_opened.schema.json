@@ -7,7 +7,8 @@
       "enum": [
         "paper",
         "replay",
-        "manual"
+        "manual",
+        "live"
       ],
       "title": "Source",
       "type": "string"
@@ -22,6 +23,7 @@
           "type": "number"
         },
         {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
           "type": "string"
         }
       ],
@@ -61,6 +63,7 @@
           "type": "number"
         },
         {
+          "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
           "type": "string"
         }
       ],

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Live event source declared in the ledger vocabulary (LIV-14, dormant).\n\nNo adapter is registered, no network call is made, and no key material is\ntouched: this kind exists so contracts and tooling can name the ``live``\nsource value before any live path is amended in (D18-1). Additive only.",
+  "properties": {
+    "source": {
+      "enum": [
+        "paper",
+        "replay",
+        "manual",
+        "live"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "detail": {
+      "default": "",
+      "title": "Detail",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "name"
+  ],
+  "title": "LiveSource",
+  "type": "object"
+}
