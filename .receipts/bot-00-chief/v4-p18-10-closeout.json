@@ -1,0 +1,161 @@
+{
+ "approved_by": "human:operator (closeout approval is human-not-seat; cf. 18-CONTEXT seat map)",
+ "baseline": {
+  "criterion_20": "1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700",
+  "ruling": "D18-5: roadmap b69c29 literal superseded by 2026-11-17 amendment baseline; owner confirms literal before 18-11"
+ },
+ "bot": "bot-00-chief",
+ "branch": "bot-00-chief/phase-18-closeout",
+ "task_id": "phase-18-10-closeout",
+ "claims": [
+  {
+   "claim": "Live stays refused on the merged head: --mode live exits 3 with nine refusal rows, every overlay ships live disabled.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "Desk holds no key or signer import; doctor flags the HMAC key; signer-service halves deferred to paused 18-04.",
+   "evidence_command_index": 3
+  },
+  {
+   "claim": "Shadow/mirror recorded deferred with missing-file evidence; go_live.md present with human-only arming; signer/live_rollback halves deferred.",
+   "evidence_command_index": 5
+  },
+  {
+   "claim": "Replay pins hold on the D18-5 baseline; verify pair equal; trading-smoke pin suite green.",
+   "evidence_command_index": 8
+  },
+  {
+   "claim": "Criterion 1 swept: lint/typecheck/check/test legs recorded; paper-smoke leg exit 0 observed (D18-7 exit-1 expectation not observed in this checkout).",
+   "evidence_command_index": 10
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "uv run pumpgrok run --mode live --once; test $? -eq 3",
+   "exit_code": 0,
+   "id": "live-refusal-exit3",
+   "log": "LIVE GATE: refusing to start in mode=live. 8 of 9 preconditions unmet (row 6 notional-cap met, rows 1-5,7-9 unmet); exit 3; wrapper `test $? -eq 3` exit 0. No transaction was attempted."
+  },
+  {
+   "cmd": "uv run python -m pytest tests/safety/test_live_refusal_lists_nine.py -o addopts=''",
+   "exit_code": 0,
+   "id": "nine-rows-test",
+   "log": "1 passed in 0.33s"
+  },
+  {
+   "cmd": "for f in src/pumpgrok/config/overlays/*.toml; do uv run python -c \"import tomllib;d=tomllib.load(open('$f','rb'));assert d.get('live',{}).get('enabled') is False\"; done",
+   "exit_code": 0,
+   "id": "overlays-disabled",
+   "log": "dev.toml, live.toml, paper-event.toml, paper.toml all assert live.enabled is False; exit 0 each"
+  },
+  {
+   "cmd": "uv run python -m pytest tests/safety/test_no_signing_outside_live_stub.py tests/test_doctor_probes.py -o addopts=''",
+   "exit_code": 0,
+   "id": "desk-no-signing",
+   "log": "30 passed in 3.79s"
+  },
+  {
+   "cmd": "ls services/desk-signer/ tests/live/",
+   "exit_code": 2,
+   "id": "service-halves-absent",
+   "log": "DEFERRED, never passed. Both paths absent 2026-11-28 (ls exit 2): signer-service suite owned by paused amendment-wait plan 18-04; shadow/mirror suites owned by paused 18-06/18-08. Merge only after owner-approved 18-07 (D18-2)."
+  },
+  {
+   "cmd": "test -f docs/runbooks/go_live.md; test ! -e docs/runbooks/signer.md; test ! -e docs/runbooks/live_rollback.md",
+   "exit_code": 0,
+   "id": "runbooks-presence",
+   "log": "go_live.md present (2.9K; 'live confirm is human-only', arming is a human-only runbook step, nothing armed); signer.md and live_rollback.md absent as expected while owning paused plans wait -> DEFERRED"
+  },
+  {
+   "cmd": "grep -c place-frame src/pumpgrok/execution/live/live_gate.py; no live send path per D18-1",
+   "exit_code": 0,
+   "id": "no-place-frame",
+   "log": "PASS (recorded, not gated): gate row 8 'no live adapter implementation ships in this release'; signer grep (no-signer-import) shows no send path; no place frame exists on this tree. D18-1 holds: no network call, no key material, no signing symbol, nothing armed."
+  },
+  {
+   "cmd": "uv run pumpgrok verify --fixture smoke-10m (x2); compare hashes",
+   "exit_code": 0,
+   "id": "verify-pair-equal",
+   "log": "run1 events.hash=1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700 verify=CONSISTENT seq=146 events=41; run2 identical hash; pair equal; matches D18-5 baseline (HARD STOP not triggered)"
+  },
+  {
+   "cmd": "uv run python -m pytest tests/replay/test_replay_hash_pin.py tests/replay/test_trading_smoke_pin.py -o addopts=''",
+   "exit_code": 0,
+   "id": "replay-pins",
+   "log": "8 passed in 6.35s (smoke-10m hash+seq pin and trading-smoke events-hash/chain/rows pin)"
+  },
+  {
+   "cmd": "make lint",
+   "exit_code": 0,
+   "id": "c1-lint",
+   "log": "ruff lint + format check clean (1542 files already formatted); services/desk-signer absent so service lint skipped"
+  },
+  {
+   "cmd": "make typecheck",
+   "exit_code": 0,
+   "id": "c1-typecheck",
+   "log": "mypy --strict: Success, no issues found in 342 source files; service typecheck skipped (desk-signer absent)"
+  },
+  {
+   "cmd": "./scripts/check.sh",
+   "exit_code": 0,
+   "id": "c1-check",
+   "log": "exit 0; ok: 35 skills, 10 agents, 638 markdown files checked; repository structure healthy"
+  },
+  {
+   "cmd": "make test",
+   "exit_code": 2,
+   "id": "c1-test",
+   "log": "exit 2 on a188dfc0: full suite ran to 100% with zero failed/errored tests (all progress dots, no F/E markers), but the branch-coverage floor failed: TOTAL 89.24% (24137 stmts) below pyproject fail_under 89.9%. Pre-existing on main (Phase-19 additions); this branch changes zero source lines, nothing to fix here. An earlier run on fa44c49b hit exit 2 via coverage sqlite INTERNALERROR under a transient full disk and is superseded."
+  },
+  {
+   "cmd": "uv run pumpgrok run --mode paper --once --replay tests/fixtures/replay/smoke",
+   "exit_code": 0,
+   "id": "c1-paper-smoke",
+   "log": "exit 0 observed on a188dfc0 (trades filled=2 not_filled=1; take_profit exit). D18-7 records an exit-1 deferral expectation for this checkout; the exit-1 condition was NOT observed here, so the leg is recorded PASSED with exact output, never assumed. No deferral needed on this head."
+  }
+ ],
+ "deferred": [
+  {
+   "criterion": 15,
+   "evidence": "tests/live/ absent (ls: No such file or directory) 2026-11-28",
+   "item": "shadow-live suite (LIV-12)",
+   "owner": "paused amendment-wait plan 18-06; merges after owner-approved 18-07 (D18-2)"
+  },
+  {
+   "criterion": 16,
+   "evidence": "tests/live/ absent (hence no test_stage_mirror.py, no test_tx_failed_onchain_latch.py) 2026-11-28",
+   "item": "stage-mirror + failed-onchain-latch suite (LIV-19)",
+   "owner": "paused amendment-wait plan 18-08; merges after owner-approved 18-07 (D18-2)"
+  },
+  {
+   "criterion": 14,
+   "evidence": "services/desk-signer/ absent (ls: No such file or directory) 2026-11-28",
+   "item": "signer-service halves (IPC/nonce/attestation)",
+   "owner": "paused amendment-wait plan 18-04; merges after owner-approved 18-07 (D18-2)"
+  },
+  {
+   "criterion": "deliverable",
+   "evidence": "docs/runbooks/signer.md and docs/runbooks/live_rollback.md absent; docs/runbooks/ holds only datafeed, promotion, recorder, events, strategies, slo_canary, breaker_reset, engine, go_live, kill_switch, outage, reading_reports, rollback, setup, start_stop",
+   "item": "signer + live_rollback runbook halves",
+   "owner": "paused amendment-wait plans; go_live.md present with human-only arming"
+  }
+ ],
+ "invariant": "D18-1 holds for this verification: no network call, no key material, no signing symbol, no live send path introduced; nothing armed (no env flag, no arm record, no overlay change).",
+ "phase": "18-dormant-live-path",
+ "plan": 10,
+ "refs": "Refs SPE-39959",
+ "rollback_plan": "Revert the squash-merge commit with git revert and re-run the targeted verification (live-refusal exit 3, no-signing pytest, replay pins) to confirm the tree state; recovery time under 5 minutes via a single git command. Data implications none: planning records and one G-2 receipt only, no ledger, config, or source state changes.",
+ "unverified": [
+  "Signer-service halves (18-04) deferred to paused amendment-wait plans.",
+  "Shadow/mirror (18-06/18-08) deferred: tests/live/ absent.",
+  "Full make test not green on this branch (pre-existing main-red coverage floor); targeted legs green instead.",
+  "Not reviewed by Greptile (operator instruction: Greptile Review skipped)."
+ ],
+ "rulings": [
+  "D18-2 amendment gate: absence of paused-plan files is evidence, recorded DEFERRED, never fabricated",
+  "D18-5 replay baseline is 1dffa784 (roadmap b69c29 literal superseded; owner confirms before 18-11)",
+  "D18-7 paper-smoke deferral expectation noted; exit 0 observed on this head so recorded passed with exact output"
+ ],
+ "base": "a188dfc0 (main at execution; re-cut from fa44c49b after upstream Phase-19 merges; no diff in plan-relevant paths)"
+}
