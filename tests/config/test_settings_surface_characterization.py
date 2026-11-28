@@ -45,7 +45,7 @@ PINNED_SECTION_DIGESTS: dict[str, str] = {
     "risk": "7b73f8ebece3612a00b973f1f402c9174c6b43bcaa4cb367bf6acf0eb3ee723e",
     "limits": "005a5d70a24265958cef1441c5aa0d0ced919986defa941091361598e51c5557",
     "replay": "4e949265d09c7f086f0568a752a46ffc91eafba9541f0cdf453eb53db5d230ba",
-    "live": "d06968acdda3fe67966ab7d79cfac8cf03cb7c60bf803972a661296ff021bfe2",
+    "live": "19ad25745a13cf4419eb9ece2cbcbaf8b6f0e64023f9ce3f8962b73f7d92f8a3",
     "platform": "ffec8c9d9df99d776e4188e75abbae89acd4fe967e45e5a7d4b7b3fc6213cc22",
     "wallet": "a3f771e706717d5b4865571cee9eee8478711d68d76ad3f3a2a659325fe8536b",
     "data": "cea8148bc8779c7347e700c0beca94434562c9811ce3b2521279f98d68e9e44f",

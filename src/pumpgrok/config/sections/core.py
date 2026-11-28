@@ -239,6 +239,13 @@ class ReplaySettings(BaseModel):
     seed: int = 20260101
 
 
+#: Arm record lifetime bounds, in hours (LIV-04, LIV-17). The arm verifier in
+#: execution/live/arm.py enforces the same ceiling; the settings field below
+#: enforces it at load.
+DEFAULT_ARM_EXPIRY_HOURS = 72.0
+MAX_ARM_EXPIRY_HOURS = 168.0
+
+
 class LiveSettings(BaseModel):
     """The live gate reads these caps; enabling live still requires every precondition.
 
@@ -249,6 +256,7 @@ class LiveSettings(BaseModel):
 
     enabled: bool = False
     notional_cap_lamports: int | None = LAMPORTS_PER_SOL
+    arm_expiry_hours: float = 72.0
 
     @field_validator("notional_cap_lamports")
     @classmethod
@@ -256,4 +264,12 @@ class LiveSettings(BaseModel):
         """A set cap must be positive and no more than the 1 SOL ceiling."""
         if v is not None and not 0 < v <= LAMPORTS_PER_SOL:
             raise ValueError("notional_cap_lamports must be in (0, 1 SOL]")
+        return v
+
+    @field_validator("arm_expiry_hours")
+    @classmethod
+    def _validate_arm_expiry(cls, v: float) -> float:
+        """An arm expiry must be positive and never exceed the 168 h ceiling."""
+        if not 0 < v <= MAX_ARM_EXPIRY_HOURS:
+            raise ValueError("arm_expiry_hours must be in (0, 168]")
         return v
