@@ -113,6 +113,7 @@ def open_breaker_names(events: Iterable[Mapping[str, Any]]) -> tuple[str, ...]:
             payload = _payload(event)
             if payload is None:
                 return (f"corrupt BreakerTripped row at seq {_seq(event)}",)
+            opened.setdefault(str(payload.get("breaker", "unknown")))
         elif kind == "BreakerReset":
             payload = _payload(event)
             if payload is None:
@@ -169,12 +170,18 @@ def fold_stop_events(
 
     halted = halt_reason(rows)
     if halted is not None:
-        sources.append("halt")
+        if halted.startswith("corrupt "):
+            sources.append("corrupt")
+        else:
+            sources.append("halt")
         details.append(f"halt active: {halted}")
 
     killed = kill_reason(rows)
     if killed is not None:
-        sources.append("kill")
+        if killed.startswith("corrupt "):
+            sources.append("corrupt")
+        else:
+            sources.append("kill")
         details.append(f"kill switch active: {killed}")
 
     for name in open_breaker_names(rows):
