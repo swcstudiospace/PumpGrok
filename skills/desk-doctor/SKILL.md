@@ -65,6 +65,6 @@ doctor --json exit 1  -> STOP: read the failing name and status, fix the cause, 
 - Gate G-7: setup and doctor gate for desk changes
 - Companion skills: `verification-receipts` (receipt chain), `pumpgrok-setup` (bootstrap and paper start), `tool-connections` (RPC source)
 
-## v4 notes
+ ## v4 notes
 
-Doctor v4 adds read-only sections: event bus depth, source states, Grok budget windows, strategy stages, active kills, and signer attestation (present or absent, by name only). Doctor output is status text; it never writes state, sends, or holds a key.
+ Doctor v4 adds read-only sections between the subsystem lines and the ONB-08 tail, in stable order: event bus depth and lanes (`info  bus depth=<n> lanes=<lanes> sidecar=<path> enabled=<bool>`), per-source status (`info  source <name> status=<state>` for `live`, `stale`, `resyncing`, `disconnected` or `unknown`, else a `warn` fallback), Grok budget windows by name only (`info  grok-budget <window> state=<state>`), strategy stages (`info  stage <id> stage=<stage>`, or `info  stages none`), active kills (`info  kill <source>`, `info  kills none`, or `warn  kills unreadable`), and signer attestation by name and source only (`info  signer attestation=<present|absent> source=settings`). The six v4 section functions never write, send, open sockets, or read keys, and import no venue or execution code. Served-endpoint probes (`/healthz`, `/metrics`) warn and never fail the gate: the text report exits 0 whenever it prints.

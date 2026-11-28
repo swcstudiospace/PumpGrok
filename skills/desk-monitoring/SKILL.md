@@ -45,6 +45,6 @@ Active Alerts: ...
 - CLI: `pumpgrok state status`, `pumpgrok rug watch`, `pumpgrok killswitch status`
 - Companion skills: `desk-risk-limits` (thresholds), `position-monitoring` (position state)
 
-## v4 notes
+ ## v4 notes
 
-Watch the event, strategy, and promotion sections of `var/health.json` and the `pumpgrok_strategy_*` metric families. Alert rules in `docs/observability/alerts.yaml` cover dead letters, stale sources, Grok budget exhaustion, kills, and signer UNKNOWN; every expression names a registry metric.
+ Watch the `events`, `strategies`, `promotion`, `performance` and `live` sections of `var/health.json` (see `src/pumpgrok/supervisor/health.py` for the body shape; the served body never drops a section, falling back to defaults on an unreadable source) and the `pumpgrok_strategy_*` metric families, which emit in event mode only with strategy/stage ids as the only labels. Alert rules in `docs/observability/alerts.yaml` (`dead-letters`, `stale-sources`, `grok-budget-exhaustion`, `strategy-kills`, `signer-unknown`) each name only metrics the registry exposes; thresholds and severities live in that file, not here.
