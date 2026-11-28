@@ -8,8 +8,9 @@ Precondition 1 requires both effective mode live AND `[live] enabled = true`
 (R21 amendment, D4); every overlay ships `enabled = false`, so an explicit
 operator edit is needed before row 1 can hold.
 
-Fail closed: preconditions 5 and 6 read the wallet allowlist and the notional cap the
-caller passes in. Both default to empty or unset, so both report unmet. This release has
+Fail closed: preconditions 5 and 6 read the wallet allowlist and the notional cap
+from the passed settings object when one is given, else from the caller kwargs.
+Both default to empty or unset, so both report unmet. This release has
 no confirmation verifier, no adapter implementation and no readable halt, kill-switch or
 breaker state. Preconditions 7 to 9 therefore report unmet with the reason naming what is
 missing. Precondition 8 is always unmet by design (no live adapter ships).
@@ -68,7 +69,11 @@ class LiveGate:
         live_enabled: bool = False,
         wallet_allowlist: Sequence[str] = (),
         notional_cap_lamports: int | None = None,
+        settings: Any | None = None,
     ) -> None:
+        if settings is not None:
+            wallet_allowlist = tuple(settings.wallet.allowlist)
+            notional_cap_lamports = settings.live.notional_cap_lamports
         self._mode = mode
         self._environ = environ
         self._root = root

@@ -25,3 +25,21 @@ def test_notional_cap_above_one_sol_refuses_on_load(clean_env: None) -> None:
     text = "\n".join(excinfo.value.problems)
     assert "notional_cap_lamports" in text
     assert str(above) not in text
+
+def test_arm_expiry_defaults_to_72h() -> None:
+    assert LiveSettings().arm_expiry_hours == 72.0
+
+
+def test_arm_expiry_loads_from_settings() -> None:
+    assert load_settings(live={"arm_expiry_hours": 48.0}).live.arm_expiry_hours == 48.0
+
+
+def test_arm_expiry_above_168h_refuses_on_load(clean_env: None) -> None:
+    with pytest.raises(ConfigError) as excinfo:
+        load_settings(live={"arm_expiry_hours": 169.0})
+    assert "arm_expiry_hours" in "\n".join(excinfo.value.problems)
+
+
+def test_arm_expiry_zero_refuses_on_load(clean_env: None) -> None:
+    with pytest.raises(ConfigError):
+        load_settings(live={"arm_expiry_hours": 0})
