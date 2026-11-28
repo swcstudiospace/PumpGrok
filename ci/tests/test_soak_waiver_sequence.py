@@ -51,9 +51,7 @@ def _waiver_numbers() -> tuple[int, ...]:
 def test_nightly_soak_job_present_and_schedule_gated() -> None:
     text = _read(CI_WORKFLOW)
     assert _SOAK_JOB.search(text) is not None, "ci.yml has no `soak:` job"
-    assert "github.event_name == 'schedule'" in text, (
-        "ci.yml soak job is not schedule-gated"
-    )
+    assert "github.event_name == 'schedule'" in text, "ci.yml soak job is not schedule-gated"
 
 
 def test_nightly_soak_job_runs_slow_suite_with_required_fixture() -> None:
