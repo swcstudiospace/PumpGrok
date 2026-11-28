@@ -92,9 +92,7 @@ def kill_reason(events: Iterable[Any]) -> str | None:
             payload = _payload(event)
             if payload is None:
                 return f"corrupt KillSwitchSet row at seq {_seq(event)}"
-            active = str(
-                payload.get("reason") or payload.get("origin") or "kill switch set"
-            )
+            active = str(payload.get("reason") or payload.get("origin") or "kill switch set")
         elif kind == "KillSwitchCleared":
             if _payload(event) is None:
                 return f"corrupt KillSwitchCleared row at seq {_seq(event)}"
@@ -152,9 +150,7 @@ def _strategy_kill_cleared(
     return None
 
 
-def killed_strategy_names(
-    events: Iterable[Any], strategy_id: str | None = None
-) -> tuple[str, ...]:
+def killed_strategy_names(events: Iterable[Any], strategy_id: str | None = None) -> tuple[str, ...]:
     """Strategy ids currently killed (clears release)."""
     killed: dict[str, None] = {}
     for event in events:
@@ -243,17 +239,13 @@ def fold_stop_events(
         sources.append(switched[0])
         details.append(switched[1])
 
-    for source, detail in _fold_breakers(rows) + _fold_strategy_kills(
-        rows, strategy_id
-    ):
+    for source, detail in _fold_breakers(rows) + _fold_strategy_kills(rows, strategy_id):
         sources.append(source)
         details.append(detail)
 
     if not sources:
         return StopReport(met=True, stopped=False, reason="no stop active", sources=())
-    return StopReport(
-        met=False, stopped=True, reason="; ".join(details), sources=tuple(sources)
-    )
+    return StopReport(met=False, stopped=True, reason="; ".join(details), sources=tuple(sources))
 
 
 def _latch_stop(killswitch_path: Path | str | None) -> StopReport | None:

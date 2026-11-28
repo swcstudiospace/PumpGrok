@@ -17,9 +17,7 @@ def _store(tmp_path: Path) -> LedgerStore:
     return LedgerStore(tmp_path / "ledger.sqlite")
 
 
-def _append(
-    store: LedgerStore, type: str, payload: dict[str, Any], idem: str
-) -> None:
+def _append(store: LedgerStore, type: str, payload: dict[str, Any], idem: str) -> None:
     store.append(
         ts_utc=_TS,
         source="paper",
