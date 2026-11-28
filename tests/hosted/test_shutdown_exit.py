@@ -64,14 +64,10 @@ def _store(tmp_path: Path) -> LedgerStore:
 
 
 def _supervisor(store: LedgerStore, clock: FixtureClock) -> Supervisor:
-    return Supervisor(
-        store=store, clock=clock, rng=make_rng(13), cycles=dict.fromkeys(ROSTER, _ok)
-    )
+    return Supervisor(store=store, clock=clock, rng=make_rng(13), cycles=dict.fromkeys(ROSTER, _ok))
 
 
-def _run(
-    tmp_path: Path, health_path: Path, store: LedgerStore, supervisor: Supervisor
-) -> int:
+def _run(tmp_path: Path, health_path: Path, store: LedgerStore, supervisor: Supervisor) -> int:
     return asyncio.run(
         shutdown(
             supervisor,
