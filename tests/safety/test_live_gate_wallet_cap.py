@@ -1,8 +1,8 @@
 """Wallet allowlist and notional cap feed live gate rows 5 and 6 (R21, fail closed).
 
 Rows 5 and 6 read the allowlist and the cap the caller passes in; both default to
-unmet. Rows 8 and 9 stay unmet in every case: no live adapter ships and no halt or
-kill-switch state is readable in this release.
+unmet. Row 8 is met only through the closed registry holding exactly ``signer``;
+row 9 stays unmet with no ledger store configured.
 """
 
 from __future__ import annotations
@@ -21,20 +21,24 @@ VALID_KEY = "FVen3X669xLzsi6N2V91DoiyzHzg1uAgqiT8jZ9nS96Z"
 ALLOWLIST_EMPTY = "wallet.allowlist is empty; no public key is allowlisted"
 CAP_UNSET = "live.notional_cap_lamports is not set"
 CAP_RANGE = "live.notional_cap_lamports must satisfy 0 < value <= 1 SOL"
-ADAPTER_UNMET = "no live adapter implementation ships in this release"
-HALT_UNMET = "halt, kill switch and breaker state are not readable in this release"
+ADAPTER_MET = "registered through the closed registry"
+HALT_UNMET = "ledger unreadable: no ledger store configured"
 
 
 def _by_id(gate: LiveGate) -> dict[str, Precondition]:
     return {item.id: item for item in gate.evaluate(now=NOW)}
 
 
-def test_default_gate_keeps_all_nine_unmet(tmp_path: Path) -> None:
-    """Default settings: rows 5 and 6 fail closed with their unset reasons."""
+def test_default_gate_refuses_entries_with_row_8_through_registry(tmp_path: Path) -> None:
+    """Default settings: every row unmet except row 8, met through the registry."""
     rows = LiveGate(mode="live", environ={}, root=tmp_path).evaluate(now=NOW)
     assert tuple(item.id for item in rows) == PRECONDITION_IDS
-    assert all(item.met is False for item in rows)
     by_id = {item.id: item for item in rows}
+    assert by_id["adapter_registered"].met is True
+    assert ADAPTER_MET in by_id["adapter_registered"].reason
+    for item in rows:
+        if item.id != "adapter_registered":
+            assert item.met is False, item.id
     assert by_id["wallet_allowlist"].reason == ALLOWLIST_EMPTY
     assert by_id["notional_cap"].reason == CAP_UNSET
 
@@ -101,10 +105,10 @@ def test_out_of_range_cap_leaves_row_6_unmet(tmp_path: Path, cap: int) -> None:
         ((VALID_KEY,), 0),
     ],
 )
-def test_rows_8_and_9_stay_unmet(
+def test_row_8_met_through_registry_row_9_stays_unmet(
     tmp_path: Path, allowlist: tuple[str, ...], cap: int | None
 ) -> None:
-    """Adapter and halt-state rows remain unmet whatever rows 5 and 6 report."""
+    """Row 8 holds through the closed registry; row 9 stays unmet with no store."""
     gate = _by_id(
         LiveGate(
             mode="live",
@@ -115,7 +119,7 @@ def test_rows_8_and_9_stay_unmet(
             notional_cap_lamports=cap,
         )
     )
-    assert gate["adapter_registered"].met is False
-    assert gate["adapter_registered"].reason == ADAPTER_UNMET
+    assert gate["adapter_registered"].met is True
+    assert ADAPTER_MET in gate["adapter_registered"].reason
     assert gate["no_active_stop"].met is False
     assert gate["no_active_stop"].reason == HALT_UNMET

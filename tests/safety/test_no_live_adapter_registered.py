@@ -2,9 +2,10 @@
 
 Three facts: build_adapter returns a PaperAdapter instance and never a live
 adapter; the execution package exports no live adapter symbol and no registry
-maps a name to a live implementation; the gate reports adapter_registered
-unmet with the reason naming that no implementation ships. The test fails if
-any future change registers a live adapter. ASCII only, no network use.
+maps a name to a live implementation; the gate reports adapter_registered met
+only through the closed registry holding exactly ``signer``, and unmet with
+any other registry content. The test fails if any adapter is constructed at
+import or any second name resolves. ASCII only, no network use.
 """
 
 from __future__ import annotations
@@ -62,9 +63,27 @@ def test_execution_package_exports_no_live_adapter() -> None:
             assert value is not LiveAdapterStub
 
 
-def test_gate_reports_adapter_unmet_with_reason(tmp_path: Path) -> None:
-    """LIV-01: precondition 8 stays unmet naming the missing implementation."""
+def test_gate_reports_adapter_met_only_through_registry(tmp_path: Path) -> None:
+    """LIV-01/LIV-06: precondition 8 holds through the exactly-``signer`` registry."""
     gate = LiveGate(mode="live", environ={"PUMPGROK_LIVE_ENABLE": "1"}, root=tmp_path)
     by_id = {item.id: item for item in gate.evaluate(now=NOW)}
-    assert by_id["adapter_registered"].met is False
-    assert "no live adapter implementation ships" in by_id["adapter_registered"].reason
+    assert by_id["adapter_registered"].met is True
+    assert "registered through the closed registry" in by_id["adapter_registered"].reason
+
+    class _ExtraRegistry:
+        @staticmethod
+        def available() -> tuple[str, ...]:
+            return ("signer", "paper")
+
+        @staticmethod
+        def is_registered(name: str) -> bool:
+            return True
+
+    tampered = LiveGate(
+        mode="live",
+        environ={"PUMPGROK_LIVE_ENABLE": "1"},
+        root=tmp_path,
+        registry=_ExtraRegistry(),
+    )
+    tampered_by_id = {item.id: item for item in tampered.evaluate(now=NOW)}
+    assert tampered_by_id["adapter_registered"].met is False
