@@ -92,11 +92,10 @@ def test_doctor_probes_are_read_only() -> None:
     assert "write_text" not in src.split("def doctor_bus_lines")[1].split("def doctor_report")[0]
     assert "os.replace" not in src.split("def doctor_bus_lines")[1].split("def doctor_report")[0]
 
+
 def test_bus_section_defaults_no_args() -> None:
     lines = doctor_bus_lines(Settings(mode="paper"))
-    assert lines == [
-        "info  bus depth=0 lanes=none sidecar=var/desk/events.sqlite enabled=False"
-    ]
+    assert lines == ["info  bus depth=0 lanes=none sidecar=var/desk/events.sqlite enabled=False"]
 
 
 def test_source_section_default_feed_unknown() -> None:
