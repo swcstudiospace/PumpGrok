@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from pumpgrok.datafeed.price import LivePriceSource
-    from pumpgrok.execution.live.live_gate import LiveGate
     from pumpgrok.execution.paper_adapter.models import CurveSnapshot
 
 __all__ = [
@@ -43,7 +42,7 @@ def build_adapter(
     reserves_observer: Callable[[CurveSnapshot], None] | None = None,
     source: Literal["paper", "replay", "manual"] = "paper",
     p_drop: float = P_DROP,
-    live_gate: LiveGate | None = None,
+    live_gate: Any = None,  # LiveGate (live.live_gate); Any keeps this module free of live imports.
 ) -> PaperAdapter | Any:
     """Delegate to :func:`build_paper_adapter`; kept for existing callers.
 
