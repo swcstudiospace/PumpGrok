@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 from collections.abc import AsyncIterator, Callable, Mapping
 from typing import NamedTuple, Protocol
@@ -38,6 +39,25 @@ _DROPPED_KEYS = frozenset(
 )
 _HTTP_TIMEOUT_S = 10.0
 _WS_MAX_QUEUE = 16
+_PROXY_ENV_NAMES = ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy")
+
+
+def _env_proxy() -> str | None:
+    """The deployment egress proxy from the environment, or None for a direct connection.
+
+    Some deployments can only reach the internet through an operator-configured
+    proxy named by the standard proxy variables. The value is passed to the
+    client libraries explicitly: httpx keeps trust_env=False, so its NO_PROXY
+    parsing (which rejects this deployment's [::1] entries) never runs, and
+    websockets receives the proxy it would otherwise have disabled. The proxy
+    is a relay only; ReadOnlyBoundary still validates the endpoint and gates
+    every method before the transport is invoked.
+    """
+    for name in _PROXY_ENV_NAMES:
+        value = os.environ.get(name)
+        if value:
+            return value
+    return None
 
 
 class _FrameRecorder(Protocol):
@@ -80,7 +100,9 @@ class HttpxJsonRpc:
     """JSON-RPC POST over httpx. Constructed only by ``make_read_transport``."""
 
     async def send(self, url: str, frame: dict[str, object]) -> object:
-        async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT_S, trust_env=False) as client:
+        async with httpx.AsyncClient(
+            timeout=_HTTP_TIMEOUT_S, trust_env=False, proxy=_env_proxy()
+        ) as client:
             response = await client.post(url, json=frame)
             response.raise_for_status()
             body = response.json()
@@ -103,7 +125,7 @@ async def open_websocket(url: str, *, stream: str) -> AsyncIterator[object]:
     """
     del stream
     _validate_endpoint(url)
-    async with connect(url, proxy=None, max_queue=_WS_MAX_QUEUE) as socket:
+    async with connect(url, proxy=_env_proxy(), max_queue=_WS_MAX_QUEUE) as socket:
         async for message in socket:
             yield message
 
