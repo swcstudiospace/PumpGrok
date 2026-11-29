@@ -88,16 +88,16 @@ def mirror_rows(
 def check_balances(
     expected_sol: int | None,
     actual_sol: int | None,
-    expected_tokens: Mapping[str, int] | None,
-    actual_tokens: Mapping[str, int] | None,
+    expected_balances: Mapping[str, int] | None,
+    actual_balances: Mapping[str, int] | None,
     tolerance_lamports: int = 0,
 ) -> BalanceDrift:
     """Flag SOL/token divergence beyond ``tolerance_lamports``."""
     if (
         expected_sol is None
         or actual_sol is None
-        or expected_tokens is None
-        or actual_tokens is None
+        or expected_balances is None
+        or actual_balances is None
     ):
         raise MirrorError("balance inputs must not be None")
     if tolerance_lamports < 0:
@@ -107,8 +107,8 @@ def check_balances(
             diverged=True,
             detail=f"SOL drift {actual_sol - expected_sol} exceeds tolerance",
         )
-    expected_names = set(expected_tokens)
-    actual_names = set(actual_tokens)
+    expected_names = set(expected_balances)
+    actual_names = set(actual_balances)
     if expected_names != actual_names:
         missing = sorted(expected_names - actual_names)
         extra = sorted(actual_names - expected_names)
@@ -117,7 +117,7 @@ def check_balances(
             detail=f"token set differs (missing={missing}, extra={extra})",
         )
     for name in sorted(expected_names):
-        if abs(actual_tokens[name] - expected_tokens[name]) > tolerance_lamports:
+        if abs(actual_balances[name] - expected_balances[name]) > tolerance_lamports:
             return BalanceDrift(
                 diverged=True,
                 detail=f"token {name} drifts beyond tolerance",
