@@ -60,6 +60,7 @@ def build_adapter(
         now = clock.utc_iso()
         if not live_gate.check(now=now):
             from pumpgrok.execution.live_factory import build_live_adapter  # noqa: PLC0415 - lazy: keeps the live factory out of the default import graph
+
             return build_live_adapter(gate=live_gate, now=now)
     return build_paper_adapter(
         settings,

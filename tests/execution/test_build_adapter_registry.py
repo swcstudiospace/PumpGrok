@@ -139,7 +139,8 @@ def _install_registry(monkeypatch: pytest.MonkeyPatch, registry: object) -> None
     process), so both layers are patched and monkeypatch restores them.
     """
     monkeypatch.setitem(sys.modules, REGISTRY_MODULE, registry)
-    import pumpgrok.execution.live as live_pkg
+    import pumpgrok.execution.live as live_pkg  # noqa: PLC0415 - must run after sys.modules patch above
+
     if registry is None:
         monkeypatch.delattr(live_pkg, "registry", raising=False)
     else:
@@ -252,7 +253,7 @@ def test_open_gate_without_registry_module_refuses(
 
 def test_factory_refuses_closed_gate_directly(tmp_path: Path) -> None:
     """The factory itself refuses a closed gate rather than degrading."""
-    from pumpgrok.execution.live_factory import build_live_adapter
+    from pumpgrok.execution.live_factory import build_live_adapter  # noqa: PLC0415 - lazy: keeps import side-effect-free per test below
 
     with pytest.raises(LiveGateError, match="gate reports"):
         build_live_adapter(gate=_closed_gate(tmp_path), now=NOW)
@@ -261,7 +262,7 @@ def test_factory_refuses_closed_gate_directly(tmp_path: Path) -> None:
 def test_factory_import_builds_nothing(tmp_path: Path) -> None:
     """Importing the factory neither builds adapters nor pulls the registry."""
     had_registry = REGISTRY_MODULE in sys.modules
-    import pumpgrok.execution.live_factory as factory
+    import pumpgrok.execution.live_factory as factory  # noqa: PLC0415 - intentional: asserts import pulls no registry
 
     assert factory.SIGNER_NAME == "signer"
     assert (REGISTRY_MODULE in sys.modules) is had_registry
@@ -279,7 +280,6 @@ def test_factory_holds_no_signing_or_network_surface() -> None:
         if isinstance(node, ast.Import):
             for item in node.names:
                 roots.add(item.name.split(".")[0])
-        elif isinstance(node, ast.ImportFrom):
-            if node.level == 0 and node.module:
-                roots.add(node.module.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            roots.add(node.module.split(".")[0])
     assert roots.isdisjoint(NETWORK_ROOTS), sorted(roots & NETWORK_ROOTS)

@@ -22,7 +22,6 @@ from typing import Any
 
 from pumpgrok.core.errors import LiveGateError
 
-
 #: The single live adapter name this factory resolves through the registry.
 SIGNER_NAME = "signer"
 
@@ -70,9 +69,7 @@ def build_live_adapter(*, gate: Any, now: str) -> Any:
     try:
         from pumpgrok.execution.live import registry  # noqa: PLC0415 - lazy: RISK-owned
     except ImportError as exc:
-        raise LiveGateError(
-            "live factory is closed: adapter registry is not available"
-        ) from exc
+        raise LiveGateError("live factory is closed: adapter registry is not available") from exc
     names = _registered_names(registry)
     if names is not None and tuple(names) != (SIGNER_NAME,):
         raise LiveGateError(
@@ -88,11 +85,7 @@ def build_live_adapter(*, gate: Any, now: str) -> Any:
             f"live factory is closed: registry cannot resolve {SIGNER_NAME!r}"
         ) from exc
     if factory is None:
-        raise LiveGateError(
-            f"live factory is closed: registry resolved {SIGNER_NAME!r} to None"
-        )
+        raise LiveGateError(f"live factory is closed: registry resolved {SIGNER_NAME!r} to None")
     if names is None and _resolves_unknown(registry):
-        raise LiveGateError(
-            "live factory is closed: registry resolves unknown adapter names"
-        )
+        raise LiveGateError("live factory is closed: registry resolves unknown adapter names")
     return factory
