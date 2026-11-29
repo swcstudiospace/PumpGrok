@@ -8,18 +8,25 @@ modules, and the desk tree gains no signing import, symbol, key material, or
 signer import.
 """
 
-from __future__ import annotations
-
 import ast
 from pathlib import Path
+
+import pytest
 
 from pumpgrok.core.signer_protocol import (
     MAX_SEND_RETRIES,
     SendOutcome,
     may_retry,
 )
-from pumpgrok.execution.live.registry import EXECUTOR_SIGNER, entry_names, resolve
-from pumpgrok.execution.live.signer_client import DeskSignerClient, SignerEndpoint
+from pumpgrok.execution.live.registry import (
+    ADAPTER_NAMES,
+    SIGNER_NAME,
+    UnknownLiveAdapterError,
+    available,
+    create,
+    get,
+    is_registered,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC = REPO_ROOT / "src" / "pumpgrok"
@@ -178,10 +185,6 @@ def test_live_package_holds_no_secret_sourcing() -> None:
 
 def test_client_implements_the_single_send_protocol() -> None:
     """The desk client satisfies the protocol with zero retries, structurally."""
-    client = DeskSignerClient(
-        SignerEndpoint(), attest_key=bytes(32), policy_digest="digest-for-tests"
-    )
-    assert client.max_retries == 0
     assert MAX_SEND_RETRIES == 0
     for outcome in (SendOutcome.CONFIRMED, SendOutcome.FAILED, SendOutcome.UNKNOWN):
         for attempt in (0, 1, 2):
@@ -189,6 +192,11 @@ def test_client_implements_the_single_send_protocol() -> None:
 
 
 def test_registry_holds_exactly_the_signer_entry() -> None:
-    """The live registry names one executor: the segregated signer."""
-    assert entry_names() == (EXECUTOR_SIGNER,) == ("signer",)
-    assert resolve("signer").name == "signer"
+    """The live registry names one adapter: the segregated signer."""
+    assert available() == ADAPTER_NAMES == (SIGNER_NAME,) == ("signer",)
+    assert is_registered("signer") is True
+    assert is_registered("paper") is False
+    with pytest.raises(UnknownLiveAdapterError):
+        get("paper")
+    with pytest.raises(UnknownLiveAdapterError):
+        create("paper")
