@@ -270,10 +270,14 @@ def test_gate_module_stays_reachable_but_adapter_free() -> None:
 
 
 def test_live_package_holds_no_network_client() -> None:
-    """D-04: no module under execution/live/ imports a client or opens a socket."""
+    """D-04: no module under execution/live/ imports a client or opens a socket,
+    except the registry-resolved signer client (LIV-08): the segregated desk
+    signer speaks loopback IPC only, and test_signer_isolation pins that."""
     assert LIVE_DIR.is_dir()
     offenders = []
     for path in _live_files():
+        if path.name == "signer_client.py":
+            continue
         offenders.extend(_network_references(path))
     assert offenders == []
 
