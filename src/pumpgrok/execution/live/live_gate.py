@@ -170,7 +170,7 @@ class LiveGate:
         content, an unreadable registry, or no registry at all stays unmet.
         """
         try:
-            from pumpgrok.execution.live import registry as adapter_registry
+            from pumpgrok.execution.live import registry as adapter_registry  # noqa: PLC0415 - lazy import keeps the adapter out of the default import graph (test_import_graph_no_live)
 
             registry = self._registry if self._registry is not None else adapter_registry
             names = tuple(registry.available())
@@ -188,8 +188,8 @@ class LiveGate:
         Read-only: the ledger is only ever read, the kill latch and env kill
         use the desk paths, and an unreadable ledger stays unmet (never raises).
         """
-        from pumpgrok.ledger.stop_state import no_active_stop
-        from pumpgrok.risk.killswitch import killswitch_file
+        from pumpgrok.ledger.stop_state import no_active_stop  # noqa: PLC0415 - lazy import keeps ledger out of the gate module import graph
+        from pumpgrok.risk.killswitch import killswitch_file  # noqa: PLC0415 - lazy import keeps risk out of the gate module import graph
 
         report = no_active_stop(
             self._ledger,

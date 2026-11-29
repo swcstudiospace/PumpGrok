@@ -39,7 +39,7 @@ class UnknownLiveAdapterError(PumpgrokError):
 
 def _signer_factory(**kwargs: Any) -> Any:
     """Build the signer executor. Import is lazy to avoid import cycles."""
-    from pumpgrok.execution.live.signer_client import SignerClient
+    from pumpgrok.execution.live.signer_client import SignerClient  # noqa: PLC0415 - lazy import avoids import cycles (test_import_graph_no_live)
 
     return SignerClient(**kwargs)
 
