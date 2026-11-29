@@ -9,7 +9,7 @@ Inventory (values shown post-change; owners per ownership.yaml, last match wins)
 Literal[...] annotation sites (exactly nine):
 - src/pumpgrok/ledger/events.py:31
   canonical EventSource, bot-02-risk (ledger/**) -> WIDENED {"paper","replay","manual","live"}
-- src/pumpgrok/execution/__init__.py:43
+- src/pumpgrok/execution/__init__.py:44
   bot-04-sniper (execution/**) -> NARROW (pinned)
 - src/pumpgrok/execution/paper_factory.py:129 and :170
   bot-04-sniper (execution/**) -> NARROW (pinned, two sites one file)
@@ -48,7 +48,7 @@ VOCABULARIES = (NARROW, WIDENED)
 
 EXPECTED_LITERAL_SITES: dict[str, list[tuple[int, tuple[str, ...]]]] = {
     "pumpgrok/ledger/events.py": [(31, WIDENED)],
-    "pumpgrok/execution/__init__.py": [(43, NARROW)],
+    "pumpgrok/execution/__init__.py": [(44, NARROW)],
     "pumpgrok/execution/paper_factory.py": [(129, NARROW), (170, NARROW)],
     "pumpgrok/execution/paper_adapter/adapter.py": [(60, NARROW)],
     "pumpgrok/execution/paper_adapter/buy.py": [(41, NARROW)],

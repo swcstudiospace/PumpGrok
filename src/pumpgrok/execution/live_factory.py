@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pumpgrok.core.errors import LiveGateError
+from pumpgrok.core.errors import LiveGateError, PumpgrokError
 
 #: The single live adapter name this factory resolves through the registry.
 SIGNER_NAME = "signer"
@@ -46,7 +46,7 @@ def _resolves_unknown(registry: Any) -> bool:
     """True when the registry resolves a name that can never be registered."""
     try:
         registry.get(_UNKNOWN_PROBE_NAME)
-    except Exception:
+    except (LookupError, PumpgrokError):
         return False
     return True
 
@@ -80,7 +80,7 @@ def build_live_adapter(*, gate: Any, now: str) -> Any:
         factory = registry.get(SIGNER_NAME)
     except LiveGateError:
         raise
-    except Exception as exc:
+    except (LookupError, PumpgrokError) as exc:
         raise LiveGateError(
             f"live factory is closed: registry cannot resolve {SIGNER_NAME!r}"
         ) from exc

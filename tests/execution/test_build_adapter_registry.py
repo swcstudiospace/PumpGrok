@@ -268,6 +268,73 @@ def test_factory_import_builds_nothing(tmp_path: Path) -> None:
     assert (REGISTRY_MODULE in sys.modules) is had_registry
 
 
+def test_factory_with_unenumerated_refusing_registry_builds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No enumeration plus a probe refusal means a closed single registry: build."""
+    from pumpgrok.execution.live_factory import build_live_adapter  # noqa: PLC0415 - lazy: keeps import side-effect-free per fixture
+
+    sentinel = object()
+    module = types.ModuleType(REGISTRY_MODULE)
+
+    def get(name: str) -> object:
+        if name == "signer":
+            return sentinel
+        raise LookupError(f"unknown live adapter {name!r}")
+
+    module.get = get  # type: ignore[attr-defined]
+    _install_registry(monkeypatch, module)
+    assert build_live_adapter(gate=_RecordingGate([]), now=NOW) is sentinel
+
+
+def test_factory_passthrough_live_gate_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A registry LiveGateError propagates raw, never wrapped or degraded."""
+    from pumpgrok.execution.live_factory import build_live_adapter  # noqa: PLC0415 - lazy: keeps import side-effect-free per fixture
+
+    module = types.ModuleType(REGISTRY_MODULE)
+    module.ADAPTER_NAMES = ("signer",)  # type: ignore[attr-defined]
+
+    def get(name: str) -> object:
+        raise LiveGateError("registry gate closed")
+
+    module.get = get  # type: ignore[attr-defined]
+    _install_registry(monkeypatch, module)
+    with pytest.raises(LiveGateError, match="registry gate closed"):
+        build_live_adapter(gate=_RecordingGate([]), now=NOW)
+
+
+def test_factory_wraps_lookup_failure_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A registry lookup failure is wrapped closed, never propagated raw."""
+    from pumpgrok.execution.live_factory import build_live_adapter  # noqa: PLC0415 - lazy: keeps import side-effect-free per fixture
+
+    module = types.ModuleType(REGISTRY_MODULE)
+    module.ADAPTER_NAMES = ("signer",)  # type: ignore[attr-defined]
+
+    def get(name: str) -> object:
+        raise LookupError(f"unknown live adapter {name!r}")
+
+    module.get = get  # type: ignore[attr-defined]
+    _install_registry(monkeypatch, module)
+    with pytest.raises(LiveGateError, match="cannot resolve 'signer'"):
+        build_live_adapter(gate=_RecordingGate([]), now=NOW)
+
+
+def test_factory_refuses_none_resolution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A registry resolving ``signer`` to None is refused, never returned."""
+    from pumpgrok.execution.live_factory import build_live_adapter  # noqa: PLC0415 - lazy: keeps import side-effect-free per fixture
+
+    module = types.ModuleType(REGISTRY_MODULE)
+    module.ADAPTER_NAMES = ("signer",)  # type: ignore[attr-defined]
+    module.get = lambda name: None  # type: ignore[attr-defined]
+    _install_registry(monkeypatch, module)
+    with pytest.raises(LiveGateError, match="resolved 'signer' to None"):
+        build_live_adapter(gate=_RecordingGate([]), now=NOW)
+
+
 def test_factory_holds_no_signing_or_network_surface() -> None:
     """D18-1: the factory holds no key material and makes no network calls."""
     path = SRC / "execution" / "live_factory.py"
