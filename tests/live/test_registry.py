@@ -14,6 +14,7 @@ from pumpgrok.execution.live.registry import (
     SIGNER_NAME,
     UnknownLiveAdapterError,
 )
+from pumpgrok.execution.live.signer_client import SignerClient
 
 
 def test_signer_name_is_the_single_entry() -> None:
@@ -63,3 +64,21 @@ def test_row_8_style_membership_needs_exact_registry() -> None:
     assert row_8_met(registry.available()) is True
     assert row_8_met(("signer", "paper")) is False
     assert row_8_met(()) is False
+
+
+def test_registry_is_closed() -> None:
+    assert not hasattr(registry, "register")
+    assert not hasattr(registry, "unregister")
+
+
+def test_create_signer_builds_client() -> None:
+    class _Transport:
+        def send_frame(self, frame):  # pragma: no cover - never called
+            raise AssertionError("no send in registry test")
+
+    class _Sink:
+        def persist_signed(self, row_id, payload):  # pragma: no cover
+            raise AssertionError("no persist in registry test")
+
+    client = registry.create("signer", transport=_Transport(), sink=_Sink())
+    assert isinstance(client, SignerClient)
