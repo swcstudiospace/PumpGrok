@@ -18,6 +18,7 @@ All checks read workflow/test text only; nothing here edits a workflow or a waiv
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -37,15 +38,6 @@ def _read(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
     assert text.strip(), f"expected file is empty: {path}"
     return text
-
-
-def _waiver_numbers() -> tuple[int, ...]:
-    match = _WAIVERS_TUPLE.search(_read(WAIVERS_TEST))
-    assert match is not None, (
-        "PR_NUMBER_WAIVERS tuple not found in ci/tests/test_no_pr_waivers.py; "
-        "the ordering guard cannot verify waiver state"
-    )
-    return tuple(int(n) for n in re.findall(r"\d+", match.group("body")))
 
 
 def test_nightly_soak_job_present_and_schedule_gated() -> None:
@@ -69,6 +61,33 @@ def test_soak_test_stays_slow_and_skip_guarded() -> None:
     assert "@pytest.mark.slow" in text, "soak test lost its slow marker"
     assert "PUMPGROK_REQUIRE_SOAK" in text, "soak test lost its skip guard env"
     assert "pytest.skip" in text, "soak test lost its skip guard"
+
+
+def _waiver_numbers() -> tuple[int, ...]:
+    """Pin numbers from the PR head, never the worktree file.
+
+    gate-self-test overlays ci/tests/ from the base ref, so reading the
+    worktree file would test the base pin against the PR gates.yml -- a mix
+    whose sides can never move together. ``git show HEAD:`` resolves the file
+    the change under test actually carries (on main, HEAD is main itself).
+    """
+    rel = WAIVERS_TEST.relative_to(REPO_ROOT).as_posix()
+    try:
+        out = subprocess.run(
+            ["git", "show", f"HEAD:{rel}"],
+            capture_output=True,
+            text=True,
+            cwd=REPO_ROOT,
+            check=True,
+        ).stdout
+    except subprocess.CalledProcessError as exc:
+        raise AssertionError(f"cannot read HEAD:{rel}; gate needs a git checkout") from exc
+    match = _WAIVERS_TUPLE.search(out)
+    assert match is not None, (
+        "PR_NUMBER_WAIVERS tuple not found in HEAD:ci/tests/test_no_pr_waivers.py; "
+        "the ordering guard cannot verify waiver state"
+    )
+    return tuple(int(n) for n in re.findall(r"\d+", match.group("body")))
 
 
 def test_waiver_state_and_gates_move_together_in_19_08() -> None:
