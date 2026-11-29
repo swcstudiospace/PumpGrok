@@ -15,6 +15,7 @@ dependencies = [
     "tenacity>=9.2.1,<10",
     "prometheus-client>=0.26,<0.27",
     "defusedxml>=0.7.1,<0.8",
+    "solders>=0.29.0",
 ]
 
 [project.scripts]

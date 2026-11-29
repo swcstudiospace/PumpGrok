@@ -51,6 +51,21 @@ DECODE_ONLY_MODULE = "core/ed25519_point.py"
 #: Substrings that must never appear anywhere under src/pumpgrok.
 FORBIDDEN_SUBSTRINGS = ("sendTransaction", "Keypair")
 
+#: Owner-approved amendment (2026-11-29, INV-S-01): the one module that may
+#: import solders, for transaction decoding and unsigned-transaction
+#: construction only. The import stays forbidden everywhere else.
+TX_BUILDER_MODULE = "execution/live/tx_builder.py"
+
+#: Names tx_builder may import from solders: decode/inspection types only.
+#: No key-generation, key-loading or signing type appears here by
+#: construction; extending this list is a deliberate amendment act.
+TX_BUILDER_SOLDERS_ALLOWLIST = frozenset({"VersionedTransaction", "MessageV0"})
+
+#: Signing symbols tx_builder must never name (INV-S-01, 2026-11-29 amendment).
+TX_BUILDER_FORBIDDEN_NAMES = frozenset(
+    {"Keypair", "Signer", "sign", "sign_message", "sign_transaction"}
+)
+
 
 def _pumpgrok_modules(path: Path) -> set[str]:
     """Every absolute ``pumpgrok.*`` module one file imports."""
@@ -136,7 +151,9 @@ def test_desk_tree_holds_no_key_material_or_venue_import() -> None:
         rel = path.relative_to(SRC).as_posix()
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             stripped = line.lstrip()
-            if stripped.startswith("from solders") or stripped.startswith("import solders"):
+            if rel != TX_BUILDER_MODULE and (
+                stripped.startswith("from solders") or stripped.startswith("import solders")
+            ):
                 offenders.append(f"{rel}:{lineno}: solders import")
             if stripped.startswith("from solana") or stripped.startswith("import solana"):
                 offenders.append(f"{rel}:{lineno}: solana import")
@@ -146,6 +163,36 @@ def test_desk_tree_holds_no_key_material_or_venue_import() -> None:
             if "DESK_SIGNER_ATTEST_KEY" in line or "DESK_SIGNER_BLOCKHASH" in line:
                 offenders.append(f"{rel}:{lineno}: signer secret sourced in the desk")
     assert offenders == []
+
+
+def test_tx_builder_names_no_signing_symbol() -> None:
+    """INV-S-01 amendment (2026-11-29): tx_builder decodes with solders only.
+
+    The one module allowed to import solders must name no signing symbol and
+    must import nothing from solders beyond the decode/inspection allowlist,
+    so no key-generation or key-loading symbol can enter through it.
+    """
+    path = SRC / TX_BUILDER_MODULE
+    assert path.is_file(), "tx_builder module is missing"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    named = [name for node in ast.walk(tree) for name in _names_of(node)]
+    offenders = sorted({name for name in named if name in TX_BUILDER_FORBIDDEN_NAMES})
+    assert offenders == [], f"tx_builder names signing symbols: {offenders}"
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for item in node.names:
+                if item.name == "solders" or item.name.startswith("solders."):
+                    imported.add(item.name.split(".")[-1])
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if module == "solders" or module.startswith("solders."):
+                imported.update(item.name for item in node.names)
+    assert imported, "tx_builder no longer imports solders; the exemption is unused"
+    assert imported <= TX_BUILDER_SOLDERS_ALLOWLIST, (
+        "tx_builder imports solders names outside the decode allowlist: "
+        f"{sorted(imported - TX_BUILDER_SOLDERS_ALLOWLIST)}"
+    )
 
 
 def test_desk_does_not_import_the_signer_service() -> None:

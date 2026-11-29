@@ -1,0 +1,106 @@
+{
+  "approvals": [
+    {
+      "approved_by": "human:Ove",
+      "at": "2026-11-30",
+      "blast_radius": "Local working branch only, as the base step of the approved rebase-fixup; the pushed head e4fd1910 is preserved on the remote and on the local backup ref backup/live-adapter-pre-fixup.",
+      "operation": "git reset --hard ee358dc57951ee73d1c793e70354912427d2cdf6"
+    },
+    {
+      "approved_by": "human:Ove",
+      "at": "2026-11-30",
+      "blast_radius": "Rewrites only the bot-02-risk/live-adapter pull-request branch (PR #173); main and other branches are untouched; the pre-fixup head stays recoverable from backup/live-adapter-pre-fixup.",
+      "operation": "git push --force-with-lease=bot-02-risk/live-adapter:e4fd1910791a874b0b8f839aae5edbddde51403e origin bot-02-risk/live-adapter"
+    }
+  ],
+  "approved_by": "human:Ove (owner decisions 2026-11-30: strip the .planning files from PR #173, land them via a bot-00-chief PR; '# pragma: allowlist secret' annotations on the 5 public-program-id lines; rebase-fixup + force-push of bot-02-risk/live-adapter to fold the pragmas into the commits that introduced those lines)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/live-adapter",
+  "claims": [
+    {
+      "claim": "After the restoring commit 63b89c26, the PR #173 diff contains zero .planning changes, so the G-1 ownership objection (bot-00-chief owns .planning/**) no longer applies to this branch.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "The gates failure on head 63b89c26 is a G-2 receipt absence, which this committed receipt remedies; it is not a recurrence of the G-1 ownership failure.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "The committed-secrets gate passes on the rewritten branch history because the allowlist pragmas now sit in the commits that introduced the public program ids.",
+      "evidence_command_index": 7
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "git checkout origin/main -- .planning/ROADMAP.md .planning/STATE.md .planning/state.json && git rm .planning/AMENDMENT-2026-11-29.md",
+      "exit_code": 0,
+      "id": "strip-planning",
+      "log": "Staged diff vs origin/main for .planning/ was 0 lines before commit."
+    },
+    {
+      "cmd": "git commit -m 'planning: strip bot-00-chief-owned .planning changes from this branch (G-1 ownership; they land via a bot-00-chief PR) (Refs SPE-41341)' && git push origin bot-02-risk/live-adapter",
+      "exit_code": 0,
+      "id": "restoring-commit-push",
+      "log": "Restoring commit 63b89c26; push fast-forward 32a04ac1..63b89c26, no force-push."
+    },
+    {
+      "cmd": "git diff origin/main...HEAD -- .planning/ | wc -l",
+      "exit_code": 0,
+      "id": "planning-diff-zero",
+      "log": "0"
+    },
+    {
+      "cmd": "gh run view 46279894806 --log-failed",
+      "exit_code": 0,
+      "id": "gates-failure-diagnosis",
+      "log": "gates job on head 63b89c26 failed at 'Locate the verification receipt': G-2, this change adds no verification receipt under .receipts/bot-02-risk/. G-1 no longer implicated after the strip."
+    },
+    {
+      "cmd": "git branch backup/live-adapter-pre-fixup e4fd1910791a874b0b8f839aae5edbddde51403e",
+      "exit_code": 0,
+      "id": "fixup-backup",
+      "log": "Local backup ref at the pre-fixup pushed head; kept after the rewrite (not pushed)."
+    },
+    {
+      "cmd": "git reset --hard ee358dc57951ee73d1c793e70354912427d2cdf6",
+      "exit_code": 0,
+      "id": "fixup-rewrite",
+      "log": "Local-only rewrite base under the owner-approved rebase-fixup (see approvals). The chain was replayed by cherry-pick: the pragma fixups were folded into the slices 1+3 commit (new 4d50b0e1) and carried through the port commit (new d2ae6951); the merge (new a0858b23) was recreated with the original live_gate.py resolution and row-9 test change taken from 444db6df. Rewritten head before this receipt update: 3545bb32."
+    },
+    {
+      "cmd": "git diff e4fd1910 3545bb32",
+      "exit_code": 0,
+      "id": "fixup-diff-proof",
+      "log": "Only the 5 pragma annotations differ from the pre-fixup head: tx_builder.py lines 44-45, the wrapped TOKEN_PROGRAM lines in tests/live/test_adapter.py and tests/live/test_tx_builder.py. Resulting blobs equal the verified bd62b02c post-images (25ad15ba, 322b3973, 5bbf891e); commit subjects identical."
+    },
+    {
+      "cmd": "python3 -P ci/gates/check_secrets.py --base origin/main",
+      "exit_code": 0,
+      "id": "g3-after-fixup",
+      "log": "G-3 PASS \u2014 69 file(s) scanned, no secrets detected (previously exit 1 with 5 hits on this branch)."
+    },
+    {
+      "cmd": "env -u ALL_PROXY -u all_proxy -u HTTP_PROXY -u http_proxy -u HTTPS_PROXY -u https_proxy -u NO_PROXY -u no_proxy PUMPGROK_CONFIG=$HOME/trading-desk/operator.toml .venv/bin/python -m pytest -q tests/live tests/safety",
+      "exit_code": 0,
+      "id": "pytest-after-fixup",
+      "log": "tests/live + tests/safety pass on the rewritten head."
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "id": "check-sh-after-fixup",
+      "log": "ok: 35 skills, 10 agents, 629 markdown files checked."
+    }
+  ],
+  "phase": "pumpmuse-v5-phase-0-reconcile-and-baseline",
+  "purpose": "Land PumpMuse v5 Phase 0 (live adapter slices 1-3 + 18-05 signer port) via PR #173 after stripping bot-00-chief-owned .planning paths (owner decision 2026-11-30); the stripped planning changes land separately via a bot-00-chief PR.",
+  "receipt_task_id": "pumpmuse-v5-phase0-final-land",
+  "rollback_plan": "Restore the pre-fixup branch by pushing the local backup ref backup/live-adapter-pre-fixup back to bot-02-risk/live-adapter with git (a further force-push needs owner approval), or close PR #173 and reopen it from the backup. Expected recovery time: about 5 minutes. Data implications: none; no ledger, live state or runtime behaviour changes.",
+  "task_id": "pumpmuse-v5-phase0-final-land",
+  "unverified": [
+    "PR #173 merge outcome on the rewritten head: CI re-runs after the force-push recorded in approvals; the merge is performed only if every check is green, and the merge commit hash is recorded in the local receipt .receipts/bot-02-risk/phase0-final-land.json and Linear SPE-41342, not in this committed snapshot.",
+    "Post-merge verification on main (pytest tests/live tests/safety, live refusal exit 3) is run after the merge and recorded in the local receipt; it postdates this snapshot.",
+    "The bot-00-chief planning PR (#174) is a separate change with its own receipt under .receipts/bot-00-chief/; it merged as bb0e0fe8.",
+    "Full make test suite not run locally in this step; the CI check job covers the canonical suite."
+  ]
+}
