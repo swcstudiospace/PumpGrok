@@ -46,6 +46,7 @@ LiveExitResolver = Callable[
     ["LedgerState", "OrderRequest", str | None, str | None], "LiveExitAuthorization"
 ]
 
+
 @dataclass(frozen=True)
 class LiveExitAuthorization:
     """The four LIV-15 conditions for one live exit mint. All default to False.
@@ -79,6 +80,7 @@ class LiveExitAuthorization:
             )
             if not held
         )
+
 
 # Verdict of ``evaluate_halts`` when a halt is already latched; never a breach reason.
 HALT_ALREADY_ACTIVE = "already_active"

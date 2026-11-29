@@ -117,7 +117,10 @@ def test_mint_when_armed_verified_listed_with_open_position(tmp_path: Path) -> N
         engine = _engine(store, clock, _authorized)
         order = _sell(ids)
         decision = engine.check(
-            order, seat="bot-06-exit", exit_reason="stop_loss", source="live",
+            order,
+            seat="bot-06-exit",
+            exit_reason="stop_loss",
+            source="live",
             strategy_id=_STRATEGY,
         )
         assert decision.passed is True, decision.reason
@@ -143,15 +146,22 @@ def test_each_missing_condition_refuses_without_minting(tmp_path: Path, drop: st
     def resolver(
         state: Any, order: Any, exit_reason: str | None, strategy_id: str | None
     ) -> LiveExitAuthorization:
-        fields = {"position_open": True, "arm_valid": True, "verified": True,
-                  "strategy_listed": True}
+        fields = {
+            "position_open": True,
+            "arm_valid": True,
+            "verified": True,
+            "strategy_listed": True,
+        }
         fields[drop] = False
         return LiveExitAuthorization(**fields)  # type: ignore[arg-type]
 
     try:
         engine = _engine(store, clock, resolver)
         decision = engine.check(
-            _sell(ids), seat="bot-06-exit", exit_reason="stop_loss", source="live",
+            _sell(ids),
+            seat="bot-06-exit",
+            exit_reason="stop_loss",
+            source="live",
             strategy_id=_STRATEGY,
         )
         assert decision.passed is False
@@ -169,7 +179,10 @@ def test_no_open_position_refuses_even_when_resolver_authorises(tmp_path: Path) 
     try:
         engine = _engine(store, clock, _authorized)
         decision = engine.check(
-            _sell(ids), seat="bot-06-exit", exit_reason="stop_loss", source="live",
+            _sell(ids),
+            seat="bot-06-exit",
+            exit_reason="stop_loss",
+            source="live",
             strategy_id=_STRATEGY,
         )
         assert decision.passed is False
@@ -188,7 +201,10 @@ def test_missing_resolver_refuses_live_exits(tmp_path: Path) -> None:
     try:
         engine = _engine(store, clock, None)
         decision = engine.check(
-            _sell(ids), seat="bot-06-exit", exit_reason="stop_loss", source="live",
+            _sell(ids),
+            seat="bot-06-exit",
+            exit_reason="stop_loss",
+            source="live",
             strategy_id=_STRATEGY,
         )
         assert decision.passed is False
@@ -210,14 +226,20 @@ def test_broken_resolver_refuses_fail_closed(tmp_path: Path) -> None:
     try:
         engine = _engine(store, clock, raising)
         refused = engine.check(
-            _sell(ids), seat="bot-06-exit", exit_reason="stop_loss", source="live",
+            _sell(ids),
+            seat="bot-06-exit",
+            exit_reason="stop_loss",
+            source="live",
             strategy_id=_STRATEGY,
         )
         assert refused.passed is False
 
         engine = _engine(store, clock, lambda *args: "yes")
         refused = engine.check(
-            _sell(ids), seat="bot-06-exit", exit_reason="stop_loss", source="live",
+            _sell(ids),
+            seat="bot-06-exit",
+            exit_reason="stop_loss",
+            source="live",
             strategy_id=_STRATEGY,
         )
         assert refused.passed is False
