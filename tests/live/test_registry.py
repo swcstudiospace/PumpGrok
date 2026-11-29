@@ -14,6 +14,7 @@ from pumpgrok.execution.live.registry import (
     SIGNER_NAME,
     UnknownLiveAdapterError,
 )
+from pumpgrok.execution.live.signer_client import SignerClient
 
 
 def test_signer_name_is_the_single_entry() -> None:
@@ -71,8 +72,6 @@ def test_registry_is_closed() -> None:
 
 
 def test_create_signer_builds_client() -> None:
-    from pumpgrok.execution.live.signer_client import SignerClient
-
     class _Transport:
         def send_frame(self, frame):  # pragma: no cover - never called
             raise AssertionError("no send in registry test")

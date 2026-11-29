@@ -85,9 +85,7 @@ class ShadowRecorder:
 
     def attempted_send(self, ticket_id: str = "") -> NoReturn:
         """Refuse a send attempt in shadow mode and journal it."""
-        self._journal.append(
-            {"event": "shadow_send_refused", "ticket_id": ticket_id or "unknown"}
-        )
+        self._journal.append({"event": "shadow_send_refused", "ticket_id": ticket_id or "unknown"})
         raise ShadowSendRefused(
             f"shadow mode never sends (ticket {ticket_id or 'unknown'})",
             ticket_id=ticket_id or "unknown",

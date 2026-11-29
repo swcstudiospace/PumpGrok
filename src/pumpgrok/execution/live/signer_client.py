@@ -19,6 +19,7 @@ ownership beyond the injected caller handle the 18-04 IPC defines.
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -36,8 +37,8 @@ from pumpgrok.core.signer_protocol import (
 )
 
 __all__ = [
-    "AllowlistedInstruction",
     "DEFAULT_ALLOWLIST",
+    "AllowlistedInstruction",
     "FinalBytesMismatchError",
     "FsyncFileSink",
     "Instruction",
@@ -161,8 +162,6 @@ class FsyncFileSink:
         """Write ``<row_id>.json`` and fsync before returning."""
         if not row_id:
             raise SignedRowMismatchError("signed-row id must be non-empty")
-        import json
-
         target = self._directory / f"{row_id}.json"
         body = json.dumps(dict(payload), sort_keys=True).encode("utf-8")
         with open(target, "wb") as handle:
@@ -239,14 +238,12 @@ class SignerClient:
         for destination in frame.token2022_destinations:
             if not destination.wallet or not destination.ata:
                 raise PolicyRefusalError(
-                    "Token-2022 destination needs a wallet and its ATA"
-                    f" (rule {_RULE_TOKEN2022})",
+                    f"Token-2022 destination needs a wallet and its ATA (rule {_RULE_TOKEN2022})",
                     rule=_RULE_TOKEN2022,
                 )
         if not frame.blockhash_slot or frame.blockhash_source != _BLOCKHASH_SOURCE_SIGNER:
             raise PolicyRefusalError(
-                "blockhash must be signer-owned (rule "
-                f"{_RULE_BLOCKHASH})",
+                f"blockhash must be signer-owned (rule {_RULE_BLOCKHASH})",
                 rule=_RULE_BLOCKHASH,
             )
         if not frame.transaction_b64:
@@ -260,8 +257,7 @@ class SignerClient:
         """The signed return must equal the policy-approved bytes."""
         if response.signed_bytes != frame.transaction_b64:
             raise FinalBytesMismatchError(
-                "signed return differs from approved bytes"
-                f" (rule {_RULE_FINAL_BYTES})",
+                f"signed return differs from approved bytes (rule {_RULE_FINAL_BYTES})",
                 rule=_RULE_FINAL_BYTES,
             )
 

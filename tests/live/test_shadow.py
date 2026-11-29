@@ -64,9 +64,7 @@ def test_forced_send_is_refused_and_journaled() -> None:
     with pytest.raises(ShadowSendRefused):
         recorder.attempted_send("ticket-1")
     assert recorder.sent_count == 0
-    assert recorder.journal == (
-        {"event": "shadow_send_refused", "ticket_id": "ticket-1"},
-    )
+    assert recorder.journal == ({"event": "shadow_send_refused", "ticket_id": "ticket-1"},)
 
 
 def test_invalid_frames_refused() -> None:

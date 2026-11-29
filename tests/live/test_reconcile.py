@@ -81,9 +81,8 @@ def test_no_timer_or_sleep_symbols_in_module() -> None:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imported.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                imported.add(node.module.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
     assert not (imported & _BANNED_IMPORTS), imported & _BANNED_IMPORTS
     names: set[str] = set()
     for node in ast.walk(tree):
