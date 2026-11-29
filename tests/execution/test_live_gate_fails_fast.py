@@ -156,8 +156,8 @@ def test_live_gate_fails_fast_per_precondition(
 
     Rows 5-9 are hard-coded False, so input-only variation cannot isolate
     them; patching the evaluator to return all rows met except the target is
-    the approved proof. Row 8 stays structurally unmet (no live adapter
-    ships) and row 9 reads halt/kill/breaker state where readable.
+    the approved proof. Row 8 is met iff exactly ``signer`` is registered
+    (18-06 closed registry); row 9 reads halt/kill/breaker state where readable.
     """
     monkeypatch.chdir(tmp_path)
     rows = tuple(
@@ -339,8 +339,8 @@ def test_place_and_cancel_raise_after_audit_row(tmp_path: Path, caplog) -> None:
             asyncio.run(adapter.place(request))
         with pytest.raises(LiveGateError) as cancel_refused:
             asyncio.run(adapter.cancel("ord-1", "SOL-20260101-001", "dec-1"))
-    assert "adapter_registered" in place_refused.value.fields["unmet"]
-    assert "adapter_registered" in cancel_refused.value.fields["unmet"]
+    assert "live_enable_env" in place_refused.value.fields["unmet"]
+    assert "live_enable_env" in cancel_refused.value.fields["unmet"]
     assert any("live_write_attempted" in record.message for record in caplog.records)
     try:
         rows = ledger._db.execute(
@@ -442,11 +442,48 @@ def test_live_flag_requires_both_sources(tmp_path: Path, monkeypatch) -> None:
     assert load_settings().effective_mode == "paper"
 
 
-def test_adapter_precondition_always_unmet_in_this_release(tmp_path: Path) -> None:
-    """INV-C-03: precondition (8) is structurally unmet; nothing ships."""
+def test_adapter_precondition_met_only_for_signer(tmp_path: Path) -> None:
+    """INV-C-03 (18-06): precondition (8) is met iff exactly ``signer`` is registered."""
     gate = LiveGate(mode="live", environ={"PUMPGROK_LIVE_ENABLE": "1"}, root=tmp_path)
     by_id = {item.id: item for item in gate.evaluate(now=NOW)}
-    assert by_id["adapter_registered"].met is False
+    assert by_id["adapter_registered"].met is True
+
+
+class _EmptyRegistry:
+    """Registry double holding no entries: row 8 must stay unmet."""
+
+    @staticmethod
+    def available() -> tuple[str, ...]:
+        return ()
+
+    @staticmethod
+    def is_registered(name: str) -> bool:
+        return False
+
+
+class _BrokenRegistry:
+    """Registry double raising on read: row 8 must stay unmet, never raise."""
+
+    @staticmethod
+    def available() -> tuple[str, ...]:
+        raise RuntimeError("unreadable")
+
+    @staticmethod
+    def is_registered(name: str) -> bool:
+        raise RuntimeError("unreadable")
+
+
+def test_adapter_precondition_unmet_without_signer(tmp_path: Path) -> None:
+    """Row 8 is unmet for empty or unreadable registries (fail-closed)."""
+    for registry in (_EmptyRegistry(), _BrokenRegistry()):
+        gate = LiveGate(
+            mode="live",
+            environ={"PUMPGROK_LIVE_ENABLE": "1"},
+            root=tmp_path,
+            registry=registry,
+        )
+        by_id = {item.id: item for item in gate.evaluate(now=NOW)}
+        assert by_id["adapter_registered"].met is False
 
 
 def test_live_gate_refuses_replay_source(tmp_path: Path) -> None:
