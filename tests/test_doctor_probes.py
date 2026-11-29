@@ -14,7 +14,20 @@ import urllib.request
 from pathlib import Path
 
 from pumpgrok.config.settings import Settings
-from pumpgrok.doctor import doctor_report, probe_served_endpoints
+from pumpgrok.doctor import (
+    ABSENT,
+    FORBIDDEN,
+    HMAC_ENV,
+    NOT_READ,
+    OPTIONAL,
+    PRESENT,
+    REQUIREMENTS,
+    doctor_report,
+    failing_inputs,
+    input_inventory,
+    inventory_json,
+    probe_served_endpoints,
+)
 from pumpgrok.replay.clock import FixtureClock
 from pumpgrok.supervisor.health import HealthServer
 from pumpgrok.supervisor.scheduler import build_serve_replay
@@ -104,3 +117,57 @@ def test_doctor_report_unbound_port_warn_shape() -> None:
     warns = [line for line in lines if line.startswith("warn")]
     assert "warn  /healthz (not served: health.port=0, only `run --serve` binds a port)" in warns
     assert "warn  /metrics (not served: health.port=0, only `run --serve` binds a port)" in warns
+
+
+HMAC_SECRET = "desk-hmac-sentinel-18-08"  # pragma: allowlist secret (test sentinel)
+
+
+def _record_by_name(records, name: str):
+    return next(record for record in records if record.name == name)
+
+
+def test_live_requirement_forbids_hmac_key() -> None:
+    """LIV-11: live mode names hmac_confirmation_key FORBIDDEN; paper keeps it OPTIONAL."""
+    assert input_inventory(Settings(mode="live"), "live", environ={}) is not None
+    assert REQUIREMENTS["live"]["hmac_confirmation_key"] == FORBIDDEN
+    assert REQUIREMENTS["paper"]["hmac_confirmation_key"] == OPTIONAL
+
+
+def test_desk_environ_hmac_key_fails_live_inputs() -> None:
+    """LIV-11: a desk environ carrying the HMAC key is flagged by failing_inputs in live mode."""
+    records = input_inventory(Settings(mode="live"), "live", environ={HMAC_ENV: HMAC_SECRET})
+    hmac = _record_by_name(records, "hmac_confirmation_key")
+    assert hmac.required_for_mode == FORBIDDEN
+    assert hmac.status == PRESENT
+    assert hmac.source == "env"
+    assert hmac in failing_inputs(records)
+
+
+def test_absent_live_hmac_key_is_not_a_failure() -> None:
+    """LIV-11: a forbidden-but-absent HMAC key passes; absence is the desk default."""
+    records = input_inventory(Settings(mode="live"), "live", environ={})
+    hmac = _record_by_name(records, "hmac_confirmation_key")
+    assert hmac.required_for_mode == FORBIDDEN
+    assert hmac.status == ABSENT
+    assert hmac.source == "none"
+    assert hmac not in failing_inputs(records)
+
+
+def test_paper_hmac_optional_and_wallet_unread() -> None:
+    """LIV-11: paper never reads the wallet input and the HMAC key stays optional."""
+    environ = {HMAC_ENV: HMAC_SECRET}  # pragma: allowlist secret (test sentinel)
+    environ["PUMPGROK_WALLET__ALLOWLIST"] = '["7x9a"]'
+    records = input_inventory(Settings(mode="paper"), "paper", environ=environ)
+    hmac = _record_by_name(records, "hmac_confirmation_key")
+    assert hmac.required_for_mode == OPTIONAL
+    assert hmac not in failing_inputs(records)
+    wallet = _record_by_name(records, "wallet_public_address")
+    assert wallet.required_for_mode == NOT_READ
+    assert wallet.status == NOT_READ
+
+
+def test_inventory_names_sources_without_values() -> None:
+    """LIV-11: the inventory names the HMAC source but never carries its value."""
+    records = input_inventory(Settings(mode="live"), "live", environ={HMAC_ENV: HMAC_SECRET})
+    assert HMAC_SECRET not in inventory_json(records)
+    assert HMAC_SECRET not in repr(records)

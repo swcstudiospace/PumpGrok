@@ -151,6 +151,12 @@ PROBES: list[tuple[str, str, bool]] = [
     ("core/probe.py", "signature_hash = 1\n", False),
     ("execution/live/probe.py", "def sign(tx):\n    return tx\n", True),
     ("execution/live/probe.py", "sig = Keypair()\n", True),
+    ("core/probe.py", 'factory = registry.get("signer")\n', False),
+    ("core/probe.py", "from pumpgrok.execution.live_factory import build_live_adapter\n", False),
+    ("core/probe.py", "factory.sign(order)\n", True),
+    ("core/probe.py", "desk.sendTransaction(payload)\n", True),
+    ("core/probe.py", "import ed25519\n", True),
+    ("core/probe.py", "from cryptography.hazmat.primitives.asymmetric.ed25519 import X\n", True),
     ("core/probe.py", "from cryptography.hazmat.primitives.asymmetric import ed25519\n", True),
     ("core/probe.py", "from . import ed25519\n", True),
     ("core/probe.py", "from .ed25519 import X\n", True),
@@ -191,3 +197,18 @@ def test_planted_ed25519_import_in_scratch_copy_is_caught(tmp_path: Path) -> Non
     assert any(entry.startswith("core/ids.py:") and "ed25519 import" in entry for entry in found), (
         found
     )
+
+
+DISPATCH_RELS = ("execution/__init__.py", "execution/live_factory.py")
+
+
+def test_dispatch_surface_stays_outside_signing_exemption() -> None:
+    """LIV-13: the factory/dispatch surface never joins the signer-path exemption."""
+    for rel in DISPATCH_RELS:
+        assert rel not in EXEMPT_MODULES, rel
+    dispatch = SRC / "execution" / "__init__.py"
+    assert _scan_file(dispatch, "execution/__init__.py") == []
+    factory = SRC / "execution" / "live_factory.py"
+    if not factory.is_file():
+        pytest.skip("live factory is SNIPER-owned and absent on this checkout")
+    assert _scan_file(factory, "execution/live_factory.py") == []
