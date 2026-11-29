@@ -23,6 +23,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC = REPO_ROOT / "src" / "pumpgrok"
 LIVE_DIR = SRC / "execution" / "live"
 
+#: Owner-approved amendment (2026-11-29, INV-S-01): the one live-package
+#: module whose solders import is not a network-client finding. solders is
+#: used there for offline transaction decoding only; every other network
+#: root stays banned in every live file, tx_builder included.
+TX_BUILDER_MODULE = "execution/live/tx_builder.py"
+
 QUARANTINE_MODULE = "pumpgrok.execution.live.live_adapter"
 QUARANTINE_SYMBOL = "LiveAdapterStub"
 GATE_MODULE = "pumpgrok.execution.live.live_gate"
@@ -218,12 +224,12 @@ def _network_references(path: Path) -> list[str]:
         if isinstance(node, ast.Import):
             for item in node.names:
                 root = item.name.split(".")[0]
-                if root in NETWORK_ROOTS:
+                if root in NETWORK_ROOTS and not (root == "solders" and rel == TX_BUILDER_MODULE):
                     found.append(f"{rel}:{node.lineno}: imports {item.name}")
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
             root = module.split(".")[0]
-            if root in NETWORK_ROOTS:
+            if root in NETWORK_ROOTS and not (root == "solders" and rel == TX_BUILDER_MODULE):
                 found.append(f"{rel}:{node.lineno}: from {module} import ...")
         elif isinstance(node, ast.Attribute) and node.attr in SOCKET_ATTRS:
             value = node.value
@@ -272,7 +278,10 @@ def test_gate_module_stays_reachable_but_adapter_free() -> None:
 def test_live_package_holds_no_network_client() -> None:
     """D-04: no module under execution/live/ imports a client or opens a socket,
     except the registry-resolved signer client (LIV-08): the segregated desk
-    signer speaks loopback IPC only, and test_signer_isolation pins that."""
+    signer speaks loopback IPC only, and test_signer_isolation pins that.
+    One further owner-approved exemption (INV-S-01 amendment, 2026-11-29):
+    tx_builder.py may import solders for offline transaction decoding; the
+    ban on actual network clients there is unchanged."""
     assert LIVE_DIR.is_dir()
     offenders = []
     for path in _live_files():
