@@ -1,0 +1,50 @@
+{
+ "approved_by": "human:Ove (owner program directive 2026-11-30: PumpMuse v5 Phase 1 execution, SPE-41344; parent-agent design brief: tracer-bullet serve composition reusing the record feed loop)",
+ "bot": "bot-02-risk",
+ "branch": "bot-02-risk/live-serve-ws",
+ "claims": [
+  {
+   "claim": "Fix 2 routes subscriptions over their websockets: RoutedReadTransport sends portal methods over the PumpPortal WebsocketSession and logsSubscribe over the RPC websocket session, and only plain RPC reads go over HTTP; a data frame arriving before a subscription ack is buffered for the pump, not consumed as the ack.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "Serve mode now pumps live frames into the live paper root: PortalFeed/LogsFeed composed over the routed boundary (the record mode feeds), subscriptions sent through the feeds, both sockets pumped via feed_loop._pump into root.bridge; one SourceSupervisor per feed because interleaved arrivals pin the shared clock non-monotonically for a shared supervisor.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "Live proof on this VM with the production proxy env present: pumpgrok live serve --rpc https://api.mainnet-beta.solana.com --once exited 0 after the full bounded window; var/live-serve/live-ticks/feed.jsonl recorded 1494 frames (1489 logsNotification, 4 token creations) and events.jsonl recorded 3 curve ticks observed by the root price source.",
+   "evidence_command_index": 2
+  },
+  {
+   "claim": "No safety test was weakened and no invariant amended: tests/datafeed + tests/safety exit 0; the two pinned serve-loop helpers (_paper_cycle/_until_stopped) are unchanged, and the asyncio.timeout the first draft used was replaced by the Clock timeout because tests/safety bans direct wall-clock primitives outside replay/clock.py.",
+   "evidence_command_index": 1
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "pytest -q tests/datafeed/test_serve_portal.py (proxy env cleared)",
+   "exit_code": 0,
+   "note": "3 new tests: session ack/buffering, routed transport channel selection, serve_once end-to-end over scripted sockets"
+  },
+  {
+   "cmd": "pytest -q tests/datafeed tests/safety (proxy env cleared)",
+   "exit_code": 0
+  },
+  {
+   "cmd": "pumpgrok live serve --rpc https://api.mainnet-beta.solana.com --once (proxy env PRESENT, PUMPGROK_CONFIG=~/trading-desk/operator.toml)",
+   "exit_code": 0,
+   "note": "Full 30 s bounded window; 1494 frames recorded (1489 logsNotification + 4 creates + 1 other), 3 curve ticks in events.jsonl; ledger.sqlite + portal/logs feed cursors written under var/live-serve/"
+  },
+  {
+   "cmd": "ruff check + ruff format --check on transport.py, feed_loop.py, verbs_ops.py, test_serve_portal.py; mypy on transport.py, feed_loop.py, verbs_ops.py",
+   "exit_code": 0
+  }
+ ],
+ "task": "SPE-41344 PumpMuse v5 Phase 1 Fix 2: websocket subscription routing + serve-mode pumping for live serve",
+ "task_id": "pumpmuse-v5-phase1-live-serve-portal",
+ "unverified": [
+  "Continuous (non---once) serve mode was not run live; it shares the same pump and adds only the signal-wait wrapper, which is covered by the existing pinned serve-loop tests for its subscription half.",
+  "Full make test suite not run locally; verified scope is tests/datafeed + tests/safety plus the live proof. CI runs the canonical suite on the PR.",
+  "Post-merge live proof on main pending at receipt write time; updated after the PR merges."
+ ]
+}
