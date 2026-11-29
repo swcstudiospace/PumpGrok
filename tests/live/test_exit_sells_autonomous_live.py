@@ -167,7 +167,9 @@ def _check_states(tmp_path: Path) -> None:
         gate = _gate(tmp_path, ledger=breaker_store)
         assert gate.check_exit(now="2026-01-01") == []
         assert gate.check_entry(now="2026-01-01") != []
-        decision = _engine(breaker_store, clock, root=tmp_path).check(_buy(ids), seat="bot-04-sniper")
+        decision = _engine(breaker_store, clock, root=tmp_path).check(
+            _buy(ids), seat="bot-04-sniper"
+        )
         assert decision.passed is False
         assert decision.reason == "breaker_open"
     finally:

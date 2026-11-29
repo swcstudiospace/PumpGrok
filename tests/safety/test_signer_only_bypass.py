@@ -33,6 +33,7 @@ _TICKET = "SOL-20260201-001"
 _S0 = 42_000_000_000
 _T0 = 764_000_000_000_000
 
+
 def _sell(ids: IdFactory) -> OrderRequest:
     return OrderRequest(
         ticket_id=_TICKET,
@@ -63,10 +64,10 @@ async def _place(
 
 def test_replay_sell_fill_carries_no_live_trace(tmp_path: Path) -> None:
     """Replay exits fill through the desk with no live row and no live approval."""
-    import sys
+    import sys  # noqa: PLC0415 - sys.path must be extended before the local test-support import below
 
     sys.path.insert(0, "tests/execution")
-    from replay_support import replay_authority, tick
+    from replay_support import replay_authority, tick  # noqa: PLC0415 - local test-support import requires the sys.path insert above
 
     clock = FixtureClock(start=_START)
     store = LedgerStore(tmp_path / "ledger.sqlite")
@@ -145,7 +146,7 @@ def test_live_stub_methods_all_refuse(tmp_path: Path) -> None:
 
 def test_live_package_does_not_export_the_stub() -> None:
     """LIV-01: the refusing adapter is imported from its submodule only."""
-    import pumpgrok.execution.live as live_package
+    import pumpgrok.execution.live as live_package  # noqa: PLC0415 - package attribute probe must run at call time, not import time
 
     assert not hasattr(live_package, "LiveAdapterStub")
     assert not hasattr(live_package, "LiveAdapter")

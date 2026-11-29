@@ -26,6 +26,8 @@ from pathlib import Path
 
 import pytest
 
+from pumpgrok.execution.live import registry
+
 SRC = Path(__file__).resolve().parents[2] / "src" / "pumpgrok"
 
 #: The single signer path (LIV-06, LIV-13): the refusing stub, the closed
@@ -109,17 +111,15 @@ def test_no_signing_symbols_outside_quarantine() -> None:
     """INV-S-01: no fund-moving symbols outside the registry-resolved signer path."""
     assert find_violations(SRC) == []
 
-
-def test_exemption_is_exactly_the_signer_path() -> None:
-    """LIV-13: the allowlist names the registry-resolved signer, nothing else."""
-    from pumpgrok.execution.live import registry
-
-    assert EXEMPT_MODULES == frozenset(
-        {
-            "execution/live/live_adapter.py",
-            "execution/live/registry.py",
-            "execution/live/signer_client.py",
-        }
+    assert (
+        frozenset(
+            {
+                "execution/live/live_adapter.py",
+                "execution/live/registry.py",
+                "execution/live/signer_client.py",
+            }
+        )
+        == EXEMPT_MODULES
     )
     assert registry.available() == ("signer",)
 
@@ -137,6 +137,8 @@ def test_live_stub_builds_no_transaction() -> None:
         elif isinstance(node, (ast.Name, ast.Attribute)):
             name = node.id if isinstance(node, ast.Name) else node.attr
             assert name not in BANNED_STUB_NAMES, name
+
+
 PROBES: list[tuple[str, str, bool]] = [
     ("core/probe.py", "def sign(tx):\n    return tx\n", True),
     ("core/probe.py", "sig = Keypair()\n", True),

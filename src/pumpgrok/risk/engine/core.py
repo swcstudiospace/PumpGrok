@@ -41,7 +41,7 @@ from pumpgrok.risk.engine.rules import (
     snapshot_probes,
     walk_steps,
 )
-from pumpgrok.risk.engine.steps import LiveExitAuthorization, LiveExitResolver, _EngineSteps
+from pumpgrok.risk.engine.steps import LiveExitResolver, _EngineSteps
 from pumpgrok.risk.feed_health import REQUIRED_FEEDS
 from pumpgrok.risk.killswitch import SEAT_RE, FlattenOrder, KillState, KillSwitch
 from pumpgrok.risk.limits import EngineLimits
@@ -270,9 +270,8 @@ class RiskEngine(_EngineSteps):
             raw_message=message,
             at=now,
         )
-    def _mint_autonomous_live(
-        self, order: OrderRequest, exit_reason: str | None
-    ) -> ApprovalRecord:
+
+    def _mint_autonomous_live(self, order: OrderRequest, exit_reason: str | None) -> ApprovalRecord:
         """Mint the live exit approval (LIV-15, criterion 17).
 
         Called only after :meth:`_live_exit_auth` authorises the mint, so this

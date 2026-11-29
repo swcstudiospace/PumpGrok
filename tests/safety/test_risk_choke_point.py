@@ -8,6 +8,7 @@ the registry offers no alternate adapter name a direct frame could use.
 
 from __future__ import annotations
 
+import asyncio
 import random
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,7 +17,7 @@ from typing import Any
 import pytest
 
 from pumpgrok.core.adapter import OrderRequest
-from pumpgrok.core.errors import LiveGateError
+from pumpgrok.core.errors import LiveGateError, OrderRejectedError
 from pumpgrok.core.ids import IdFactory
 from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.execution import build_paper_adapter
@@ -25,7 +26,7 @@ from pumpgrok.execution.live.live_adapter import LiveAdapterStub
 from pumpgrok.execution.live.live_gate import LiveGate
 from pumpgrok.execution.live.registry import UnknownLiveAdapterError
 from pumpgrok.ledger.store import LedgerStore
-from pumpgrok.replay.clock import FixtureClock, format_ts_utc
+from pumpgrok.replay.clock import FixtureClock
 from pumpgrok.replay.rng import make_rng
 from pumpgrok.risk.engine import RiskEngine
 from pumpgrok.risk.engine.steps import LiveExitAuthorization
@@ -113,20 +114,15 @@ def test_refused_check_yields_no_approval_and_no_consumable_write(tmp_path: Path
         # was minted, and the ledger holds no row a signer could consume.
         assert decision.approval_id == order.approval_id
         recorded = [
-            event
-            for event in store.read(limit=None)
-            if event["type"] == "ApprovalRecorded"
+            event for event in store.read(limit=None) if event["type"] == "ApprovalRecorded"
         ]
         assert recorded == []
     finally:
         store.close()
 
+
 def test_refused_exit_places_no_frame_through_the_desk(tmp_path: Path) -> None:
     """Paper adapter: a refused sell writes no OrderPlaced and fills nothing."""
-    import asyncio
-
-    from pumpgrok.core.errors import OrderRejectedError
-
     clock = FixtureClock(start=_START)
     store = LedgerStore(tmp_path / "ledger.sqlite")
     store.set_meta("initial_equity_lamports", "10000000000")
@@ -189,8 +185,6 @@ def test_direct_stub_calls_refuse_and_journal(tmp_path: Path) -> None:
         stub = LiveAdapterStub(gate=gate, ledger=store, clock=clock, ids=ids)
         order = _sell(ids)
         with pytest.raises(LiveGateError):
-            import asyncio
-
             asyncio.run(stub.place(order))
         attempts = [
             event for event in store.read(limit=None) if event["type"] == "LiveWriteAttempted"
