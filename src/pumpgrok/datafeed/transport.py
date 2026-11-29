@@ -13,13 +13,18 @@ import json
 import os
 import re
 from collections.abc import AsyncIterator, Callable, Mapping
-from typing import NamedTuple, Protocol
+from typing import Any, NamedTuple, Protocol
 
 import httpx
 from websockets.asyncio.client import connect
 
-from pumpgrok.datafeed.readonly import ReadOnlyBoundary, ReadTransport, _validate_endpoint
-from pumpgrok.replay.clock import Clock
+from pumpgrok.datafeed.readonly import (
+    ALLOWED_PORTAL_METHODS,
+    ReadOnlyBoundary,
+    ReadTransport,
+    _validate_endpoint,
+)
+from pumpgrok.replay.clock import Clock, WallClock
 from pumpgrok.replay.live_recorder import TRANSACTION_STREAM
 
 _QUERY_RE = re.compile(
@@ -128,6 +133,174 @@ async def open_websocket(url: str, *, stream: str) -> AsyncIterator[object]:
     async with connect(url, proxy=_env_proxy(), max_queue=_WS_MAX_QUEUE) as socket:
         async for message in socket:
             yield message
+
+
+_ACK_TIMEOUT_S = 15.0
+_END: object = object()
+
+
+class WebsocketSession:
+    """One persistent read-only websocket: subscription frames out, data frames in.
+
+    The two subscription channels (PumpPortal, Solana logs) are websockets, not
+    HTTP: a subscription is written to the socket and its acknowledgement read
+    back from the same socket, interleaved with the data frames the subscription
+    produces. A single reader task owns the socket. :meth:`send` registers the
+    response it awaits (a predicate over decoded frames); the reader hands a
+    matching frame to the waiter and queues every other frame for
+    :meth:`frames`, so a data frame that arrives while a subscription is being
+    acknowledged is buffered, never consumed as the acknowledgement.
+    """
+
+    def __init__(
+        self,
+        url: str,
+        *,
+        clock: Clock | None = None,
+        connect_fn: Callable[..., Any] | None = None,
+    ) -> None:
+        _validate_endpoint(url)
+        self._url = url
+        self._clock = clock if clock is not None else WallClock()
+        self._connect_fn = connect_fn
+        self._context: Any = None
+        self._socket: Any = None
+        self._reader: asyncio.Task[None] | None = None
+        self._data: asyncio.Queue[object] = asyncio.Queue()
+        self._waiter: (
+            tuple[Callable[[dict[str, object]], bool], asyncio.Future[dict[str, object]]] | None
+        ) = None
+        self._send_lock = asyncio.Lock()
+        self._failure: BaseException | None = None
+
+    async def _ensure(self) -> Any:
+        if self._socket is not None:
+            return self._socket
+        factory = self._connect_fn if self._connect_fn is not None else connect
+        self._context = factory(self._url, proxy=_env_proxy(), max_queue=_WS_MAX_QUEUE)
+        self._socket = await self._context.__aenter__()
+        self._reader = asyncio.create_task(self._read())
+        return self._socket
+
+    async def _read(self) -> None:
+        try:
+            async for message in self._socket:
+                payload = _object_payload(message)
+                waiter = self._waiter
+                if waiter is not None and waiter[0](payload):
+                    self._waiter = None
+                    if not waiter[1].done():
+                        waiter[1].set_result(payload)
+                    continue
+                await self._data.put(payload)
+        except Exception as exc:
+            self._failure = exc
+        finally:
+            waiter = self._waiter
+            self._waiter = None
+            if waiter is not None and not waiter[1].done():
+                failure = self._failure
+                if failure is None:
+                    failure = ConnectionError("websocket closed before its response arrived")
+                waiter[1].set_exception(failure)
+            await self._data.put(_END)
+
+    async def send(
+        self,
+        frame: dict[str, object],
+        *,
+        is_response: Callable[[dict[str, object]], bool],
+    ) -> dict[str, object]:
+        """Write ``frame`` and return the first inbound frame ``is_response`` accepts."""
+        async with self._send_lock:
+            socket = await self._ensure()
+            future: asyncio.Future[dict[str, object]] = asyncio.get_running_loop().create_future()
+            self._waiter = (is_response, future)
+            try:
+                await socket.send(json.dumps(frame))
+                async with self._clock.timeout(_ACK_TIMEOUT_S):
+                    return await future
+            finally:
+                if self._waiter is not None and self._waiter[1] is future:
+                    self._waiter = None
+
+    async def frames(self) -> AsyncIterator[object]:
+        """Yield data frames in arrival order; end (or raise) when the socket does."""
+        await self._ensure()
+        while True:
+            item = await self._data.get()
+            if item is _END:
+                if self._failure is not None:
+                    raise self._failure
+                return
+            yield item
+
+    async def aclose(self) -> None:
+        if self._reader is not None:
+            self._reader.cancel()
+            await asyncio.gather(self._reader, return_exceptions=True)
+            self._reader = None
+        if self._context is not None:
+            await self._context.__aexit__(None, None, None)
+            self._context = None
+            self._socket = None
+
+
+def _is_portal_ack(payload: dict[str, object]) -> bool:
+    """PumpPortal subscription ack: a ``message`` frame that is not a data frame."""
+    return "message" in payload and "txType" not in payload
+
+
+def _is_rpc_response(request_id: object) -> Callable[[dict[str, object]], bool]:
+    """JSON-RPC response matcher: same id, carrying a result or an error."""
+
+    def matches(payload: dict[str, object]) -> bool:
+        return payload.get("id") == request_id and ("result" in payload or "error" in payload)
+
+    return matches
+
+
+class RoutedReadTransport:
+    """A :class:`ReadTransport` that routes each method to the channel carrying it.
+
+    Portal subscriptions and ``logsSubscribe`` are websocket-only methods: they
+    are sent over their persistent :class:`WebsocketSession` and the
+    acknowledgement is read back from that socket. Every other allowlisted call
+    is a plain JSON-RPC POST over the injected HTTP transport. The read-only
+    boundary still gates every method before this transport is invoked; routing
+    changes the channel, never the destination set.
+    """
+
+    def __init__(
+        self,
+        *,
+        http: ReadTransport,
+        portal: WebsocketSession,
+        logs: WebsocketSession,
+    ) -> None:
+        self._http = http
+        self._portal = portal
+        self._logs = logs
+
+    async def send(self, url: str, frame: dict[str, object]) -> object:
+        method = frame.get("method")
+        if method in ALLOWED_PORTAL_METHODS:
+            return await self._portal.send(frame, is_response=_is_portal_ack)
+        if method == "logsSubscribe":
+            return await self._logs.send(frame, is_response=_is_rpc_response(frame.get("id")))
+        return await self._http.send(url, frame)
+
+    def portal_frames(self) -> AsyncIterator[object]:
+        """The portal session's data frames (creations and migrations)."""
+        return self._portal.frames()
+
+    def logs_frames(self) -> AsyncIterator[object]:
+        """The logs session's data frames (logsNotification payloads)."""
+        return self._logs.frames()
+
+    async def aclose(self) -> None:
+        await self._portal.aclose()
+        await self._logs.aclose()
 
 
 class Arrival(NamedTuple):
