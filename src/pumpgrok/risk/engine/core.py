@@ -338,10 +338,9 @@ class RiskEngine(_EngineSteps):
             exit_reason=exit_reason,
             strategy_id=strategy_id,
         )
-        if cacheable:
-            cached = self._decisions.get(cache_key)
-            if cached is not None:
-                return cached
+        cached = self._read_cached(cacheable, cache_key)
+        if cached is not None:
+            return cached
         decision = self._evaluate(
             order,
             order_hash=order_hash,
@@ -353,11 +352,21 @@ class RiskEngine(_EngineSteps):
             stage=stage,
             strategy_id=strategy_id,
         )
+        self._write_cached(cacheable, cache_key, decision)
+        return decision
+
+    def _read_cached(self, cacheable: bool, cache_key: str) -> RiskDecision | None:
+        """Return the cached decision, or None when caching is off or the key is absent."""
+        if cacheable:
+            return self._decisions.get(cache_key)
+        return None
+
+    def _write_cached(self, cacheable: bool, cache_key: str, decision: RiskDecision) -> None:
+        """Store a fresh decision, evicting oldest entries past the cap."""
         if cacheable:
             self._decisions[cache_key] = decision
             while len(self._decisions) > _DECISION_CACHE_MAX:
                 self._decisions.pop(next(iter(self._decisions)))
-        return decision
 
     def _cache_key(
         self,
