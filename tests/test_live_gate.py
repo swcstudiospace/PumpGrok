@@ -29,7 +29,7 @@ def test_gate_reports_nine_ids_in_order(tmp_path: Path) -> None:
     # R21/D4: row 1 needs [live] enabled=true; the mode flag alone leaves it unmet.
     assert evaluated[0].met is False
     assert evaluated[0].reason == "effective mode is live but [live] enabled is not true"
-    assert gate.check(now=NOW) == list(PRECONDITION_IDS)
+    assert gate.check(now=NOW) == [i for i in PRECONDITION_IDS if i != "adapter_registered"]
     enabled = LiveGate(mode="live", environ={}, root=tmp_path, live_enabled=True)
     assert enabled.evaluate(now=NOW)[0].met is True
     assert "mode_live" not in enabled.check(now=NOW)
@@ -50,8 +50,8 @@ def test_paper_mode_fails_precondition_one(tmp_path: Path) -> None:
 
 def test_refusal_block_lists_each_unmet_id(tmp_path: Path) -> None:
     lines = refusal_lines(LiveGate(mode="live", environ={}, root=tmp_path).evaluate(now=NOW))
-    assert lines[0].startswith("LIVE GATE: refusing to start in mode=live. 9 of 9")
-    assert any(line.startswith("  [ ] 8 adapter_registered ") for line in lines)
+    assert lines[0].startswith("LIVE GATE: refusing to start in mode=live. 8 of 9")
+    assert any(line.startswith("  [x] 8 adapter_registered ") for line in lines)
     assert any(line.startswith("  [ ] 1 mode_live ") for line in lines)
 
 
@@ -66,7 +66,7 @@ def test_adapter_stub_records_then_refuses_every_method(tmp_path: Path) -> None:
     )
     with pytest.raises(LiveGateError) as refused:
         asyncio.run(adapter.positions())
-    assert "adapter_registered" in refused.value.fields["unmet"]
+    assert "live_enable_env" in refused.value.fields["unmet"]
     with pytest.raises(LiveGateError):
         asyncio.run(adapter.cancel("order", "SOL-20260101-001", "decision"))
 

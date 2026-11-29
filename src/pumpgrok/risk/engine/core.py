@@ -41,7 +41,7 @@ from pumpgrok.risk.engine.rules import (
     snapshot_probes,
     walk_steps,
 )
-from pumpgrok.risk.engine.steps import _EngineSteps
+from pumpgrok.risk.engine.steps import LiveExitResolver, _EngineSteps
 from pumpgrok.risk.feed_health import REQUIRED_FEEDS
 from pumpgrok.risk.killswitch import SEAT_RE, FlattenOrder, KillState, KillSwitch
 from pumpgrok.risk.limits import EngineLimits
@@ -72,6 +72,7 @@ class RiskEngine(_EngineSteps):
         env: Mapping[str, str] | None = None,
         get_reserves: Callable[[str], tuple[int, int] | None] | None = None,
         live_check: Callable[[], list[str]] | None = None,
+        live_exit_resolver: LiveExitResolver | None = None,
         observe_only: frozenset[str] = frozenset(),
         scan_kill_verdicts: bool = True,
         reputation: ReputationBook | None = None,
@@ -99,6 +100,7 @@ class RiskEngine(_EngineSteps):
         )
         self._get_reserves = get_reserves
         self._live_check = live_check
+        self._live_exit_resolver = live_exit_resolver
         self._observe_only = observe_only
         self._scan_kill_verdicts = scan_kill_verdicts
         self._slice_config = slice_config
@@ -269,6 +271,31 @@ class RiskEngine(_EngineSteps):
             at=now,
         )
 
+    def _mint_autonomous_live(self, order: OrderRequest, exit_reason: str | None) -> ApprovalRecord:
+        """Mint the live exit approval (LIV-15, criterion 17).
+
+        Called only after :meth:`_live_exit_auth` authorises the mint, so this
+        method asserts the call shape instead of re-checking it: live-source
+        exit/flatten sells only, never buys. Every missing condition refuses
+        upstream; this method never mints on a refusal path.
+        """
+        assert order.side.value == "sell", "autonomous_live mints for sells only"
+        now = datetime.fromtimestamp(self._clock.now(), UTC)
+        message = f"autonomous-live sell {exit_reason or 'exit'} {order.mint}"
+        return ApprovalRecord(
+            id=f"apr-{self._ids.ulid()}",
+            kind="autonomous_live",
+            ticket_id=order.ticket_id,
+            mint=order.mint,
+            size_lamports=order.size_lamports if order.token_units is None else None,
+            token_units=order.token_units,
+            max_slippage_bps=order.max_slippage_bps,
+            exit_rule_id=exit_reason if exit_reason in RULE_EXIT_REASONS else None,
+            approved_by="risk_engine",
+            raw_message=message,
+            at=now,
+        )
+
     def check(
         self,
         order: OrderRequest,
@@ -298,6 +325,10 @@ class RiskEngine(_EngineSteps):
         # RISK-004: the alert channel is polled on every check, after env and file are read.
         self._killswitch.absorb_alerts()
         order_hash = order_hash_for(order)
+        # Live-source checks are never cached: the resolver reads arm, verification
+        # and listing state outside the ledger head, so a cached PASS could replay
+        # past a revoked arm and a cached REJECT could survive a fresh arm.
+        cacheable = source != "live"
         cache_key = self._cache_key(
             order,
             order_hash=order_hash,
@@ -307,7 +338,7 @@ class RiskEngine(_EngineSteps):
             exit_reason=exit_reason,
             strategy_id=strategy_id,
         )
-        cached = self._decisions.get(cache_key)
+        cached = self._read_cached(cacheable, cache_key)
         if cached is not None:
             return cached
         decision = self._evaluate(
@@ -321,10 +352,21 @@ class RiskEngine(_EngineSteps):
             stage=stage,
             strategy_id=strategy_id,
         )
-        self._decisions[cache_key] = decision
-        while len(self._decisions) > _DECISION_CACHE_MAX:
-            self._decisions.pop(next(iter(self._decisions)))
+        self._write_cached(cacheable, cache_key, decision)
         return decision
+
+    def _read_cached(self, cacheable: bool, cache_key: str) -> RiskDecision | None:
+        """Return the cached decision, or None when caching is off or the key is absent."""
+        if cacheable:
+            return self._decisions.get(cache_key)
+        return None
+
+    def _write_cached(self, cacheable: bool, cache_key: str, decision: RiskDecision) -> None:
+        """Store a fresh decision, evicting oldest entries past the cap."""
+        if cacheable:
+            self._decisions[cache_key] = decision
+            while len(self._decisions) > _DECISION_CACHE_MAX:
+                self._decisions.pop(next(iter(self._decisions)))
 
     def _cache_key(
         self,
@@ -386,7 +428,15 @@ class RiskEngine(_EngineSteps):
             is_exit_sell=(
                 not is_buy and exit_reason is not None and exit_reason in EXIT_SELL_REASONS
             ),
-            wanted={"human_buy"} if is_buy else {"human_sell", "exit_rule"},
+            wanted=(
+                {"human_buy"}
+                if is_buy
+                else (
+                    {"human_sell", "exit_rule", "autonomous_live"}
+                    if source == "live"
+                    else {"human_sell", "exit_rule"}
+                )
+            ),
             state=state,
             kill=self._poll_kill(source, correlation_id),
             open_breakers=set(self._breakers.open_breakers()),

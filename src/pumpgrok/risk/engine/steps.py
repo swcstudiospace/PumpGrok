@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from pumpgrok.core.adapter import OrderRequest
     from pumpgrok.core.approvals import ApprovalRecord
     from pumpgrok.core.ids import Clock
@@ -37,6 +37,51 @@ from pumpgrok.risk.strategy_slice import (
     strategy_held_basis,
 )
 
+#: Resolver the desk wires to authorise a live exit mint (LIV-15, criterion 17).
+#: It sees the folded ledger state, the order, the exit reason and the strategy
+#: id, and returns which of the four mint conditions hold. The engine ANDs the
+#: result with its own open-position check and fails closed on any resolver
+#: error, so a missing or broken resolver refuses every live exit.
+LiveExitResolver = Callable[
+    ["LedgerState", "OrderRequest", str | None, str | None], "LiveExitAuthorization"
+]
+
+
+@dataclass(frozen=True)
+class LiveExitAuthorization:
+    """The four LIV-15 conditions for one live exit mint. All default to False.
+
+    ``position_open`` mirrors the engine's own holding check; ``arm_valid`` is
+    the 18-03 arm record (bound strategy id plus parameter-set hash, unexpired);
+    ``verified`` is the verification condition; ``strategy_listed`` is
+    membership in the strategy registry. ``authorized`` is the conjunction:
+    any missing condition refuses without minting.
+    """
+
+    position_open: bool = False
+    arm_valid: bool = False
+    verified: bool = False
+    strategy_listed: bool = False
+
+    @property
+    def authorized(self) -> bool:
+        """True only when every mint condition holds."""
+        return self.position_open and self.arm_valid and self.verified and self.strategy_listed
+
+    def missing(self) -> str:
+        """Comma-separated names of the missing conditions, for the refusal detail."""
+        return ",".join(
+            name
+            for name, held in (
+                ("position_open", self.position_open),
+                ("arm_valid", self.arm_valid),
+                ("verified", self.verified),
+                ("strategy_listed", self.strategy_listed),
+            )
+            if not held
+        )
+
+
 # Verdict of ``evaluate_halts`` when a halt is already latched; never a breach reason.
 HALT_ALREADY_ACTIVE = "already_active"
 
@@ -53,6 +98,7 @@ class _EngineSteps:
         _autonomy: Literal["manual-ticket", "autonomous-paper"]
         _reputation: ReputationBook | None
         _live_check: Callable[[], list[str]] | None
+        _live_exit_resolver: LiveExitResolver | None
         _observe_only: frozenset[str]
         _slice_config: SliceConfig | None
         _get_reserves: Callable[[str], tuple[int, int] | None] | None
@@ -60,6 +106,9 @@ class _EngineSteps:
         def _fold(self) -> LedgerState: ...
         def _now_ts(self) -> str: ...
         def _mint_autonomous(
+            self, order: OrderRequest, exit_reason: str | None
+        ) -> ApprovalRecord: ...
+        def _mint_autonomous_live(
             self, order: OrderRequest, exit_reason: str | None
         ) -> ApprovalRecord: ...
         def _creator_of(self, mint: str, state: LedgerState) -> str: ...
@@ -266,12 +315,48 @@ class _EngineSteps:
             ctx.approval = self._mint_autonomous(ctx.order, ctx.exit_reason)
             ctx.approval_id = ctx.approval.id
             return
+        if ctx.source == "live" and ctx.is_exit_sell:
+            auth = self._live_exit_auth(ctx)
+            if not auth.authorized:
+                raise _Fail("approval_missing", f"live exit not authorized: {auth.missing()}")
+            ctx.approval = self._mint_autonomous_live(ctx.order, ctx.exit_reason)
+            ctx.approval_id = ctx.approval.id
+            return
         presented = ctx.order.approval_id
         approval = ctx.approvals.get(presented) if presented else None
         if approval is None or approval.ticket_id != ctx.order.ticket_id:
             raise _Fail("approval_missing", "no unconsumed approval for the presented id")
         ctx.approval = approval
         ctx.approval_id = approval.id
+
+    def _live_exit_auth(self, ctx: _StepCtx) -> LiveExitAuthorization:
+        """The LIV-15 verdict for one live exit: resolver AND the engine's own check.
+
+        A missing resolver, a resolver error, a non-conforming return, or no
+        open holding for the mint all refuse (fail-closed). Paper paths never
+        reach this method: ``_step_approval_missing`` calls it only for live
+        sources, and live behavior is byte-identical to before when no
+        resolver is wired.
+        """
+        held = ctx.state.positions.get(ctx.order.mint)
+        position_open = held is not None and held.token_units > 0
+        resolver = getattr(self, "_live_exit_resolver", None)
+        if resolver is None:
+            return LiveExitAuthorization()
+        try:
+            auth = resolver(ctx.state, ctx.order, ctx.exit_reason, ctx.strategy_id)
+        except Exception:
+            return LiveExitAuthorization()
+        if not isinstance(auth, LiveExitAuthorization):
+            return LiveExitAuthorization()
+        if not position_open:
+            return LiveExitAuthorization(
+                position_open=False,
+                arm_valid=auth.arm_valid,
+                verified=auth.verified,
+                strategy_listed=auth.strategy_listed,
+            )
+        return auth
 
     def _step_approval_mismatch(self, ctx: _StepCtx) -> None:
         ctx.mark("approval_mismatch")
