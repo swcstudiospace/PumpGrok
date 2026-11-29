@@ -20,6 +20,22 @@ Phase 15: trading-smoke events.hash after: bdcbe2d321eea3e4ff814e91434f5ffb8ab84
 
 All notable changes to PumpGrok are recorded here. The format follows Keep a Changelog.
 
+## [Unreleased] - v4 Phase 18: dormant live path, amendment-gated
+
+### Changed
+
+- Criterion 1 paper smoke is deferred to deployment by owner decision (D18-7): `run --mode paper --once --replay tests/fixtures/replay/smoke` exits 1 in this checkout (roster tools lack operator authority).
+
+### Verification
+
+- Phase 18: smoke-10m events.hash before: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700
+- Phase 18: smoke-10m events.hash after: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700 (equal to before)
+- Phase 18: trading-smoke events.hash before: b15d4ab6b8f744970e3b1e13c888a305261ff4cd398daa49f257619d3bcb95ea
+- Phase 18: trading-smoke events.hash after: b15d4ab6b8f744970e3b1e13c888a305261ff4cd398daa49f257619d3bcb95ea (equal to before)
+- Baseline is the owner-confirmed value per D18-5 (ROADMAP criterion 20 names b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d; the 2026-11-17 amendment moves the baseline to 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700, owner-confirmed 2026-11-28, same ruling as D17-1). After values measured on the merged head; this phase moves neither hash.
+- Criterion 1 is deferred; see Changed.
+- Closeout: requirements RSK-04 (live parts only), RSK-06, RSK-09, LIV-03 to LIV-20, PRC-07; amendment-wait plans 18-03 to 18-06, 18-08 and 18-09 merge only after the owner-approved 18-07 PR (D18-2) and are recorded in 18-SUMMARY and the 18-10 closeout receipt, never marked passed. This entry satisfies criterion 20 (PRC-03): both pairs recorded and equal before and after.
+
 ## [Unreleased] - v4 Phase 17: risk hardening and promotion lifecycle
 
 ### Added
