@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 from collections.abc import AsyncIterator, Callable, Mapping
@@ -26,6 +27,8 @@ from pumpgrok.datafeed.readonly import (
 )
 from pumpgrok.replay.clock import Clock, WallClock
 from pumpgrok.replay.live_recorder import TRANSACTION_STREAM
+
+log = logging.getLogger(__name__)
 
 _QUERY_RE = re.compile(
     r"(?i)(?P<name>api[-_]?key|secret|token|(?<![A-Za-z_-])key)=(?P<value>[^&\s\"']*)"
@@ -194,6 +197,9 @@ class WebsocketSession:
                     continue
                 await self._data.put(payload)
         except Exception as exc:
+            # Not a swallow: the failure is stored and re-raised to the waiter
+            # and to frames() consumers when the stream ends (see the finally).
+            log.warning("websocket session read failed (%s)", type(exc).__name__)
             self._failure = exc
         finally:
             waiter = self._waiter
