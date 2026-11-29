@@ -155,7 +155,8 @@ def test_absent_live_hmac_key_is_not_a_failure() -> None:
 
 def test_paper_hmac_optional_and_wallet_unread() -> None:
     """LIV-11: paper never reads the wallet input and the HMAC key stays optional."""
-    environ = {HMAC_ENV: HMAC_SECRET, "PUMPGROK_WALLET__ALLOWLIST": '["7x9a"]'}  # pragma: allowlist secret (fixtures)
+    environ = {HMAC_ENV: HMAC_SECRET}  # pragma: allowlist secret (test sentinel)
+    environ["PUMPGROK_WALLET__ALLOWLIST"] = '["7x9a"]'
     records = input_inventory(Settings(mode="paper"), "paper", environ=environ)
     hmac = _record_by_name(records, "hmac_confirmation_key")
     assert hmac.required_for_mode == OPTIONAL

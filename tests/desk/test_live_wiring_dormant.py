@@ -101,6 +101,7 @@ class _RecordingPlace:
         self.calls.append(request)
         raise AssertionError("dormant path must not place")
 
+
 def _build_live_data_root(tmp_path: Path, place: _RecordingPlace):
     store = LedgerStore(str(tmp_path / "live-data.sqlite"))
     return store, build_live_paper(
@@ -191,9 +192,8 @@ def _imported_modules(path: Path) -> set[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imported.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                imported.add(node.module)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module)
     return imported
 
 
@@ -214,9 +214,8 @@ def _no_timer_symbols(path: Path) -> None:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imported.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                imported.add(node.module.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
     assert not (imported & _BANNED_IMPORTS), imported & _BANNED_IMPORTS
     names: set[str] = set()
     for node in ast.walk(tree):
@@ -236,7 +235,7 @@ def test_reconcile_path_has_no_timers() -> None:
         _no_timer_symbols(SHADOW_SRC)
     if importlib.util.find_spec("pumpgrok.execution.live.reconcile") is None:
         pytest.skip("18-05 reconcile module not importable yet")
-    from pumpgrok.execution.live.reconcile import reconcile
+    from pumpgrok.execution.live.reconcile import reconcile  # noqa: PLC0415 - lazy: runs only after the find_spec guard above
 
     assert reconcile([], {}) == ()
 
@@ -245,7 +244,7 @@ def test_shadow_records_intended_frames_without_sending() -> None:
     """Shadow shape: intended frames recorded, zero place frames sent."""
     if importlib.util.find_spec("pumpgrok.execution.live.shadow") is None:
         pytest.skip("18-05 shadow.py not merged yet; send-surface proof lands with it")
-    from pumpgrok.execution.live.shadow import (
+    from pumpgrok.execution.live.shadow import (  # noqa: PLC0415 - lazy: runs only after the find_spec guard above
         IntendedFrame,
         ShadowRecorder,
         ShadowSendRefused,
