@@ -2,7 +2,6 @@
 name = "desk-signer"
 version = "0.1.0"
 description = "Desk signer: segregated single-send signing service over loopback IPC (LIV-08, LIV-18)"
-readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "AGPL-3.0-only" }
 dependencies = [
