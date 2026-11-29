@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: v4
-status: Phase 17 partial (3 PRs remaining)
-last_updated: "2026-11-26T00:00:00.000Z"
-last_activity: 2026-11-26
-last_activity_desc: Phases 13-16 closed on local main 8354ee6; Phase 17 partial (22/25 stack merged locally, PRs #98-#100 remaining)
-state_head: 8354ee6666139a7817ca246bef9ca2e5a0b3b4b8
+status: Reconciled 2026-11-30 - phases 11-17 complete; phases 18/19 partially landed; remainder owned by PumpMuse v5
+last_updated: "2026-11-30T00:00:00.000Z"
+last_activity: 2026-11-30
+last_activity_desc: Reconciliation against git/GitHub reality: origin/main 053fd57b; Phase 17 closed (PRs #98-#100 merged 2026-11-27); phases 18/19 partially landed via PRs #156-#172; PumpMuse v5 program (Linear SPE-41335) owns the remainder
+state_head: 053fd57bd92cac17b6971d4d1dbd2c06eb3a9e88
 progress:
   total_phases: 14
-  completed_phases: 11
+  completed_phases: 12
   total_plans: 114
   completed_plans: 87
   percent: 76
   blocked_phases: 0
 milestone_name: PumpGrok Desk v4
-current_phase: 17
-stopped_at: Phase 17 partial at local main 8354ee6. Core code on origin/main and local main via c96e993/cb91cf6 (2026-11-22). Absent on main: test_event_desk_holder_flag, test_exit_sell_guard, test_promotion_cursor_restart, Phase 17 changelog narrative (PRs #98-#100 still OPEN, stale tips d44cf93/cd68a68/71ac14d). Merge those, fix conflict markers, then push and close Phase 17.
+current_phase: 18
+stopped_at: Reconciled 2026-11-30. v4 is NOT shipped (the MILESTONES.md "Shipped: 2026-11-22" line is premature): phases 18 and 19 are partially landed on origin/main and their remainder, plus the live-adapter slices, are owned by the PumpMuse v5 program (Linear SPE-41335, phases SPE-41336-41340).
 ---
 
 paid_rpc_provider: none
@@ -28,18 +28,19 @@ See: .planning/PROJECT.md (v3 section). Core value unchanged: the desk runs auto
 
 ## Current Position
 
-Phase: 17 (partial, 3 PRs remaining)
-Plan: 17-07 changelog pending
-Status: Phase 17 partial - 22/25 stack merged to local main 8354ee6
-Last activity: 2026-11-26 - Phases 13-16 closed on local main 8354ee6 (local-only, not pushed); Phase 17 partial
+Phase: 18/19 (partially landed; remainder under PumpMuse v5)
+Plan: PumpMuse v5 Phase 0 reconciliation + live-adapter slices (Linear SPE-41341, SPE-41342)
+Status: Phases 11-17 complete on origin/main; phases 18/19 partially landed
+Last activity: 2026-11-30 - Reconciliation of STATE.md, state.json and the ROADMAP progress table against git/GitHub reality (Linear SPE-41341)
 
-## Local vs Origin (2026-11-26)
+## Reconciliation (2026-11-30)
 
-- Local main 8354ee6 is 443 ahead of origin/main 7dc5db3 (0 behind).
-- IN-MAIN on local only: #23-26, #64-70, #73, #75, #76-97, #101, #106, #136 (38 PRs, GitHub still lists them OPEN until push).
-- Stale PR tips NOT on main: #98-#100 (d44cf93/cd68a68/71ac14d; core code on main via c96e993/cb91cf6, 3 desk test files and changelog narrative absent) and sweep backlog #102-105, #107-127 (content confirmed absent by git cherry).
-- Phases 13-16 are closed only as local-main records until push.
-- Gates at 8354ee6 (run 2026-11-26): check.sh exit 0; make lint/typecheck/test FAIL. 372 conflict markers remain in 116 files (src/ and tests/) from the local PR merges; proven pre-existing via stash (identical failure without doc changes). Push is blocked until markers are resolved and gates are green.
+- origin/main is 053fd57b (merge of PR #169). Local main ee358dc5 is behind origin/main; the 2026-11-26 claims below in the git history of this file (local main 443 ahead, 372 conflict markers in 116 files, phases 13-16 local-only and unpushed) are superseded and no longer true.
+- Phases 11-16 are complete and on origin/main.
+- Phase 17 is COMPLETE: PRs #98, #99 and #100 merged 2026-11-27. The previously reported absent files are present on main: tests/desk/test_event_desk_holder_flag.py, tests/desk/test_exit_sell_guard.py, tests/desk/test_promotion_cursor_restart.py, plus the Phase 17 CHANGELOG narrative (PR #100).
+- Phase 18 is partially landed on origin/main via PRs #157 (18-10), #159 (18-03), #160 (18-04), #161 (18-05), #162 (18-06), #163 (18-06), #164 (18-07), #165 (18-11), #167 (18-08), #168 (18-08). PRs #170 and #171 were closed unmerged (superseded stacked drafts).
+- Phase 19 is partially landed on origin/main via PRs #148/#149 (19-04), #156 (HOST-06), #158 (19-07), #166 (19-09), #169 (19-08), #172 (soak guard precursor).
+- v4 is not shipped: MILESTONES.md's "Shipped: 2026-11-22" is premature. The PumpMuse v5 program (Linear SPE-41335; phases SPE-41336-41340, sub-issues SPE-41341-41359) owns the v4 remainder and the live path from here.
 
 ## Discovery (2026-10-25)
 
