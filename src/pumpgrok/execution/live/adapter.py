@@ -1,10 +1,11 @@
 """LiveAdapter (Slice 1): the ExecutionAdapter implementation behind the gate.
 
 This class is deliberately NOT registered anywhere: ``execution/live/registry.py``
-still names only the segregated signer, no factory builds this class, and the
-``LiveGate`` still reports ``adapter_registered`` unmet, so ``place`` refuses
-with the gate's unmet list in every real configuration. The class exists so
-the send path has a reviewed shape before any invariant amendment is proposed:
+names only the segregated signer client, no factory builds this class, and the
+``LiveGate`` still refuses in every real configuration (the mode, paper-window,
+allowlist, cap, confirmation and stop rows stay unmet), so ``place`` refuses
+with the gate's unmet list. The class exists so the send path has a reviewed
+shape before any invariant amendment is proposed:
 
 - ``place`` checks the gate first (mirroring ``LiveAdapterStub``: a
   ``LiveWriteAttempted`` ledger row, then ``LiveGateError`` listing every
@@ -13,24 +14,34 @@ the send path has a reviewed shape before any invariant amendment is proposed:
   current settings and the armed (strategy, params) scope;
 - then builds and validates the transaction via ``tx_builder``;
 - then appends the durable pre-send ledger row (``OrderPlaced``) before
-  ``submit_signed`` runs, so the row exists before the one signer frame goes
-  out — the SIGNED-before-send order. Ledger rows use source ``manual``,
-  mirroring ``LiveAdapterStub``: the store envelope admits only
+  ``SignerClient.submit`` runs, so the row exists before the client persists
+  the SIGNED row through its sink and emits the one signer frame — the
+  SEND_ORDER order. Ledger rows use source ``manual``, mirroring
+  ``LiveAdapterStub``: the store envelope admits only
   ``manual | paper | replay`` today, so a ``live``-source row cannot even be
   appended (Slice 1 finding);
-- then maps the signer outcome: ``FAILED`` -> a REJECTED fill, ``UNKNOWN`` ->
-  an UNKNOWN fill (never retried), and ``CONFIRMED`` -> ``FillRepresentationError``,
-  because core ``Fill.venue_tx_ref`` only admits the ``dry_run:`` pattern and
-  a real venue signature cannot be represented without changing core types
-  (Slice 1 finding; the core type is intentionally untouched).
+- then maps the signer outcome: a desk-side refusal before IPC
+  (``PolicyRefusalError`` / ``SignedRowMismatchError``) -> a REJECTED fill;
+  ``FAILED`` -> a REJECTED fill; ``UNKNOWN`` -> an UNKNOWN fill (never
+  retried); a ``FinalBytesMismatchError`` -> an UNKNOWN fill (the frame went
+  out but the signed return cannot be trusted); and ``CONFIRMED`` ->
+  ``FillRepresentationError``, because core ``Fill.venue_tx_ref`` only admits
+  the ``dry_run:`` pattern and a real venue signature cannot be represented
+  without changing core types (Slice 1 finding; the core type is
+  intentionally untouched).
 
 Reads (quote / positions / cash / equity) delegate to injected callables so
 this module imports no network client; without a wired source they raise
-``NotYetImplemented`` rather than fabricating data. Operator wiring note: a
-production ``DeskSignerClient`` should be constructed with a
-``describe_instructions`` callable that describes the request's transaction
-via ``tx_builder.build_transaction``; the client projects exactly the keys
-the builder emits.
+``NotYetImplemented`` rather than fabricating data. Operator wiring note: the
+registry factory builds the 18-05 ``SignerClient`` from an IPC transport and
+a SIGNED-row sink; this adapter builds the ``SignerFrame`` from the
+``tx_builder`` instruction projections (the ``program`` / ``name`` keys).
+The frame's blockhash slot and source come from an injected attestation
+callable (the signer-owned blockhash service in production); without one,
+``place`` raises ``NotYetImplemented`` rather than inventing a slot.
+``token2022_destinations`` is left empty: the builder's projections carry
+token accounts, not wallet/ATA pairs, and the signer stays authoritative
+for that policy rule.
 """
 
 from __future__ import annotations
@@ -59,9 +70,11 @@ from pumpgrok.core.signer_protocol import SendOutcome, SendRequest, SendResult
 from pumpgrok.execution.live.arm import ArmRecord
 from pumpgrok.execution.live.arm import verify as verify_arm
 from pumpgrok.execution.live.signer_client import (
-    SignerAttestationError,
-    SignerRefused,
-    submit_signed,
+    FinalBytesMismatchError,
+    Instruction,
+    PolicyRefusalError,
+    SignedRowMismatchError,
+    SignerFrame,
 )
 from pumpgrok.execution.live.tx_builder import SOL_MINT, BuiltTransaction, build_transaction
 from pumpgrok.ledger.store import LedgerStore
@@ -86,12 +99,12 @@ class GateLike(Protocol):
 
 
 class SignerLike(Protocol):
-    """The signer-client surface ``submit_signed`` drives (DeskSignerClient)."""
+    """The signer-client surface the adapter drives (18-05 ``SignerClient``)."""
 
     @property
     def max_retries(self) -> int: ...
 
-    def submit(self, request: SendRequest) -> SendResult: ...
+    def submit(self, request: SendRequest, frame: SignerFrame) -> SendResult: ...
 
 
 class AccountReaderLike(Protocol):
@@ -108,6 +121,10 @@ QuoteSource = Callable[[str, str, int, int], Awaitable[Quote]]
 SimulatorSource = Callable[..., Awaitable[SimulationResult]]
 SwapSource = Callable[[OrderRequest], str]
 ArmProvider = Callable[[], ArmRecord | None]
+#: Attests the (slot, source) of the built transaction's blockhash for the
+#: signer frame. The source must be the signer-owned blockhash service for
+#: the frame to pass the client's signer-owned-blockhash precheck.
+BlockhashAttestation = Callable[[BuiltTransaction], tuple[str, str]]
 
 
 class LiveAdapter:
@@ -126,6 +143,7 @@ class LiveAdapter:
         settings: Any,
         arm_provider: ArmProvider,
         signer: SignerLike,
+        blockhash_attestation: BlockhashAttestation | None = None,
         swap_source: SwapSource | None = None,
         quote_source: QuoteSource | None = None,
         simulator: SimulatorSource | None = None,
@@ -140,6 +158,7 @@ class LiveAdapter:
         self._settings = settings
         self._arm_provider = arm_provider
         self._signer = signer
+        self._blockhash_attestation = blockhash_attestation
         self._swap_source = swap_source
         self._quote_source = quote_source
         self._simulator = simulator
@@ -285,11 +304,16 @@ class LiveAdapter:
         )
 
     def _send(self, request: OrderRequest, built: BuiltTransaction) -> Fill:
+        if self._blockhash_attestation is None:
+            raise NotYetImplemented("live blockhash attestation is not wired in this slice")
+        blockhash_slot, blockhash_source = self._blockhash_attestation(built)
         order_id = self._ids.ulid()
         signed_row_id = f"signed:{order_id}"
         # The durable pre-send row: appended (and, with the store's FULL
-        # synchronous mode, fsynced) before submit_signed runs its fsync hook
-        # and the one signer frame. That is the SIGNED-before-send order.
+        # synchronous mode, fsynced) before SignerClient.submit persists
+        # the SIGNED row through its sink and emits the one signer frame.
+        # That is the SEND_ORDER order, with the desk ledger row ahead of
+        # both the sink persist and the send.
         row = self._ledger.append(
             ts_utc=self._clock.utc_iso(),
             source="manual",
@@ -320,21 +344,35 @@ class LiveAdapter:
             },
         )
         seq = int(row["seq"])
-
-        def fsync_row() -> None:
-            """submit_signed hook: the row above is already durable; nothing to do."""
-
+        frame = SignerFrame(
+            signed_row_id=signed_row_id,
+            instructions=tuple(
+                Instruction(program=str(item["program"]), name=str(item["name"]))
+                for item in built.instructions
+            ),
+            transaction_b64=built.transaction_b64,
+            blockhash_slot=blockhash_slot,
+            blockhash_source=blockhash_source,
+        )
         try:
-            result = submit_signed(
-                fsync_row=fsync_row,
-                client=self._signer,  # type: ignore[arg-type]
-                request=SendRequest(
-                    signed_row_id=signed_row_id, transaction_b64=built.transaction_b64
-                ),
+            result = self._signer.submit(
+                SendRequest(signed_row_id=signed_row_id, transaction_b64=built.transaction_b64),
+                frame,
             )
-        except SignerAttestationError as exc:
-            return self._fill(request, order_id, seq, FillStatus.REJECTED, str(exc))
-        except SignerRefused as exc:
+        except FinalBytesMismatchError as exc:
+            # The frame went out, but the signed return differs from the
+            # policy-approved bytes: the outcome cannot be trusted, so it
+            # is UNKNOWN and never retried.
+            return self._fill(
+                request,
+                order_id,
+                seq,
+                FillStatus.UNKNOWN,
+                f"signer final-bytes mismatch ({exc}); outcome unknown",
+            )
+        except (PolicyRefusalError, SignedRowMismatchError) as exc:
+            # Refused before IPC (desk precheck or row mismatch): no frame
+            # left the desk, so the order is simply rejected.
             return self._fill(request, order_id, seq, FillStatus.REJECTED, str(exc))
         except Exception as exc:  # connection/IPC ambiguity: outcome is UNKNOWN, never retry
             return self._fill(

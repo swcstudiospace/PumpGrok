@@ -1,20 +1,22 @@
-"""Slice 1: LiveAdapter gate/arm/send behaviour with fakes only (no network).
+"""Slice 1, ported to 18-05: LiveAdapter gate/arm/send behaviour, fakes only.
 
 The gate and arm are faked open for the happy paths; in every real
-configuration the LiveGate still refuses (rows 7-9 are hardcoded unmet and
-this adapter is registered nowhere). The signer is a fake implementing the
-``submit`` surface ``submit_signed`` drives; it records the ledger state at
-submit time so the SIGNED-before-send order is asserted, not assumed.
+configuration the LiveGate still refuses (the entry rows stay unmet and
+this adapter is registered nowhere). The signer is the real 18-05
+``SignerClient`` over a fake IPC transport and a recording SIGNED-row
+sink; the sink records the ledger state at persist time so the
+SIGNED-before-send order is asserted, not assumed.
 """
 
 from __future__ import annotations
 
 import base64
 import struct
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from solders.hash import Hash
@@ -30,9 +32,10 @@ from pumpgrok.config.settings import Settings
 from pumpgrok.core.adapter import FillStatus, OrderRequest, Position, Quote, Side
 from pumpgrok.core.errors import LiveGateError
 from pumpgrok.core.ids import IdFactory
-from pumpgrok.core.signer_protocol import SendOutcome, SendRequest, SendResult
+from pumpgrok.core.signer_protocol import SendOutcome
 from pumpgrok.execution.live.adapter import FillRepresentationError, LiveAdapter
 from pumpgrok.execution.live.arm import ArmRecord, create_arm
+from pumpgrok.execution.live.signer_client import IpcResponse, SignerClient, SignerFrame
 from pumpgrok.execution.live.tx_builder import SOL_MINT
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.replay.clock import FixtureClock
@@ -104,23 +107,49 @@ class _FakeGate:
         return list(self._unmet)
 
 
-class _FakeSigner:
-    """Records submits and the ledger row types visible at submit time."""
+class _FakeTransport:
+    """IPC transport fake: records frames, replies with a fixed outcome.
+
+    The reply echoes the frame's transaction bytes as the signed return so
+    the client's final-bytes verification passes, exactly as a conforming
+    signer service would for policy-approved bytes.
+    """
+
+    def __init__(self, events: list[tuple[str, str]], *, outcome: SendOutcome) -> None:
+        self._events = events
+        self._outcome = outcome
+        self.frames: list[SignerFrame] = []
+
+    def send_frame(self, frame: SignerFrame) -> IpcResponse:
+        self.frames.append(frame)
+        self._events.append(("send", frame.signed_row_id))
+        return IpcResponse(outcome=self._outcome, signed_bytes=frame.transaction_b64, ref=FAKE_REF)
+
+
+class _RecordingSink:
+    """SIGNED-row sink fake: records persists and the ledger rows visible then."""
+
+    def __init__(self, events: list[tuple[str, str]], store: LedgerStore) -> None:
+        self._events = events
+        self._store = store
+        self.persisted: list[str] = []
+        self.row_types_at_persist: list[str] = []
+
+    def persist_signed(self, row_id: str, payload: Mapping[str, Any]) -> None:
+        _ = payload
+        self.persisted.append(row_id)
+        self._events.append(("persist", row_id))
+        self.row_types_at_persist = [row["type"] for row in self._store.read(limit=None)]
+
+
+class _SignerHarness:
+    """A real 18-05 SignerClient over the fake transport and sink."""
 
     def __init__(self, store: LedgerStore, *, outcome: SendOutcome) -> None:
-        self._store = store
-        self._outcome = outcome
-        self.requests: list[SendRequest] = []
-        self.row_types_at_submit: list[str] = []
-
-    @property
-    def max_retries(self) -> int:
-        return 0
-
-    def submit(self, request: SendRequest) -> SendResult:
-        self.requests.append(request)
-        self.row_types_at_submit = [row["type"] for row in self._store.read(limit=None)]
-        return SendResult(outcome=self._outcome, attempts=1, ref=FAKE_REF)
+        self.events: list[tuple[str, str]] = []
+        self.transport = _FakeTransport(self.events, outcome=outcome)
+        self.sink = _RecordingSink(self.events, store)
+        self.client = SignerClient(transport=self.transport, sink=self.sink)
 
 
 class _FakeReader:
@@ -142,11 +171,11 @@ def _adapter(
     arm: ArmRecord | None = None,
     outcome: SendOutcome = SendOutcome.UNKNOWN,
     mint_out: Pubkey | None = None,
-) -> tuple[LiveAdapter, LedgerStore, _FakeSigner]:
+) -> tuple[LiveAdapter, LedgerStore, _SignerHarness]:
     clock = FixtureClock(start=EPOCH_START)
     ids = IdFactory(clock, make_rng())
     store = LedgerStore(tmp_path / "ledger.sqlite")
-    signer = _FakeSigner(store, outcome=outcome)
+    harness = _SignerHarness(store, outcome=outcome)
     settings = _settings()
     record = arm
     if record is None and unmet is None:
@@ -159,13 +188,14 @@ def _adapter(
         ids=ids,
         settings=settings,
         arm_provider=lambda: record,
-        signer=signer,
+        signer=harness.client,
+        blockhash_attestation=lambda built: ("slot-9", "signer"),
         swap_source=lambda request: swap,
         account_reader=_FakeReader(),
         strategy_id="strat-a",
         params_hash="a" * 64,
     )
-    return adapter, store, signer
+    return adapter, store, harness
 
 
 def _request(ids_seed: IdFactory, mint: str) -> OrderRequest:
@@ -187,11 +217,12 @@ def _ids() -> IdFactory:
 
 @pytest.mark.asyncio
 async def test_place_refuses_when_gate_closed(tmp_path: Path) -> None:
-    adapter, store, signer = _adapter(tmp_path, unmet=["adapter_registered", "no_active_stop"])
+    adapter, store, harness = _adapter(tmp_path, unmet=["adapter_registered", "no_active_stop"])
     with pytest.raises(LiveGateError) as caught:
         await adapter.place(_request(_ids(), str(Keypair().pubkey())))
     assert caught.value.fields.get("unmet") == ["adapter_registered", "no_active_stop"]
-    assert signer.requests == []
+    assert harness.transport.frames == []
+    assert harness.sink.persisted == []
     rows = store.read(limit=None)
     assert [row["type"] for row in rows] == ["LiveWriteAttempted"]
 
@@ -199,10 +230,11 @@ async def test_place_refuses_when_gate_closed(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_place_refuses_without_arm_record(tmp_path: Path) -> None:
     # unmet=[] opens the fake gate; record stays None because unmet is not None.
-    adapter, store, signer = _adapter(tmp_path, unmet=[])
+    adapter, store, harness = _adapter(tmp_path, unmet=[])
     with pytest.raises(LiveGateError):
         await adapter.place(_request(_ids(), str(Keypair().pubkey())))
-    assert signer.requests == []
+    assert harness.transport.frames == []
+    assert harness.sink.persisted == []
     rows = store.read(limit=None)
     assert [row["type"] for row in rows] == ["OrderRejected"]
     assert rows[0]["payload"]["reason"] == "arm_record"
@@ -211,14 +243,18 @@ async def test_place_refuses_without_arm_record(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_place_unknown_outcome_writes_signed_row_before_submit(tmp_path: Path) -> None:
     mint_out = Keypair().pubkey()
-    adapter, store, signer = _adapter(tmp_path, outcome=SendOutcome.UNKNOWN, mint_out=mint_out)
+    adapter, store, harness = _adapter(tmp_path, outcome=SendOutcome.UNKNOWN, mint_out=mint_out)
     fill = await adapter.place(_request(_ids(), str(mint_out)))
     assert fill.status is FillStatus.UNKNOWN
     assert "reconcile by signature" in (fill.reason or "")
-    # Exactly one submit, and the durable OrderPlaced row existed before it.
-    assert len(signer.requests) == 1
-    assert signer.row_types_at_submit == ["OrderPlaced"]
-    assert signer.requests[0].signed_row_id.startswith("signed:")
+    # Exactly one frame, and the durable OrderPlaced row existed before the
+    # client persisted the SIGNED row and sent it (SEND_ORDER).
+    assert len(harness.transport.frames) == 1
+    frame = harness.transport.frames[0]
+    assert frame.signed_row_id.startswith("signed:")
+    assert harness.sink.persisted == [frame.signed_row_id]
+    assert harness.sink.row_types_at_persist == ["OrderPlaced"]
+    assert harness.events == [("persist", frame.signed_row_id), ("send", frame.signed_row_id)]
     # Core constraint (Slice 1 finding): Fill.venue_tx_ref admits only the
     # dry_run: pattern, so the UNKNOWN fill carries a local dry_run ref.
     assert fill.venue_tx_ref.startswith("dry_run:")
@@ -229,29 +265,29 @@ async def test_place_unknown_outcome_writes_signed_row_before_submit(tmp_path: P
 @pytest.mark.asyncio
 async def test_place_failed_outcome_returns_rejected_fill(tmp_path: Path) -> None:
     mint_out = Keypair().pubkey()
-    adapter, _store, signer = _adapter(tmp_path, outcome=SendOutcome.FAILED, mint_out=mint_out)
+    adapter, _store, harness = _adapter(tmp_path, outcome=SendOutcome.FAILED, mint_out=mint_out)
     fill = await adapter.place(_request(_ids(), str(mint_out)))
     assert fill.status is FillStatus.REJECTED
-    assert len(signer.requests) == 1
+    assert len(harness.transport.frames) == 1
 
 
 @pytest.mark.asyncio
 async def test_place_confirmed_outcome_hits_venue_tx_ref_constraint(tmp_path: Path) -> None:
     mint_out = Keypair().pubkey()
-    adapter, _store, signer = _adapter(tmp_path, outcome=SendOutcome.CONFIRMED, mint_out=mint_out)
+    adapter, _store, harness = _adapter(tmp_path, outcome=SendOutcome.CONFIRMED, mint_out=mint_out)
     with pytest.raises(FillRepresentationError) as caught:
         await adapter.place(_request(_ids(), str(mint_out)))
     # The send happened (SIGNED row first, one frame), but a real signature
     # cannot be stored in Fill.venue_tx_ref under the current core pattern.
     assert "venue_tx_ref" in str(caught.value)
     assert caught.value.fields.get("ref") == FAKE_REF
-    assert len(signer.requests) == 1
-    assert signer.row_types_at_submit == ["OrderPlaced"]
+    assert len(harness.transport.frames) == 1
+    assert harness.sink.row_types_at_persist == ["OrderPlaced"]
 
 
 @pytest.mark.asyncio
 async def test_reads_delegate_to_injected_reader(tmp_path: Path) -> None:
-    adapter, _store, _signer = _adapter(tmp_path)
+    adapter, _store, _harness = _adapter(tmp_path)
     assert adapter.cash_lamports() == 123
     assert adapter.equity_lamports() == 456
     assert await adapter.positions() == ()
@@ -260,7 +296,7 @@ async def test_reads_delegate_to_injected_reader(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_quote_delegates_to_injected_source(tmp_path: Path) -> None:
-    adapter, _store, _signer = _adapter(tmp_path)
+    adapter, _store, _harness = _adapter(tmp_path)
 
     async def fake_quote(input_mint: str, output_mint: str, amount: int, slippage: int) -> Quote:
         return Quote(
