@@ -260,7 +260,7 @@ def test_live_is_refused_with_exit_3_before_other_work(
     monkeypatch.chdir(tmp_path)
     assert main(["run", "--mode", "live", "--once", "--replay", str(SMOKE)]) == 3
     err = capsys.readouterr().err
-    assert "[ ] 8 adapter_registered" in err
+    assert "[x] 8 adapter_registered" in err
     # R21/D4: precondition 1 needs [live] enabled=true; the CLI flag alone leaves it unmet.
     assert "[ ] 1 mode_live effective mode is live but [live] enabled is not true" in err
     assert "No transaction was attempted" in err
