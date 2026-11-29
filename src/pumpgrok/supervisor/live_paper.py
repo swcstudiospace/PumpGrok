@@ -357,7 +357,7 @@ def trigger_restart_recovery(
             reason="live gate closed; recovery is unreachable without an open gate",
         )
     try:
-        from pumpgrok.execution.live import reconcile
+        from pumpgrok.execution.live import reconcile  # noqa: PLC0415 - lazy: dormant wiring imports nothing while gate closed
     except ImportError:
         return RestartRecoveryOutcome(
             ran=False,

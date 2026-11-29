@@ -205,7 +205,7 @@ DISPATCH_RELS = ("execution/__init__.py", "execution/live_factory.py")
 def test_dispatch_surface_stays_outside_signing_exemption() -> None:
     """LIV-13: the factory/dispatch surface never joins the signer-path exemption."""
     for rel in DISPATCH_RELS:
-        assert not rel.startswith(EXEMPT_PREFIX), rel
+        assert rel not in EXEMPT_MODULES, rel
     dispatch = SRC / "execution" / "__init__.py"
     assert _scan_file(dispatch, "execution/__init__.py") == []
     factory = SRC / "execution" / "live_factory.py"

@@ -382,9 +382,8 @@ def _function_level_imports(path: Path) -> set[str]:
             for child in ast.walk(node):
                 if isinstance(child, ast.Import):
                     targets.update(item.name for item in child.names)
-                elif isinstance(child, ast.ImportFrom):
-                    if child.level == 0 and child.module:
-                        targets.add(child.module)
+                elif isinstance(child, ast.ImportFrom) and child.level == 0 and child.module:
+                    targets.add(child.module)
     return targets
 
 
@@ -392,9 +391,7 @@ def test_lazy_live_targets_are_factory_only() -> None:
     """LIV-13: the only lazy live target reachable from pumpgrok.execution is the factory."""
     lazy = _function_level_imports(SRC / "execution" / "__init__.py")
     live_targets = {
-        name
-        for name in lazy
-        if name == LAZY_FACTORY_MODULE or name.startswith(GATE_PACKAGE + ".")
+        name for name in lazy if name == LAZY_FACTORY_MODULE or name.startswith(GATE_PACKAGE + ".")
     }
     assert live_targets <= {LAZY_FACTORY_MODULE}, sorted(live_targets)
     modules = _module_map()
