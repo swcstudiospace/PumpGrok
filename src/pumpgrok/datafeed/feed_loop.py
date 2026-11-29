@@ -14,9 +14,10 @@ import asyncio
 import signal
 import tempfile
 from collections import deque
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager, closing
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from pumpgrok.core.risk_budget import RiskBudget
@@ -418,6 +419,37 @@ async def _until_stopped(root: object, clock: Clock) -> None:
             loop.remove_signal_handler(sig)
 
 
+# How long one ``--once`` serve cycle pumps live frames after subscribing.
+_ONCE_PUMP_WINDOW_S = 30.0
+
+
+async def _pump_until_stopped(pump: Coroutine[Any, Any, None]) -> None:
+    """Run the serve pump until SIGTERM or SIGINT, or until the pump itself ends."""
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    installed: list[signal.Signals] = []
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except (NotImplementedError, RuntimeError, ValueError):
+            continue
+        installed.append(sig)
+    pump_task = asyncio.create_task(pump)
+    stop_task = asyncio.create_task(stop.wait())
+    try:
+        await asyncio.wait({pump_task, stop_task}, return_when=asyncio.FIRST_COMPLETED)
+        if pump_task.done() and not pump_task.cancelled():
+            failure = pump_task.exception()
+            if failure is not None:
+                raise failure
+    finally:
+        pump_task.cancel()
+        stop_task.cancel()
+        await asyncio.gather(pump_task, stop_task, return_exceptions=True)
+        for sig in installed:
+            loop.remove_signal_handler(sig)
+
+
 async def _serve(
     *,
     endpoint: str,
@@ -430,8 +462,30 @@ async def _serve(
     rng_seed: int,
     max_age_s: float,
     max_observations: int,
+    portal_ws_url: str | None = None,
+    pump_window_s: float | None = None,
+    session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
 ) -> None:
-    rpc = RecordingJsonRpc(endpoint, transport, None, clock)
+    """Serve the live-data paper desk: subscribe on the sockets, then pump them.
+
+    The subscriptions are websocket-only methods, so the boundary's transport is
+    the routed one: portal subscriptions go over the PumpPortal socket, the logs
+    subscription over the RPC websocket, and plain RPC reads over HTTP. Frames
+    arriving on the two sockets are pumped through the same PortalFeed/LogsFeed
+    pair the recorder composes, into the live paper root's bridge.
+    """
+    portal_url = portal_ws_url if portal_ws_url is not None else _ws_url(endpoint)
+    factory = (
+        session_factory
+        if session_factory is not None
+        else lambda url: feed_transport.WebsocketSession(url, clock=clock)
+    )
+    routed = feed_transport.RoutedReadTransport(
+        http=transport,
+        portal=factory(portal_url),
+        logs=factory(_ws_url(endpoint)),
+    )
+    rpc = RecordingJsonRpc(endpoint, routed, None, clock)
     root = await build_live_paper_root(
         mode="paper",
         endpoint=endpoint,
@@ -445,12 +499,81 @@ async def _serve(
         max_observations=max_observations,
     )
     try:
-        if once:
-            await _paper_cycle(root)
-        else:
-            await _until_stopped(root, clock)
+        pinned = PinnedClock(clock)
+        watch = WatchSet(max_watched_mints=WATCH_CAPACITY)
+        mintbook = MintBook(watch=watch)
+        limiter = RollingWindowLimiter(pinned, limit=_RATE_LIMIT, window_s=_RATE_WINDOW_S)
+        portal_frames, logs_frames = _PushFrames(), _PushFrames()
+        # One supervisor per feed: the pump pins the shared clock to each
+        # arrival in turn, and arrivals interleave across the two sockets, so
+        # a supervisor shared by both feeds would see the other feed's earlier
+        # arrivals as non-monotonic frame timestamps.
+        with (
+            closing(
+                SourceSupervisor(
+                    pinned, make_rng(rng_seed), path=data_dir / "portal-feed-cursor.sqlite"
+                )
+            ) as portal_supervisor,
+            closing(
+                SourceSupervisor(
+                    pinned, make_rng(rng_seed), path=data_dir / "logs-feed-cursor.sqlite"
+                )
+            ) as logs_supervisor,
+        ):
+            portal = PortalFeed(
+                boundary=root.boundary,
+                frames=portal_frames,
+                clock=pinned,
+                supervisor=portal_supervisor,
+                mintbook=mintbook,
+                bridge=root.bridge,
+                limiter=limiter,
+            )
+            logs = LogsFeed(
+                boundary=root.boundary,
+                frames=logs_frames,
+                clock=pinned,
+                supervisor=logs_supervisor,
+                watch=watch,
+                bridge=root.bridge,
+                limiter=limiter,
+            )
+            await portal.subscribe()
+            await logs.subscribe()
+            if once:
+                window = _ONCE_PUMP_WINDOW_S if pump_window_s is None else pump_window_s
+                await _pump(
+                    clock=pinned,
+                    arrivals=clock,
+                    deadline=pinned.monotonic() + window,
+                    portal=portal,
+                    logs=logs,
+                    recorder=root.bridge.recorder,
+                    portal_frames=portal_frames,
+                    logs_frames=logs_frames,
+                    portal_socket=routed.portal_frames(),
+                    logs_socket=routed.logs_frames(),
+                    mints=None,
+                )
+            else:
+                await _pump_until_stopped(
+                    _pump(
+                        clock=pinned,
+                        arrivals=clock,
+                        deadline=float("inf"),
+                        portal=portal,
+                        logs=logs,
+                        recorder=root.bridge.recorder,
+                        portal_frames=portal_frames,
+                        logs_frames=logs_frames,
+                        portal_socket=routed.portal_frames(),
+                        logs_socket=routed.logs_frames(),
+                        mints=None,
+                    )
+                )
     finally:
         root.close()
+        await routed.aclose()
 
 
 def serve_once(
@@ -465,11 +588,15 @@ def serve_once(
     rng_seed: int = 0,
     max_age_s: float = _MAX_AGE_S,
     max_observations: int = _MAX_OBSERVATIONS,
+    portal_ws_url: str | None = None,
+    pump_window_s: float | None = None,
+    session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
 ) -> int:
-    """Build the live-data paper root and run one cycle, or until a stop signal.
+    """Build the live-data paper root, subscribe on the sockets and pump live frames.
 
-    ``once`` is exactly one paper cycle. Without it, the subscriptions are sent once and
-    the process waits until SIGTERM or SIGINT. Returns 0.
+    ``once`` subscribes and pumps for one bounded window (``pump_window_s``,
+    default :data:`_ONCE_PUMP_WINDOW_S`). Without it, the pump runs until
+    SIGTERM or SIGINT. Returns 0.
     """
     asyncio.run(
         _serve(
@@ -483,6 +610,9 @@ def serve_once(
             rng_seed=rng_seed,
             max_age_s=max_age_s,
             max_observations=max_observations,
+            portal_ws_url=portal_ws_url,
+            pump_window_s=pump_window_s,
+            session_factory=session_factory,
         )
     )
     return 0
