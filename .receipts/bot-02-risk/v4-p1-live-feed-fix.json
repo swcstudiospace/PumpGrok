@@ -1,0 +1,67 @@
+{
+ "approved_by": "human:Ove (owner program directive 2026-11-30: PumpMuse v5 Phase 1 execution, SPE-41344; parent-agent review of the diagnosis and fix)",
+ "bot": "bot-02-risk",
+ "branch": "bot-02-risk/live-feed-fix",
+ "claims": [
+  {
+   "claim": "Root cause 1: HttpxJsonRpc (trust_env=False) and open_websocket (proxy=None) bypass the VM egress proxy; direct TLS fails with httpx.ConnectError [SSL: WRONG_VERSION_NUMBER], swallowed at readonly.py:81. Fixed by passing the env-configured proxy explicitly in transport.py.",
+   "evidence_command_index": 0,
+   "expects_failure": true
+  },
+  {
+   "claim": "Root cause 2 (NOT fixed here, needs a feed-composition decision): portal subscriptions are HTTP-POSTed to the Solana RPC endpoint, which answers 200 with an empty body; response.json() raises JSONDecodeError, so live serve --once still exits 1 at feed_loop.py:389 after Fix 1.",
+   "evidence_command_index": 1,
+   "expects_failure": true
+  },
+  {
+   "claim": "With Fix 1, the production read path works live from this VM: ReadOnlyBoundary + make_read_transport returned real getAccountInfo data, and production open_websocket connected to wss://pumpportal.fun/api/data with no SSLError. No PumpPortal API key is required (subscribe ack verified with an explicit-proxy client).",
+   "evidence_command_index": 2
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "probe: production HttpxJsonRpc unwrapped (env present and cleared)",
+   "exit_code": 1,
+   "note": "httpx.ConnectError [SSL: WRONG_VERSION_NUMBER] both ways (pre-fix)"
+  },
+  {
+   "cmd": "pumpgrok live serve --rpc https://api.mainnet-beta.solana.com --once (post-fix, proxy env present)",
+   "exit_code": 1,
+   "note": "Still fails at feed_loop.py:389, now solely from root cause 2 (empty-body JSONDecodeError), verified separately via serve_once with a proxy-aware transport"
+  },
+  {
+   "cmd": "probe: production make_read_transport + ReadOnlyBoundary getAccountInfo; production open_websocket to PumpPortal (post-fix)",
+   "exit_code": 0,
+   "note": "lamports 9923759947 returned; WS connected and idle, no SSLError"
+  },
+  {
+   "cmd": "pytest -q tests/datafeed tests/safety (proxy env cleared)",
+   "exit_code": 0
+  },
+  {
+   "cmd": "pytest -q tests/datafeed/test_transport_proxy.py (proxy env cleared)",
+   "exit_code": 0,
+   "note": "7 new tests"
+  },
+  {
+   "cmd": "ruff check + ruff format --check on transport.py and test_transport_proxy.py",
+   "exit_code": 0
+  },
+  {
+   "cmd": "mypy src/pumpgrok/datafeed/transport.py",
+   "exit_code": 0
+  },
+  {
+   "cmd": "./scripts/check.sh",
+   "exit_code": 0
+  }
+ ],
+ "diagnosis": "~/trading-desk/research/pumpportal-diagnosis.md",
+ "task": "SPE-41344 PumpMuse v5 Phase 1: diagnose PumpPortal/live-serve failure; implement Fix 1 (egress proxy support in the datafeed socket factory)",
+ "task_id": "pumpmuse-v5-phase1-live-feed-fix",
+ "unverified": [
+  "Full make test suite not run; verified scope is tests/datafeed + tests/safety plus live probes.",
+  "Fix 2 (websocket subscription routing and serve-mode pumping) is unimplemented by design: it needs a Phase 1 composition decision. Neither live serve nor run --record can consume live market data until it lands.",
+  "websockets proxy=True (env auto-discovery) timed out once at a 15 s open_timeout while the explicit proxy string connected immediately; the fix therefore passes the proxy explicitly, and the auto-discovery path was not investigated further."
+ ]
+}
