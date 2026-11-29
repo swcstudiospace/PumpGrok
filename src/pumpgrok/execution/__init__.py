@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pumpgrok.core.ids import Clock, IdFactory
 from pumpgrok.execution.latency import P_DROP
@@ -42,13 +42,25 @@ def build_adapter(
     reserves_observer: Callable[[CurveSnapshot], None] | None = None,
     source: Literal["paper", "replay", "manual"] = "paper",
     p_drop: float = P_DROP,
-) -> PaperAdapter:
+    live_gate: Any = None,  # LiveGate (live.live_gate); Any keeps this module free of live imports.
+) -> PaperAdapter | Any:
     """Delegate to :func:`build_paper_adapter`; kept for existing callers.
 
     Entries need ``replay`` (from :func:`verify_replay`). Without it every BUY is
     refused, including reads from injected or scripted curve sources; sells and
     exits still read ``price_source``.
+
+    When ``live_gate`` is given and reports open (no unmet preconditions),
+    delegate to the live factory through the adapter registry instead;
+    a closed gate always yields the paper adapter, never the live factory.
+    Without ``live_gate`` the paper path is taken exactly as before.
     """
+    if live_gate is not None:
+        now = clock.utc_iso()
+        if not live_gate.check(now=now):
+            from pumpgrok.execution.live_factory import build_live_adapter  # noqa: PLC0415 - lazy: keeps the live factory out of the default import graph
+
+            return build_live_adapter(gate=live_gate, now=now)
     return build_paper_adapter(
         settings,
         store=store,
