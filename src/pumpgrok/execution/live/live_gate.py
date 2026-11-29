@@ -13,9 +13,11 @@ from the passed settings object when one is given, else from the caller kwargs.
 Both default to empty or unset, so both report unmet. Precondition 7 verifies the
 human confirmation record (HMAC binding, config hash, expiry) and stays unmet
 when ``PUMPGROK_CONFIRMATION_KEY`` is unavailable to the gate. Precondition 9
-folds halt, kill-switch and breaker state from the ledger through the read-only
-``ledger.stop_state`` reader and stays unmet when that state is unreadable.
-Precondition 8 is always unmet by design (no live adapter ships).
+folds halt, kill-switch and breaker state through the read-only
+``ledger.stop_state`` reader (an injected store, or the root paper ledger
+file) and stays unmet when that state is unreadable. Precondition 8 resolves
+through the closed live registry and holds only when it names exactly
+``signer``.
 Preconditions 3 and 4 are computed on ledger events with source=paper only;
 any source=replay row refuses the metrics (F-B1, R21).
 """
@@ -39,8 +41,9 @@ from pumpgrok.core.units import LAMPORTS_PER_SOL
 from pumpgrok.ledger.paths import DESK_DATA_DIR, PAPER_LEDGER_PATH
 from pumpgrok.ledger.stop_state import STOP_ROW_TYPES, no_active_stop
 
-#: Reason kept verbatim for precondition 9 when no ledger state can be read at
-#: all (pinned by tests/safety/test_live_gate_wallet_cap.py).
+#: Reason kept verbatim for precondition 9 when a ledger file is present but
+#: unreadable (pinned by tests/live/test_gate_rows79.py). With no ledger at
+#: all the row reports the stop_state reader's no-store reason instead.
 STOP_UNREADABLE = "halt, kill switch and breaker state are not readable in this release"
 
 MIN_PAPER_DAYS = 14
@@ -58,6 +61,18 @@ PRECONDITION_IDS: tuple[str, ...] = (
     "confirmation_record",
     "adapter_registered",
     "no_active_stop",
+)
+
+#: Rows an exit sell checks (RSK-09 exit carve-out, criterion 7). Exits skip
+#: the entry-only rows: paper history (3), performance (4), the arm/confirmation
+#: record (7) and no_active_stop (9). Membership is pinned literally by
+#: tests/live/test_gate_exit_rows.py: adding or dropping a row breaks the test.
+EXIT_ROW_IDS: tuple[str, ...] = (
+    "mode_live",
+    "live_enable_env",
+    "wallet_allowlist",
+    "notional_cap",
+    "adapter_registered",
 )
 
 
@@ -82,6 +97,8 @@ class LiveGate:
         wallet_allowlist: Sequence[str] = (),
         notional_cap_lamports: int | None = None,
         settings: Any | None = None,
+        registry: Any | None = None,
+        ledger: Any | None = None,
     ) -> None:
         if settings is not None:
             wallet_allowlist = tuple(settings.wallet.allowlist)
@@ -93,6 +110,8 @@ class LiveGate:
         self._live_enabled = live_enabled
         self._wallet_allowlist = tuple(wallet_allowlist)
         self._notional_cap_lamports = notional_cap_lamports
+        self._registry = registry
+        self._ledger = ledger
 
     def evaluate(self, *, now: str) -> tuple[Precondition, ...]:
         """Evaluate every precondition as of ``now``.
@@ -124,8 +143,8 @@ class LiveGate:
             _allowlist_row(self._wallet_allowlist),
             _cap_row(self._notional_cap_lamports),
             self._confirmation_row(confirmation, now=now),
-            (False, "no live adapter implementation ships in this release"),
-            _stop_row(self._root, self._environ),
+            self._adapter_row(),
+            self._stop_row(),
         )
         return tuple(
             Precondition(number=index, id=name, met=met, reason=reason)
@@ -134,9 +153,66 @@ class LiveGate:
             )
         )
 
+    def check_entry(self, *, now: str) -> list[str]:
+        """Ids of every unmet precondition for an entry, in R21 order.
+
+        Entries need all nine rows (existing behavior; ``check()`` delegates here).
+        """
+        return [item.id for item in self.evaluate(now=now) if not item.met]
+
+    def check_exit(self, *, now: str) -> list[str]:
+        """Ids of the unmet exit rows, in R21 order. Empty means exits may proceed.
+
+        Exits check only :data:`EXIT_ROW_IDS` (RSK-09): the entry-only rows
+        (paper history, performance, confirmation/arm record, no_active_stop)
+        never refuse an exit, even with a halt, kill, breaker or expired arm.
+        """
+        by_id = {item.id: item for item in self.evaluate(now=now)}
+        return [row_id for row_id in EXIT_ROW_IDS if not by_id[row_id].met]
+
     def check(self, *, now: str) -> list[str]:
         """Ids of every unmet precondition, in R21 order. Empty means the gate is open."""
-        return [item.id for item in self.evaluate(now=now) if not item.met]
+        return self.check_entry(now=now)
+
+    def _adapter_row(self) -> tuple[bool, str]:
+        """Precondition 8 through the closed registry (LIV-06, criterion 8).
+
+        Met if and only if the registry holds exactly ``signer``. Any other
+        content, an unreadable registry, or no registry at all stays unmet.
+        """
+        try:
+            from pumpgrok.execution.live import registry as adapter_registry  # noqa: PLC0415 - lazy import keeps the adapter out of the default import graph (test_import_graph_no_live)
+
+            registry = self._registry if self._registry is not None else adapter_registry
+            names = tuple(registry.available())
+            registered = registry.is_registered(adapter_registry.SIGNER_NAME)
+            expected = (adapter_registry.SIGNER_NAME,)
+        except Exception as exc:
+            return (False, f"adapter registry unreadable: {type(exc).__name__}")
+        if tuple(names) == expected and registered:
+            return (True, f"adapter '{expected[0]}' registered through the closed registry")
+        return (False, f"adapter registry holds {list(names)}; exactly ('signer',) required")
+
+    def _stop_row(self) -> tuple[bool, str]:
+        """Precondition 9: halt, kill-switch and breaker state, read-only.
+
+        Hybrid reader: an injected ledger store goes through the 18-01
+        ``stop_state`` reader directly (LIV-05); without one, the root
+        paper ledger file is folded through the same reader over a
+        ``read()`` shim (:func:`_stop_row_from_ledger_file`). The ledger
+        is only ever read, the kill latch and env kill use the desk
+        paths, and an unreadable state stays unmet (never raises).
+        """
+        if self._ledger is not None:
+            from pumpgrok.risk.killswitch import killswitch_file  # noqa: PLC0415 - lazy import keeps risk out of the gate module import graph
+
+            report = no_active_stop(
+                self._ledger,
+                killswitch_path=killswitch_file(self._root / "var" / "desk"),
+                env=self._environ,
+            )
+            return (report.met, report.reason)
+        return _stop_row_from_ledger_file(self._root, self._environ)
 
     def _confirmation_row(self, path: Path, *, now: str) -> tuple[bool, str]:
         """Precondition 7: verify the human confirmation record (paper-engine 7.3).
@@ -288,17 +364,27 @@ class _RowStore:
         return rows if limit is None else rows[:limit]
 
 
-def _stop_row(root: Path, environ: Mapping[str, str]) -> tuple[bool, str]:
-    """Precondition 9: halt, kill-switch and breaker state, read-only.
+def _stop_row_from_ledger_file(root: Path, environ: Mapping[str, str]) -> tuple[bool, str]:
+    """Precondition 9 over the root paper ledger file, read-only.
 
     Folds the ledger's stop rows through ``ledger.stop_state.no_active_stop``
     together with the ``var/desk/KILLSWITCH`` latch and the
-    ``PUMPGROK_KILLSWITCH`` env source. With no readable ledger at all the row
-    keeps the historical unreadable reason (pinned by the wallet-cap safety
-    test); a readable ledger reports the precise stop or the all-clear.
+    ``PUMPGROK_KILLSWITCH`` env source. With no ledger file at all the row
+    defers to the reader's no-store verdict (the reason the wallet-cap
+    safety test pins); a present-but-unreadable file keeps
+    ``STOP_UNREADABLE``; a readable ledger reports the precise stop or
+    the all-clear.
     """
-    rows = _read_gate_rows(root / PAPER_LEDGER_PATH)
+    ledger_path = root / PAPER_LEDGER_PATH
+    rows = _read_gate_rows(ledger_path)
     if rows is None:
+        if not ledger_path.exists():
+            report = no_active_stop(
+                None,
+                killswitch_path=root / DESK_DATA_DIR / "KILLSWITCH",
+                env=environ,
+            )
+            return (report.met, report.reason)
         return (False, STOP_UNREADABLE)
     events: list[dict[str, Any]] = []
     for seq, (_source, _ts, type, payload_json) in enumerate(rows):

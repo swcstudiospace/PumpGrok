@@ -33,6 +33,8 @@ QUARANTINE_MODULE = "pumpgrok.execution.live.live_adapter"
 QUARANTINE_SYMBOL = "LiveAdapterStub"
 GATE_MODULE = "pumpgrok.execution.live.live_gate"
 GATE_PACKAGE = "pumpgrok.execution.live"
+REGISTRY_MODULE = "pumpgrok.execution.live.registry"
+LAZY_FACTORY_MODULE = "pumpgrok.execution.live_factory"
 CLI_ROOT = "pumpgrok.cli"
 
 GUARDED_PREFIXES = (
@@ -291,6 +293,30 @@ def test_live_package_holds_no_network_client() -> None:
     assert offenders == []
 
 
+def test_gate_reaches_registry_not_adapter() -> None:
+    """LIV-06: the gate consults the closed registry, never the adapter."""
+    modules = _module_map()
+    graph = _edges(modules)
+    gate_seen = _closure({GATE_MODULE}, graph)
+    assert REGISTRY_MODULE in gate_seen
+    assert QUARANTINE_MODULE not in gate_seen
+
+
+def test_registry_never_reaches_live_adapter() -> None:
+    """LIV-06: the registry names the signer without importing the adapter."""
+    modules = _module_map()
+    assert REGISTRY_MODULE in modules, "closed registry module is missing"
+    graph = _edges(modules)
+    seen = _closure({REGISTRY_MODULE}, graph)
+    assert QUARANTINE_MODULE not in seen, " -> ".join(
+        seen.get(QUARANTINE_MODULE, [QUARANTINE_MODULE])
+    )
+    offenders = []
+    for module in sorted(seen):
+        offenders.extend(_stub_references(modules[module]))
+    assert offenders == []
+
+
 IMPORT_PROBES: list[tuple[str, bool]] = [
     ("import pumpgrok.execution.live.live_adapter\n", True),
     ("from pumpgrok.execution.live.live_adapter import LiveAdapterStub\n", True),
@@ -303,6 +329,7 @@ SYMBOL_PROBES: list[tuple[str, bool]] = [
     ("adapter = LiveAdapterStub()\n", True),
     ("gate = LiveGate()\n", False),
     ("live_adapter_note = 'LiveAdapterStub'\n", False),
+    ("adapter = build_live_adapter(gate=gate, now=now)\n", False),
 ]
 
 NETWORK_PROBES: list[tuple[str, bool]] = [
@@ -353,3 +380,61 @@ def test_guard_follows_parent_package_init() -> None:
     )
     seen = _closure({CLI_ROOT}, graph)
     assert GATE_PACKAGE in seen, "pumpgrok.cli closure omits the parent package __init__"
+
+
+def _function_level_imports(path: Path) -> set[str]:
+    """Absolute import targets declared inside function bodies (the lazy dispatch surface)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    targets: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for child in ast.walk(node):
+                if isinstance(child, ast.Import):
+                    targets.update(item.name for item in child.names)
+                elif isinstance(child, ast.ImportFrom) and child.level == 0 and child.module:
+                    targets.add(child.module)
+    return targets
+
+
+def test_lazy_live_targets_are_factory_only() -> None:
+    """LIV-13: the only lazy live target reachable from pumpgrok.execution is the factory."""
+    lazy = _function_level_imports(SRC / "execution" / "__init__.py")
+    live_targets = {
+        name for name in lazy if name == LAZY_FACTORY_MODULE or name.startswith(GATE_PACKAGE + ".")
+    }
+    assert live_targets <= {LAZY_FACTORY_MODULE}, sorted(live_targets)
+    modules = _module_map()
+    for target in live_targets:
+        assert _resolve(target, modules) != QUARANTINE_MODULE, target
+
+
+def test_factory_import_does_not_resolve_to_quarantine(tmp_path: Path) -> None:
+    """LIV-13: resolving the factory through imports is not resolving the quarantined adapter."""
+    package = tmp_path / "mod.py"
+    package.write_text(
+        "from pumpgrok.execution.live_factory import build_live_adapter\n",
+        encoding="utf-8",
+    )
+    modules = {
+        "pumpgrok.execution.live": package,
+        "pumpgrok.execution.live.live_adapter": package,
+        "pumpgrok.execution.live_factory": package,
+    }
+    deps = _imports_of("pumpgrok.guard", package)
+    assert LAZY_FACTORY_MODULE in deps
+    assert all(_resolve(dep, modules) != QUARANTINE_MODULE for dep in deps), deps
+
+
+def test_live_factory_never_reaches_adapter_or_network() -> None:
+    """LIV-13: the factory resolves through the registry; it never names the stub or a client."""
+    factory = SRC / "execution" / "live_factory.py"
+    if not factory.is_file():
+        pytest.skip("live factory is SNIPER-owned and absent on this checkout")
+    assert _stub_references(factory) == []
+    assert _network_references(factory) == []
+    modules = _module_map()
+    assert LAZY_FACTORY_MODULE in modules
+    seen = _closure({LAZY_FACTORY_MODULE}, _edges(modules))
+    assert QUARANTINE_MODULE not in seen, " -> ".join(
+        seen.get(QUARANTINE_MODULE, [QUARANTINE_MODULE])
+    )

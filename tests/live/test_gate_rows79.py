@@ -224,4 +224,7 @@ def test_unreadable_ledger_unmets_row_9(tmp_path: Path) -> None:
 def test_no_ledger_keeps_pinned_unreadable_reason(tmp_path: Path) -> None:
     row = _row9(tmp_path)
     assert row.met is False
-    assert row.reason == STOP_UNREADABLE
+    # No ledger at all reports the stop_state reader's no-store reason (the
+    # string main's wallet-cap safety test pins); STOP_UNREADABLE is kept
+    # for a present-but-unreadable ledger file (test above).
+    assert row.reason == "ledger unreadable: no ledger store configured"

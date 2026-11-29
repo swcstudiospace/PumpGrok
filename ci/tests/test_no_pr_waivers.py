@@ -1,8 +1,8 @@
-"""One-time G-1 waivers for PRs 132/137 plus the phase 18-07 amendment PR (PRC-07, OD-01).
+"""No one-time G-1 PR-number waivers remain (PRC-08).
 
-A waiver keyed on a pull request number lets one PR skip a gate by number, which no receipt
-records. Plan 18-07 keeps the 132/137 waivers and pins PR_NUMBER_WAIVERS to (132, 137, 164);
-plan 19-08 removes all three together and returns it to the empty tuple.
+Plan 19-08 removed the 132/137/162/164/167 step-scoped entries together and
+returned the set to the empty tuple. A future waiver, if ever needed, re-adds
+its number here and a matching step-scoped comment in gates.yml.
 
     python3 -m pytest ci/tests/test_no_pr_waivers.py -v
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GATES_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "gates.yml"
 
-PR_NUMBER_WAIVERS: tuple[int, ...] = (132, 137, 164)
+PR_NUMBER_WAIVERS: tuple[int, ...] = ()
 
 _NUMERIC_LIST = re.compile(r"fromJSON\(\s*'\[\s*\d")
 
@@ -25,7 +25,7 @@ def _gates_text() -> str:
 
 
 def test_waiver_set_is_pinned_empty() -> None:
-    assert PR_NUMBER_WAIVERS == (132, 137, 164)
+    assert PR_NUMBER_WAIVERS == ()
 
 
 def test_gates_workflow_names_no_pull_request_number() -> None:

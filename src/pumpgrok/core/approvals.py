@@ -52,6 +52,7 @@ class ApprovalRecord(BaseModel):
         "human_sell",
         "exit_rule",
         "autonomous_paper",
+        "autonomous_live",
         "killswitch_clear",
         "halt_clear",
         "live_gate",
@@ -83,6 +84,7 @@ class ApprovalRecord(BaseModel):
         "human_buy": "buy",
         "human_sell": "sell",
         "exit_rule": "sell",
+        "autonomous_live": "sell",
     }
 
     @model_validator(mode="after")
@@ -138,7 +140,7 @@ class ApprovalRecord(BaseModel):
             return size_ok and units_ok
         if self.kind == "exit_rule":
             return self.token_units == request.token_units
-        if self.kind == "autonomous_paper":
+        if self.kind in ("autonomous_paper", "autonomous_live"):
             if request.token_units is not None and self.token_units is not None:
                 return self.token_units == request.token_units
             return self.size_lamports == request.size_lamports

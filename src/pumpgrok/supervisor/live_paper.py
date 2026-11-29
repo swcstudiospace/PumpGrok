@@ -64,9 +64,11 @@ __all__ = [
     "LivePaperDesk",
     "LivePaperError",
     "LivePaperRoot",
+    "RestartRecoveryOutcome",
     "build_live_paper",
     "build_live_paper_root",
     "strategy_factory",
+    "trigger_restart_recovery",
 ]
 
 
@@ -319,3 +321,57 @@ async def build_live_paper_root(
         )
         stack.pop_all()
     return root
+
+
+@dataclass(frozen=True)
+class RestartRecoveryOutcome:
+    """What one explicit restart-recovery trigger did.
+
+    Dormant by default: ``ran`` is False unless the live gate is open, the
+    18-05 reconcile module is importable, and it exposes its resolution entry.
+    """
+
+    ran: bool
+    reason: str
+    resolved: tuple[str, ...] = ()
+
+
+def trigger_restart_recovery(
+    *,
+    chain_snapshot: Any | None = None,
+    store: LedgerStore | None = None,
+    gate_open: bool = False,
+) -> RestartRecoveryOutcome:
+    """Resolve non-terminal orders from chain on an explicit operator trigger.
+
+    Dormant live wiring (LIV-10 dormant half): recovery defers to the 18-05
+    reconcile module (import-only consumption, no logic copied, that module
+    untouched). Never called at build, never on a timer, never by clock
+    advancement. While the gate is closed the trigger returns ``ran=False``
+    without importing anything. No arm record is written or read here, no
+    socket is opened, and no live adapter is constructed.
+    """
+    if not gate_open:
+        return RestartRecoveryOutcome(
+            ran=False,
+            reason="live gate closed; recovery is unreachable without an open gate",
+        )
+    try:
+        from pumpgrok.execution.live import reconcile  # noqa: PLC0415 - lazy: dormant wiring imports nothing while gate closed
+    except ImportError:
+        return RestartRecoveryOutcome(
+            ran=False,
+            reason="reconcile module unavailable; 18-05 live plumbing not merged",
+        )
+    entry = getattr(reconcile, "resolve_nonterminal_orders", None)
+    if entry is None:
+        return RestartRecoveryOutcome(
+            ran=False,
+            reason="reconcile entry unavailable; nothing resolved",
+        )
+    resolved = entry(chain_snapshot=chain_snapshot, store=store)
+    return RestartRecoveryOutcome(
+        ran=True,
+        reason="reconcile module settled the non-terminal orders it was given",
+        resolved=tuple(str(order_id) for order_id in (resolved or ())),
+    )

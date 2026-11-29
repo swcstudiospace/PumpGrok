@@ -1,8 +1,4 @@
 NOTE: prelude hash lines below are pre-repin measurements (b69c2959/bdcbe2d3, 2026-11-22). Enforced pins today: smoke-10m SH0032=1dffa784 and trading b15d4ab6 after the PR-consolidation repin (pin_support.py, trading_smoke.json); phase sections below carry the repinned family.
-Phase 19: smoke-10m events.hash before: b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d
-Phase 19: smoke-10m events.hash after: b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d
-Phase 19: trading-smoke events.hash before: bdcbe2d321eea3e4ff814e91434f5ffb8ab84963cea1237c2f453500f5093e54
-Phase 19: trading-smoke events.hash after: bdcbe2d321eea3e4ff814e91434f5ffb8ab84963cea1237c2f453500f5093e54
 Phase 17: smoke-10m events.hash before: b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d
 Phase 17: smoke-10m events.hash after: b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d
 Phase 17: trading-smoke events.hash before: bdcbe2d321eea3e4ff814e91434f5ffb8ab84963cea1237c2f453500f5093e54
@@ -19,6 +15,38 @@ Phase 15: trading-smoke events.hash after: bdcbe2d321eea3e4ff814e91434f5ffb8ab84
 # Changelog
 
 All notable changes to PumpGrok are recorded here. The format follows Keep a Changelog.
+
+## [Unreleased] - v4 Phase 19: observability, docs, hardening and milestone audit
+
+### Verification
+
+- Phase 19: smoke-10m events.hash before: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700
+- Phase 19: smoke-10m events.hash after: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700 (equal to before)
+- Phase 19: trading-smoke events.hash before: b15d4ab6b8f744970e3b1e13c888a305261ff4cd398daa49f257619d3bcb95ea
+- Phase 19: trading-smoke events.hash after: b15d4ab6b8f744970e3b1e13c888a305261ff4cd398daa49f257619d3bcb95ea (equal to before)
+- Baseline is the owner-confirmed value per D19-4 (ROADMAP criterion 11 names b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d; the 2026-11-17 amendment moves the baseline to 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700, owner-confirmed 2026-11-28 HITL, same ruling as D17-1/D18-5). Trading-smoke value read live from tests/fixtures/replay/pins/trading_smoke.json, never hard-coded. After values measured on this head; this phase moves neither hash.
+- Closeout: requirements PRC-06, PRC-03; this entry satisfies criteria 9 and 11 (one journal CHANGELOG entry and the chief close record for Phase 19; both pairs recorded and equal before and after). Phase 11-17 entries stand as closed; Phase 18 lines land via bot-09-journal/phase-18-changelog (18-11), which merges before this branch.
+- Per-phase closeout (criterion 9 loop, D19-4 literal): the Phase 14-17 sections already carry smoke-10m after lines at the enforced baseline; the pre-repin phases are re-verified here at the Phase 19 head (this phase moves neither hash; the pin tests below hold). Phase 18 is not duplicated here; its lines land via bot-09-journal/phase-18-changelog (18-11), which merges before this branch.
+- Phase 11: smoke-10m events.hash after: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700 (closeout re-verified at Phase 19 head; the Phase 11 section below records the pre-repin b69c2959 value)
+- Phase 12: smoke-10m events.hash after: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700 (closeout re-verified at Phase 19 head; the Phase 12 section below records the pre-repin b69c2959 value)
+- Phase 13: smoke-10m events.hash after: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700 (closeout re-verified at Phase 19 head; the Phase 13 sections below record the pre-repin b69c2959 value)
+- Merge order: 18-11 first, then this branch; Phase 19-scoped lines only, no duplicate Phase 18 entry here.
+
+## [Unreleased] - v4 Phase 18: dormant live path, amendment-gated
+
+### Changed
+
+- Criterion 1 paper smoke is deferred to deployment by owner decision (D18-7): `run --mode paper --once --replay tests/fixtures/replay/smoke` exits 1 in this checkout (roster tools lack operator authority).
+
+### Verification
+
+- Phase 18: smoke-10m events.hash before: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700
+- Phase 18: smoke-10m events.hash after: 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700 (equal to before)
+- Phase 18: trading-smoke events.hash before: b15d4ab6b8f744970e3b1e13c888a305261ff4cd398daa49f257619d3bcb95ea
+- Phase 18: trading-smoke events.hash after: b15d4ab6b8f744970e3b1e13c888a305261ff4cd398daa49f257619d3bcb95ea (equal to before)
+- Baseline is the owner-confirmed value per D18-5 (ROADMAP criterion 20 names b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d; the 2026-11-17 amendment moves the baseline to 1dffa78448f720b98a7fbb1c5f9a7c0e1959d7f24061c5e255ad56045ee18700, owner-confirmed 2026-11-28, same ruling as D17-1). After values measured on the merged head; this phase moves neither hash.
+- Criterion 1 is deferred; see Changed.
+- Closeout: requirements RSK-04 (live parts only), RSK-06, RSK-09, LIV-03 to LIV-20, PRC-07; amendment-wait plans 18-03 to 18-06, 18-08 and 18-09 merge only after the owner-approved 18-07 PR (D18-2) and are recorded in 18-SUMMARY and the 18-10 closeout receipt, never marked passed. This entry satisfies criterion 20 (PRC-03): both pairs recorded and equal before and after.
 
 ## [Unreleased] - v4 Phase 17: risk hardening and promotion lifecycle
 
