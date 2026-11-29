@@ -13,6 +13,7 @@ through this registry. No other path may report row 8 as met.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from importlib import import_module
 from typing import Any
 
 from pumpgrok.core.errors import PumpgrokError
@@ -38,10 +39,12 @@ class UnknownLiveAdapterError(PumpgrokError):
 
 
 def _signer_factory(**kwargs: Any) -> Any:
-    """Build the signer executor. Import is lazy to avoid import cycles."""
-    from pumpgrok.execution.live.signer_client import SignerClient  # noqa: PLC0415 - lazy import avoids import cycles (test_import_graph_no_live)
-
-    return SignerClient(**kwargs)
+    """Build the signer executor. Import is deferred to call time so the
+    registry module itself never pulls the signer client into the default
+    import graph (test_import_graph_no_live). The client module lands with
+    the desk-signer unit; until then create() raises at call time."""
+    module = import_module("pumpgrok.execution.live.signer_client")
+    return module.SignerClient(**kwargs)
 
 
 _REGISTRY: dict[str, Callable[..., Any]] = {SIGNER_NAME: _signer_factory}
