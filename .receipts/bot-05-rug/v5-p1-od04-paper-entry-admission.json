@@ -1,0 +1,51 @@
+{
+ "approved_by": "human:Ove (OD-04 probe-review approval for paper entries only, main chat 2026-12-01; PumpMuse v5 Phase 1 program directive 2026-11-29, SPE-41347)",
+ "bot": "bot-05-rug",
+ "branch": "bot-05-rug/od04-paper-entry-admission",
+ "claims": [
+  {
+   "claim": "paper_entry_price_allowed() admits exactly two pairs: (fixture, VERIFIED_REPLAY) and (rpc, LIVE_RPC); live provenance under any other source label, unverified fixture provenance and UNKNOWN are all refused, and the provenance argument stays required.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "The strict gate rpc_curve_price_allowed() is byte-for-byte unchanged in behaviour: every pre-existing pin in test_price_gate.py passes unmodified, including test_live_rpc_is_refused_even_with_verified_layout; marks and other strict callers are unaffected.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "No regression in the neighbouring suites that consume the gate: tests/tools + tests/execution + tests/datafeed all exit 0 on this branch.",
+   "evidence_command_index": 1
+  },
+  {
+   "claim": "The change is confined to bot-05-rug-owned paths (curve_layout.py and its gate tests) and the full local gate suite passes for this seat.",
+   "evidence_command_index": 3
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "pytest -q tests/tools/onchain/test_price_gate.py tests/tools/onchain/test_curve_layout.py (proxy env cleared)",
+   "exit_code": 0,
+   "note": "All pre-existing strict-gate pins pass unmodified; new OD-04 pins for paper_entry_price_allowed pass (admission of (rpc, LIVE_RPC) and the verified-replay pair; refusal of every other combination)."
+  },
+  {
+   "cmd": "pytest -q tests/tools tests/execution tests/datafeed (proxy env cleared)",
+   "exit_code": 0,
+   "note": "Neighbouring suites green; the new function has no callers yet, so no behaviour changes anywhere."
+  },
+  {
+   "cmd": "ruff check + ruff format --check on curve_layout.py and test_price_gate.py; mypy on curve_layout.py",
+   "exit_code": 0
+  },
+  {
+   "cmd": "python3 ci/gates/run_all.py --bot bot-05-rug --base origin/main --strict (plus ./scripts/check.sh, exit 0)",
+   "exit_code": 0,
+   "note": "Local gate suite for this branch; CI re-runs the same gates from the trusted base overlay."
+  }
+ ],
+ "task": "SPE-41347 PumpMuse v5 Phase 1 PR A1: OD-04 paper-entry admission gate in curve_layout (live RPC admitted for paper entries only)",
+ "task_id": "pumpmuse-v5-phase1-od04-paper-entry-admission",
+ "unverified": [
+  "Full make check (canonical suite) not run locally; CI runs it on the PR. Local scope: gate-adjacent suites plus the gate suite itself.",
+  "No caller uses paper_entry_price_allowed yet; the datafeed (bot-02-risk) and paper-adapter (bot-04-sniper) migrations land as the sequenced follow-up PRs, each with its own receipt.",
+  "docker-compose.yml PUMPGROK_OD04_PROBE_REVIEW intentionally unchanged: no code reads that variable (grep over src/ finds no consumer); it is pinned by tests/hosted/test_compose_live_root.py as a compose-surface guard, not the admission switch."
+ ]
+}
