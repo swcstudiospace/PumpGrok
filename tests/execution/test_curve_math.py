@@ -14,7 +14,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+from pumpgrok.engine.models import PRICE_SCALE as ENGINE_PRICE_SCALE
 from pumpgrok.execution.curve_math import (
+    PRICE_SCALE,
     buy_out,
     impact_buy,
     impact_sell,
@@ -22,6 +24,7 @@ from pumpgrok.execution.curve_math import (
     post_sell,
     sell_out,
     spot,
+    spot_price_scaled,
 )
 from pumpgrok.execution.fees import COMPUTE_UNITS, FeeModel
 from pumpgrok.execution.latency import P_DROP, draw_latency
@@ -98,3 +101,38 @@ def test_latency_p_drop_forces_outcomes() -> None:
     assert dropped_none is False
     _, dropped_all = draw_latency(make_rng(7), p_drop=1.0)
     assert dropped_all is True
+
+
+def test_price_scale_matches_the_engine_scale() -> None:
+    """One canonical scale: curve math and the engine carry the same value."""
+    assert PRICE_SCALE == ENGINE_PRICE_SCALE == 10**9
+
+
+def test_spot_price_scaled_is_nonzero_on_real_pump_reserves() -> None:
+    """Real pump.fun reserves price to a usable integer, never to zero.
+
+    The old reserves-to-tick conversion (``S // T``) is 0 for every real
+    mint, because a whole token base unit costs ~1e-5 lamports. At
+    PRICE_SCALE the same curve prices to exactly 30_000.
+    """
+    s_lamports, t_units = 30_000_000_000, 1_000_000_000_000_000
+    assert s_lamports // t_units == 0  # the defect this conversion replaces
+    assert spot_price_scaled(s_lamports, t_units) == 30_000
+
+
+def test_spot_price_scaled_exact_values() -> None:
+    assert spot_price_scaled(2000, 1000) == 2 * PRICE_SCALE
+    assert spot_price_scaled(S, T) == 54_800  # 42e9 / 766428571428571 * 1e9, half-up
+    assert spot_price_scaled(1, 3) == 333_333_333  # 1/3 at the 1e-9 quantum, half-up
+
+
+def test_spot_price_scaled_preserves_relative_moves() -> None:
+    """A +200 bps reserve move is a +200 bps scaled-price move (bps semantics)."""
+    low = spot_price_scaled(1_000_000_000, 1_000_000)
+    high = spot_price_scaled(1_020_000_000, 1_000_000)
+    assert (high - low) * 10_000 // low == 200
+
+
+def test_spot_price_scaled_rejects_empty_reserves() -> None:
+    with pytest.raises(ValueError):
+        spot_price_scaled(1000, 0)

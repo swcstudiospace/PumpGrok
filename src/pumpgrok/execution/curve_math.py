@@ -10,9 +10,10 @@ impact ratios. No I/O, no clock, no randomness.
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 __all__ = [
+    "PRICE_SCALE",
     "buy_out",
     "impact_buy",
     "impact_sell",
@@ -20,7 +21,18 @@ __all__ = [
     "post_sell",
     "sell_out",
     "spot",
+    "spot_price_scaled",
 ]
+
+#: The desk's canonical integer price scale (INT-01). A spot quote in
+#: lamports per token base unit is carried as ``spot * PRICE_SCALE`` so a
+#: real pump.fun price (order 1e-5 lamports per base unit) stays a nonzero
+#: integer with sub-bps resolution. This is the same value the engine
+#: carries as ``pumpgrok.engine.models.PRICE_SCALE`` -- the two are pinned
+#: equal by test -- and the scale exit rules convert ledger prices with,
+#: so a strategy tick priced by :func:`spot_price_scaled` is commensurate
+#: with an exit-rule price for the same curve.
+PRICE_SCALE = 10**9
 
 
 def spot(s_lamports: int, t_units: int) -> Decimal:
@@ -28,6 +40,20 @@ def spot(s_lamports: int, t_units: int) -> Decimal:
     if t_units <= 0:
         raise ValueError("token reserves must be positive")
     return Decimal(s_lamports) / Decimal(t_units)
+
+
+def spot_price_scaled(s_lamports: int, t_units: int) -> int:
+    """The canonical integer tick price for one curve: spot at PRICE_SCALE.
+
+    The one conversion every reserves-to-tick producer uses (the live
+    serve's trader handler and the backtest strategy runner alike), so a
+    strategy sees the same price for the same reserves on both paths.
+    Rounds half-up, exactly as the exit rules convert a ledger price.
+    Relative moves are preserved: the scaled ratio of two quotes equals
+    their spot ratio up to the 1e-9 quantum, far below any bps threshold.
+    """
+    scaled = (spot(s_lamports, t_units) * PRICE_SCALE).to_integral_value(rounding=ROUND_HALF_UP)
+    return int(scaled)
 
 
 def buy_out(s_lamports: int, t_units: int, x_lamports: int) -> int:
