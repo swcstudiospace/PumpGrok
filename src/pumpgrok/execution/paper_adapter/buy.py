@@ -14,7 +14,7 @@ from pumpgrok.execution.deposits import opening_deposit_writer
 from pumpgrok.execution.entry_hook import EntryDenied, entry_provenance
 from pumpgrok.execution.paper_adapter.models import CurveSnapshot, _BuyConfirmed, _BuyQuote
 from pumpgrok.risk.engine import RiskDecision, order_hash_for
-from pumpgrok.tools.onchain.curve_layout import rpc_curve_price_allowed
+from pumpgrok.tools.onchain.curve_layout import paper_entry_price_allowed
 
 if TYPE_CHECKING:
     from pumpgrok.core.ids import Clock, IdFactory
@@ -268,7 +268,7 @@ class _BuyMixin:
                 correlation_id=correlation_id,
             )
         # The source gate prices entries only: a stop-loss sell must still fill (INV-R-16).
-        if request.side is Side.BUY and not rpc_curve_price_allowed(
+        if request.side is Side.BUY and not paper_entry_price_allowed(
             curve_source=curve0.source,
             provenance=entry_provenance(self._entry_policy, curve0),
         ):

@@ -9,7 +9,7 @@ from pumpgrok.core.errors import OrderRejectedError, OrderUnknownError
 from pumpgrok.execution.entry_hook import EntryDenied, entry_provenance
 from pumpgrok.execution.latency import draw_latency
 from pumpgrok.execution.paper_adapter.models import CurveSnapshot
-from pumpgrok.tools.onchain.curve_layout import rpc_curve_price_allowed
+from pumpgrok.tools.onchain.curve_layout import paper_entry_price_allowed
 
 if TYPE_CHECKING:
     import random
@@ -198,7 +198,7 @@ class _ConfirmStagesMixin:
                 ledger_source=ledger_source,
                 correlation_id=correlation_id,
             )
-        if request.side is Side.BUY and not rpc_curve_price_allowed(
+        if request.side is Side.BUY and not paper_entry_price_allowed(
             curve_source=curve1.source,
             provenance=entry_provenance(self._entry_policy, curve1),
         ):

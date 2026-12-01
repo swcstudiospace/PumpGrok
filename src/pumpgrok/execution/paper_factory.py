@@ -6,8 +6,9 @@
 the one :class:`FixtureCurveSource` built from that result. Every other
 composition (no source, an injected source) installs a policy that refuses each BUY
 read before it happens. A live source is composed only as the exact
-:class:`LivePriceSource`, bound by identity; its BUY reads stay refused until RPC
-provenance is admitted, and it serves sells, flatten and protective exits.
+:class:`LivePriceSource`, bound by identity; since OD-04 (approved by human:Ove,
+2026-12-01, paper entries only) its BUY reads are admitted through the paper-entry
+gate with LIVE_RPC provenance, and it serves sells, flatten and protective exits.
 
 This module never imports ``pumpgrok.execution.live`` and never signs or moves
 funds. Time comes from the injected clock; money is integer lamports.
@@ -140,7 +141,7 @@ def _compose_live(
         raise ValueError("live composition composes only the paper ledger source")
     if type(live_source) is not LivePriceSource:
         raise ValueError("live source must be the exact LivePriceSource")
-    policy = BoundEntryPolicy(live_source, supported=(LivePriceSource,))
+    policy = BoundEntryPolicy(live_source, supported=(LivePriceSource,), live=True)
     live_source.set_observer(reserves_observer)
     return policy, live_source
 
@@ -177,7 +178,8 @@ def build_paper_adapter(
     With ``live_source``, the source must be the exact :class:`LivePriceSource`
     (no subclass, no wrapper), the ledger source must be ``"paper"``, and no other
     price source may be given. It is bound by identity and serves sells and exits;
-    its BUY reads stay refused while live RPC provenance is not admitted. With
+    its BUY reads are admitted under OD-04 with LIVE_RPC provenance (paper-entry
+    gate; the strict replay-only gate still governs marks). With
     ``reserves_observer`` (live only), each reserves snapshot the live source returns
     is handed to it synchronously; it never affects admission.
     Without either, ``price_source`` (if any) serves sells and reads only, and every

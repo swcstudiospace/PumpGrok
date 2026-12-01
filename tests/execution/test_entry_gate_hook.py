@@ -9,9 +9,15 @@ from pumpgrok.execution.entry_hook import EntryHook, EntryRefusedError
 HOOK = EntryHook()
 
 
-def test_buy_rpc_refused() -> None:
+def test_buy_rpc_admitted_for_paper_entry() -> None:
+    # OD-04 (human:Ove, 2026-12-01): live RPC reads are admitted for paper
+    # entries through the paper-entry gate; the hook no longer refuses them.
+    HOOK.check_place(side="buy", curve_source="rpc")
+
+
+def test_buy_rpc_completed_refused() -> None:
     with pytest.raises(EntryRefusedError):
-        HOOK.check_place(side="buy", curve_source="rpc")
+        HOOK.check_place(side="buy", curve_source="rpc", complete=True)
 
 
 def test_buy_completed_refused() -> None:
