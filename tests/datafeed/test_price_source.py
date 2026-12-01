@@ -148,3 +148,26 @@ async def test_timeout_yields_none(tmp_path: Path) -> None:
     clock.advance_to(T0 + 200.0)
     assert await src.curve("m1") is None
     health.close()
+
+
+async def test_burst_beyond_capacity_evicts_instead_of_raising(tmp_path: Path) -> None:
+    """20 fresh mints inside one window, capacity 4: the source survives.
+
+    The old behaviour raised OverflowError out of observe(), which the
+    bridge's publish path let escape and the serve died. Now the stalest
+    resident is evicted (and counted): the newest mints stay priced and
+    admissible, and an evicted mint has no price -- its entry read finds
+    no reserves, so admission for it stays fail-closed.
+    """
+    _, health, src = _source(tmp_path)  # max_observations=4
+    mints = [f"m{i}" for i in range(20)]
+    for mint in mints:
+        src.on_tick(_tick(mint, source="rpc"))
+        src.observe(_observation(mint))  # must never raise
+    assert src.observation_evictions == 16
+    for mint in mints[-4:]:
+        assert await src.curve(mint) is not None
+        assert src.entry_allowed(mint) is True
+    for mint in mints[:16]:
+        assert await src.curve(mint) is None
+    health.close()

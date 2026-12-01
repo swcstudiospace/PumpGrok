@@ -86,6 +86,7 @@ def _live_serve(args: argparse.Namespace, settings: Settings) -> int:
         once=bool(args.once),
         rng_seed=settings.replay.seed,
         portal_ws_url=settings.data.ws_url,
+        exits=settings.exits,
     )
 
 

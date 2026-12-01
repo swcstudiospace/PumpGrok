@@ -49,6 +49,7 @@ class LivePriceSource:
         self._observations: dict[str, tuple[float, CurveObservation, int]] = {}
         self._observer: Callable[[CurveSnapshot], None] | None = None
         self.observer_failures = 0
+        self.observation_evictions = 0
         self._ticks: dict[str, CurveTick] = {}
         self._gaps: set[str] = set()
         self._last_seen: dict[str, float] = {}
@@ -60,10 +61,17 @@ class LivePriceSource:
         self._observer = observer
 
     def observe(self, observation: CurveObservation) -> None:
-        """Store a validated live frame; fail explicitly if fresh-mint capacity is full.
+        """Store a validated live frame; at capacity, evict the stalest mint.
 
         Only frames carrying the live label are stored. Fixture or unknown labels never
         occupy live state, so they cannot be priced later under any label.
+
+        Capacity is a bound on memory, never a reason to kill the feed: when
+        every resident observation is still fresh, the one with the oldest
+        stamp is evicted (and counted in :attr:`observation_evictions`)
+        rather than raising into the publish path. An evicted mint simply
+        has no price until its next frame -- entry admission stays
+        fail-closed for it, exactly as for a mint never observed.
         """
         stamp = observation.validate()
         if observation.source != LIVE_SOURCE:
@@ -86,7 +94,17 @@ class LivePriceSource:
             for mint in expired:
                 del self._observations[mint]
             if len(self._observations) >= self._max_observations:
-                raise OverflowError("live observation capacity exhausted")
+                stalest = min(
+                    self._observations,
+                    key=lambda mint: self._observations[mint][0],
+                )
+                del self._observations[stalest]
+                self.observation_evictions += 1
+                log.warning(
+                    "live observation capacity %d reached; evicted stalest mint %s",
+                    self._max_observations,
+                    stalest,
+                )
         if previous is None or previous[2] != generation or stamp >= previous[0]:
             self._observations[observation.mint] = (stamp, observation, generation)
 

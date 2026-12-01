@@ -11,12 +11,14 @@ one bounded ``serve_once`` cycle over scripted fake sockets (no network):
   ``paper``;
 - with no operator ledger at all, the level defaults to ``manual-ticket``,
   the same breakout is refused, the refusal is journaled, and nothing fills;
-- at ``autonomous-paper`` under the production engine limits, the fill is
-  refused ``size_too_small``: the canonical strategy's fixed 1_000_000
-  lamport intent is below the desk's 10_000_000 lamport minimum trade.
-  The fill test therefore runs with a test-local minimum that admits the
-  canonical intent; reconciling strategy size with the desk minimum is an
-  operator sizing decision, not something the wiring decides.
+- the serve sizes its intents from the operator budget (per-trade
+  fraction x paper equity): at production settings the fill's size is
+  exactly that product and passes the production minimum trade, while a
+  budget whose product falls below the minimum is refused
+  ``size_too_small`` by the risk engine, never rounded up;
+- the exit cycle closes what the serve opens: a mark that moves past
+  take-profit ends in an exit fill and a closed position, and so does a
+  position held past its max-hold deadline.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from typing import Any
 
 import pytest
 
+from pumpgrok.config.sections.engine import ExitsSettings
 from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.datafeed import feed_loop
 from pumpgrok.datafeed.logs import PUMP_PROGRAM_ID
@@ -192,17 +195,45 @@ def _portal_replies(frame: dict[str, object]) -> list[dict[str, object]]:
 
 
 def _logs_replies(frame: dict[str, object]) -> list[dict[str, object]]:
-    # Trades for the created mint: price 1000, then 1020 lamports per token
-    # unit -- a 2% rise, over the serve desk's 1% breakout threshold. The
-    # pair is sent twice (distinct signatures): the strategy is one-shot,
-    # so the repeat can only help if an early frame is dropped.
+    # Trades for the created mint on realistic pump.fun reserves (30 SOL
+    # against 1_000_000 token units): spot 30_000, then 30_600 lamports
+    # per unit -- a 2% rise, over the serve desk's 1% breakout threshold.
+    # The pair is sent twice (distinct signatures): the strategy is
+    # one-shot, so the repeat can only help if an early frame is dropped.
     pair = [
-        _logs_frame("SIG-TRADE-1", vsol=1_000_000_000),
-        _logs_frame("SIG-TRADE-2", vsol=1_020_000_000),
-        _logs_frame("SIG-TRADE-3", vsol=1_000_000_000),
-        _logs_frame("SIG-TRADE-4", vsol=1_020_000_000),
+        _logs_frame("SIG-TRADE-1", vsol=30_000_000_000),
+        _logs_frame("SIG-TRADE-2", vsol=30_600_000_000),
+        _logs_frame("SIG-TRADE-3", vsol=30_000_000_000),
+        _logs_frame("SIG-TRADE-4", vsol=30_600_000_000),
     ]
     return [{"jsonrpc": "2.0", "id": frame.get("id"), "result": 987654}, *pair]
+
+
+def _logs_replies_take_profit(frame: dict[str, object]) -> list[dict[str, object]]:
+    # Breakout pair as in _logs_replies (the buy fills at the 30_600
+    # curve), then the curve runs to 76_500 per unit: +150% over the
+    # entry, past the 120% take-profit. The last frame repeats so the
+    # exit cycle sees the moved price even if a frame is dropped.
+    frames = [
+        _logs_frame("SIG-TP-1", vsol=30_000_000_000),
+        _logs_frame("SIG-TP-2", vsol=30_600_000_000),
+        _logs_frame("SIG-TP-3", vsol=30_600_000_000),
+        _logs_frame("SIG-TP-4", vsol=76_500_000_000),
+        _logs_frame("SIG-TP-5", vsol=76_500_000_000),
+    ]
+    return [{"jsonrpc": "2.0", "id": frame.get("id"), "result": 987654}, *frames]
+
+
+def _logs_replies_max_hold(frame: dict[str, object]) -> list[dict[str, object]]:
+    # Breakout pair, then a flat curve: no rule but max-hold can fire.
+    # Six flat frames at the harness's 0.6 s pace span well over the
+    # test's 1 s max-hold after the fill.
+    frames = [
+        _logs_frame("SIG-MH-1", vsol=30_000_000_000),
+        _logs_frame("SIG-MH-2", vsol=30_600_000_000),
+        *[_logs_frame(f"SIG-MH-{n}", vsol=30_600_000_000) for n in range(3, 9)],
+    ]
+    return [{"jsonrpc": "2.0", "id": frame.get("id"), "result": 987654}, *frames]
 
 
 class _DelayedDataSocket(_FakeSocket):
@@ -249,9 +280,18 @@ class _FakeHttp:
         return {"jsonrpc": "2.0", "id": frame.get("id"), "result": {}}
 
 
-def _serve(tmp_path: Path, operator_ledger_path: Path, limits: EngineLimits | None = None) -> int:
+def _serve(
+    tmp_path: Path,
+    operator_ledger_path: Path,
+    limits: EngineLimits | None = None,
+    *,
+    budget: RiskBudget | None = None,
+    exits: ExitsSettings | None = None,
+    logs_replies: Any = None,
+    pump_window_s: float = 4.0,
+) -> int:
     portal_socket = _FakeSocket(_portal_replies)
-    logs_socket = _DelayedDataSocket(_logs_replies)
+    logs_socket = _DelayedDataSocket(logs_replies if logs_replies is not None else _logs_replies)
     sockets = {_PORTAL_URL: portal_socket, "wss://rpc.example.invalid": logs_socket}
 
     def factory(url: str) -> WebsocketSession:
@@ -262,14 +302,15 @@ def _serve(tmp_path: Path, operator_ledger_path: Path, limits: EngineLimits | No
         transport=_FakeHttp(),
         clock=WallClock(),
         data_dir=tmp_path / "serve",
-        budget=RiskBudget(),
+        budget=budget if budget is not None else RiskBudget(),
         limits=limits if limits is not None else EngineLimits(),
         once=True,
         rng_seed=7,
         portal_ws_url=_PORTAL_URL,
-        pump_window_s=4.0,
+        pump_window_s=pump_window_s,
         session_factory=factory,
         operator_ledger_path=operator_ledger_path,
+        exits=exits,
     )
 
 
@@ -292,12 +333,15 @@ def _operator_ledger(path: Path, policy: str) -> Path:
 
 
 def test_serve_trades_on_paper_at_autonomous_paper(tmp_path: Path) -> None:
-    """Scripted breakout -> strategy intent -> paper fill in the serve ledger."""
+    """Scripted breakout -> strategy intent -> paper fill in the serve ledger.
+
+    Runs under the production engine limits and the production budget:
+    the intent is sized from the budget (2% of the 10 SOL paper equity),
+    so the fill's size is exactly 200_000_000 lamports and the
+    production minimum trade passes.
+    """
     operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
-    # Test-local minimum trade: the canonical intent is 1_000_000 lamports,
-    # below the production 10_000_000 minimum (see the module docstring).
-    limits = EngineLimits(min_trade_lamports=1_000_000)
-    assert _serve(tmp_path, operator_ledger, limits) == 0
+    assert _serve(tmp_path, operator_ledger) == 0
 
     store = LedgerStore(tmp_path / "serve" / "ledger.sqlite")
     try:
@@ -311,6 +355,8 @@ def test_serve_trades_on_paper_at_autonomous_paper(tmp_path: Path) -> None:
         store.close()
     assert placed, "expected at least one paper OrderPlaced row"
     assert all(event.get("source") == "paper" for event in placed)
+    sizes = {int(event["payload"]["size_lamports"]) for event in placed}
+    assert sizes == {200_000_000}, "intent size must be the budget product: 2% of 10 SOL"
     assert refusals == []
 
 
@@ -334,16 +380,19 @@ def test_serve_refuses_and_journals_below_autonomous_paper(tmp_path: Path) -> No
     assert refusals, "expected the below-autonomy refusal to be journaled"
 
 
-def test_serve_refuses_canonical_intent_under_production_limits(tmp_path: Path) -> None:
-    """Production minimum trade (10_000_000) refuses the 1_000_000 intent.
+def test_serve_refuses_when_budget_size_falls_below_minimum_trade(tmp_path: Path) -> None:
+    """A tiny equity makes the budget product sub-minimum: refused, not shrunk.
 
-    Pins the sizing gap on the record: at full autonomy the pipeline
-    decides, the risk engine refuses ``size_too_small`` at ACCEPTED, the
-    adapter records OrderRejected, the serve journals the refusal, and
-    nothing fills.
+    With 0.1 SOL of paper equity the per-trade product is 2_000_000
+    lamports, below the production 10_000_000 minimum trade. The pipeline
+    still decides, the risk engine refuses ``size_too_small`` at ACCEPTED,
+    the adapter records OrderRejected, the serve journals the refusal,
+    and nothing fills: the sizing follows the budget down and the limit
+    refuses it, rather than the size being rounded up to the minimum.
     """
     operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
-    assert _serve(tmp_path, operator_ledger) == 0
+    tiny = RiskBudget(paper_equity_sol="0.1")
+    assert _serve(tmp_path, operator_ledger, budget=tiny) == 0
 
     store = LedgerStore(tmp_path / "serve" / "ledger.sqlite")
     try:
@@ -359,6 +408,68 @@ def test_serve_refuses_canonical_intent_under_production_limits(tmp_path: Path) 
     assert placed == []
     assert rejected, "expected the adapter to record the risk refusal"
     assert notes, "expected the serve to journal the size_too_small refusal"
+
+
+def _closed_position_rows(tmp_path: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    store = LedgerStore(tmp_path / "serve" / "ledger.sqlite")
+    try:
+        sells = [
+            event
+            for event in store.read(types=["OrderPlaced"], limit=None)
+            if event["payload"].get("side") == "sell"
+        ]
+        closed = store.read(types=["PositionClosed"], limit=None)
+        notes = store.read(types=["JournalNote"], limit=None)
+    finally:
+        store.close()
+    return sells, closed, notes
+
+
+def test_serve_closes_position_past_take_profit(tmp_path: Path) -> None:
+    """Entry fill -> curve +150% -> take-profit exit fill -> position closed."""
+    operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
+    exits = ExitsSettings(stop_loss_poll_seconds=0.0)
+    assert (
+        _serve(
+            tmp_path,
+            operator_ledger,
+            exits=exits,
+            logs_replies=_logs_replies_take_profit,
+            pump_window_s=5.0,
+        )
+        == 0
+    )
+
+    sells, closed, notes = _closed_position_rows(tmp_path)
+    assert sells, "expected the exit cycle to place a sell"
+    assert all(event.get("source") == "paper" for event in sells)
+    assert closed, "expected the position to close in the ledger"
+    assert any("take_profit" in str(event.get("payload", {}).get("text", "")) for event in notes), (
+        "expected the serve to journal the take-profit exit"
+    )
+
+
+def test_serve_closes_position_past_max_hold(tmp_path: Path) -> None:
+    """Entry fill -> flat curve -> max-hold exit fill -> position closed."""
+    operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
+    exits = ExitsSettings(max_hold_seconds=1.0, stop_loss_poll_seconds=0.0)
+    assert (
+        _serve(
+            tmp_path,
+            operator_ledger,
+            exits=exits,
+            logs_replies=_logs_replies_max_hold,
+            pump_window_s=6.0,
+        )
+        == 0
+    )
+
+    sells, closed, notes = _closed_position_rows(tmp_path)
+    assert sells, "expected the exit cycle to place a sell"
+    assert closed, "expected the position to close in the ledger"
+    assert any("max_hold" in str(event.get("payload", {}).get("text", "")) for event in notes), (
+        "expected the serve to journal the max-hold exit"
+    )
 
 
 def test_operator_autonomy_defaults_without_creating_the_ledger(tmp_path: Path) -> None:

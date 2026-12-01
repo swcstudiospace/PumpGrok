@@ -17,22 +17,29 @@ from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager, closing
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from urllib.parse import urlsplit, urlunsplit
 
-from pumpgrok.core.ids import bind_calling_seat
+from pumpgrok.config.sections.engine import ExitsSettings
+from pumpgrok.core.adapter import ExitRuleReason, OrderRequest, Side
+from pumpgrok.core.errors import OrderRejectedError, OrderUnknownError
+from pumpgrok.core.ids import IdFactory, bind_calling_seat
 from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.datafeed import transport as feed_transport
 from pumpgrok.datafeed.bridge import build_observation_bridge
 from pumpgrok.datafeed.logs import PUMP_PROGRAM_ID, LogsFeed
 from pumpgrok.datafeed.mintbook import MintBook
 from pumpgrok.datafeed.portal import PortalFeed
+from pumpgrok.datafeed.price import LivePriceSource
 from pumpgrok.datafeed.readonly import ReadOnlyBoundary, ReadTransport
 from pumpgrok.datafeed.resync import RollingWindowLimiter
 from pumpgrok.datafeed.transport import Arrival, RecordingJsonRpc, read_arrivals
 from pumpgrok.datafeed.watchset import WatchSet
+from pumpgrok.engine.exits import EXIT_REASONS
 from pumpgrok.events.models import Event, EventKind
 from pumpgrok.events.sources import SourceSupervisor
+from pumpgrok.execution.curve_math import spot_price_scaled
+from pumpgrok.execution.paper_adapter.models import CurveSnapshot
 from pumpgrok.ledger.autonomy import read_autonomy
 from pumpgrok.ledger.paths import PAPER_LEDGER_PATH
 from pumpgrok.ledger.store import LedgerStore
@@ -44,10 +51,12 @@ from pumpgrok.replay.live_recorder import (
     LiveRecorder,
 )
 from pumpgrok.replay.rng import make_rng
-from pumpgrok.risk.engine.constants import BUY_SEAT
+from pumpgrok.replay.sources import FixtureCurveSource
+from pumpgrok.risk.engine.constants import BUY_SEAT, SELL_SEAT
 from pumpgrok.risk.limits import EngineLimits
 from pumpgrok.strategies.base import Intent
 from pumpgrok.strategies.tape import Tick
+from pumpgrok.supervisor.exit_rules import ExitRules
 from pumpgrok.supervisor.live_paper import (
     LivePaperDesk,
     LivePaperRoot,
@@ -58,9 +67,27 @@ from pumpgrok.supervisor.live_paper import (
 # The WatchSet capacity a recording admits with. One config frame persists it.
 WATCH_CAPACITY = 64
 
-#: The serve desk's strategy set and params: the repo's canonical default
-#: strategy with the backtest runner's canonical breakout threshold.
-_SERVE_STRATEGY_PARAMS: dict[str, dict[str, Any]] = {"momentum_breakout": {"breakout_bps": 100}}
+#: The serve desk's strategy set: the repo's canonical default strategy
+#: with the backtest runner's canonical breakout threshold.
+_SERVE_BREAKOUT_BPS = 100
+
+
+def _serve_strategy_params(budget: RiskBudget) -> dict[str, dict[str, Any]]:
+    """Serve strategy params, with the intent size derived from the budget.
+
+    One serve trade risks the operator's per-trade fraction of the paper
+    equity (``max_trade_fraction`` x ``paper_equity_lamports``, both from
+    the operator overlay's [risk] block through Settings -- never a
+    literal here). The size is passed to the strategy as a construction
+    parameter; the risk engine still enforces every limit downstream
+    (minimum trade, per-token cap, position limits), so a budget whose
+    fraction of equity falls below the minimum trade is refused there,
+    not silently rounded up.
+    """
+    size = int(budget.max_trade_fraction * budget.paper_equity_lamports)
+    return {"momentum_breakout": {"breakout_bps": _SERVE_BREAKOUT_BPS, "size_lamports": size}}
+
+
 _SERVE_CORRELATION_ID = "live-serve"
 
 
@@ -113,9 +140,77 @@ def _journal_serve_refusal(store: LedgerStore, clock: Clock, intent: Intent, rea
     )
 
 
+class _LiveCurveSource:
+    """The exit rules' curve source over the root's live price source.
+
+    ``curve`` is the price source's own fail-closed read (no fresh live
+    observation, no quote). ``last_open_reserves`` remembers the newest
+    non-complete snapshot this source returned per mint -- the live
+    analogue of the fixture source's last open tick, used to close a
+    graduated position at its last pre-graduation reserves.
+    """
+
+    def __init__(self, prices: LivePriceSource) -> None:
+        self._prices = prices
+        self._last_open: dict[str, tuple[int, int]] = {}
+
+    async def curve(self, mint: str) -> CurveSnapshot | None:
+        snapshot = await self._prices.curve(mint)
+        if snapshot is not None and not snapshot.complete:
+            self._last_open[mint] = (snapshot.s_lamports, snapshot.t_units)
+        return snapshot
+
+    def last_open_reserves(self, mint: str) -> tuple[int, int] | None:
+        return self._last_open.get(mint)
+
+
+async def _run_exit_cycle(
+    desk: LivePaperDesk,
+    root: LivePaperRoot,
+    exit_box: dict[str, Any],
+    ts: float,
+) -> None:
+    """One serve exit cycle at tick time ``ts``; journaled, never raised.
+
+    Throttled by the exit settings' poll interval: at most one cycle per
+    ``stop_loss_poll_seconds`` of tick time. A cycle refreshes the marks
+    through the adapter's combined mark path (the replay cycle's order:
+    marks first, so the sell's risk evaluation sees fresh marks and the
+    trailing-stop peaks persist), then runs one exit-rules pass. Sells
+    the rules place land in the ledger through the paper adapter; each
+    is journaled here as well, so the serve's own record shows them.
+    """
+    rules = exit_box.get("rules")
+    if rules is None:
+        return
+    last = exit_box.get("last_check")
+    if last is not None and ts - last < exit_box["poll_s"]:
+        return
+    exit_box["last_check"] = ts
+    try:
+        await root.adapter.mark_open_positions()
+        sells = await rules.check(ts)
+    except Exception as exc:  # a failed cycle is recorded, never raised
+        _append_serve_note(
+            desk.store,
+            desk.clock,
+            f"serve-exit|{ts}",
+            f"exit cycle failed: {exc}",
+        )
+        return
+    for sell in sells:
+        _append_serve_note(
+            desk.store,
+            desk.clock,
+            f"serve-exit|{sell.mint}|{sell.rule}|{ts}",
+            f"exit {sell.rule} {sell.mint}: {sell.status} {sell.reason}".rstrip(),
+        )
+
+
 def _make_trader_handler(
     desk_box: dict[str, LivePaperDesk],
     root_box: dict[str, LivePaperRoot],
+    exit_box: dict[str, Any],
 ) -> Callable[[Event], Awaitable[None]]:
     """Build the serve's bus handler: curve ticks drive the trading desk.
 
@@ -123,16 +218,19 @@ def _make_trader_handler(
     composed over the root), so both are late-bound through their boxes and
     a delivery before composition lands is a no-op. The handler never
     raises: a failed drive or a failed placement is journaled instead of
-    failing the bus delivery.
+    failing the bus delivery. After the tick's intents are routed, the
+    same tick drives one throttled exit cycle (marks + exit rules), so
+    positions the serve opens can also close here.
     """
 
     async def _trade_on_tick(event: Event) -> None:
         """Drive the strategy runtime from one bus event; never raise.
 
         Only curve ticks carry prices. A tick becomes a strategy Tick priced
-        ``S // T`` (the backtest runner's conversion); the runtime's intents
-        are routed, and a placement failure is journaled as a refusal in the
-        router's own shape instead of failing the bus delivery.
+        by the canonical conversion (:func:`spot_price_scaled`, the same one
+        the backtest runner uses); the runtime's intents are routed, and a
+        placement failure is journaled as a refusal in the router's own
+        shape instead of failing the bus delivery.
         """
         if event.kind is not EventKind.curve_tick:
             return
@@ -141,6 +239,7 @@ def _make_trader_handler(
             return
         payload = event.payload
         mint = str(payload["mint"])
+        root = root_box.get("root")
         try:
             units = int(payload["T"])
             if units <= 0:
@@ -148,14 +247,13 @@ def _make_trader_handler(
             tick = Tick(
                 ts=parse_ts_utc(str(payload["ts_utc"])),
                 mint=mint,
-                price_lamports=int(payload["S"]) // units,
+                price_lamports=spot_price_scaled(int(payload["S"]), units),
             )
             # Read the curve through the root's price source, as a seat's
             # price read would: the read returns the current snapshot and,
             # through the source's observer, warms the reserves cache the
             # risk engine's liquidity floor consults. Without a read the
             # cache stays cold and every buy fails that floor closed.
-            root = root_box.get("root")
             if root is not None:
                 await root.prices.curve(mint)
             intents = desk.runtime.step(tick)
@@ -177,6 +275,8 @@ def _make_trader_handler(
                     await desk.router.route(intent)
             except Exception as exc:  # a failed placement is a recorded refusal
                 _journal_serve_refusal(desk.store, desk.clock, intent, f"place failed: {exc}")
+        if root is not None:
+            await _run_exit_cycle(desk, root, exit_box, tick.ts)
 
     return _trade_on_tick
 
@@ -185,7 +285,13 @@ _POLL_S = 0.05
 _RATE_LIMIT = 10_000
 _RATE_WINDOW_S = 10.0
 _MAX_AGE_S = 10.0
-_MAX_OBSERVATIONS = 4
+# Fresh-mint observation capacity for one serve/record window. The desk
+# watches at most WATCH_CAPACITY (64) mints, so 256 residents cover the
+# whole watch set with 4x headroom for burst churn inside a 10 s window,
+# while staying a hard memory bound (each resident is one small frame).
+# At the bound the price source evicts the stalest mint instead of
+# raising, so no burst can kill the serve through this map.
+_MAX_OBSERVATIONS = 256
 _INBOX_DEPTH = 16
 
 
@@ -602,6 +708,7 @@ async def _serve(
     pump_window_s: float | None = None,
     session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
     operator_ledger_path: Path = PAPER_LEDGER_PATH,
+    exits: ExitsSettings | None = None,
 ) -> None:
     """Serve the live-data paper desk: subscribe on the sockets, then pump them.
 
@@ -617,8 +724,11 @@ async def _serve(
     paper adapter. The autonomy level is read once, here, from the operator
     ledger and passed to both the router and the root's risk engine; below
     ``autonomous-paper`` every intent is refused and journaled, and no order is
-    placed. The desk's marks loop stays unwired in the serve composition, so
-    positions opened here cannot exit yet; exits are a separate step.
+    placed. The same ticks drive the exit cycle: marks through the adapter and
+    one exit-rules pass under the operator's exit settings (``exits``, the
+    Settings [exits] block; defaults when not passed), with rule sells placed
+    through the root's paper adapter as the exit seat -- the replay cycle's
+    machinery, composed over live curves instead of fixture curves.
     """
     portal_url = portal_ws_url if portal_ws_url is not None else _ws_url(endpoint)
     factory = (
@@ -633,8 +743,10 @@ async def _serve(
     )
     rpc = RecordingJsonRpc(endpoint, routed, None, clock)
     autonomy = _operator_autonomy(operator_ledger_path)
+    exit_settings = exits if exits is not None else ExitsSettings()
     desk_box: dict[str, LivePaperDesk] = {}
     root_box: dict[str, LivePaperRoot] = {}
+    exit_box: dict[str, Any] = {"poll_s": exit_settings.stop_loss_poll_seconds}
 
     root = await build_live_paper_root(
         mode="paper",
@@ -647,7 +759,7 @@ async def _serve(
         limits=limits,
         max_age_s=max_age_s,
         max_observations=max_observations,
-        handler=_make_trader_handler(desk_box, root_box),
+        handler=_make_trader_handler(desk_box, root_box, exit_box),
         autonomy=autonomy,
     )
     root_box["root"] = root
@@ -663,9 +775,61 @@ async def _serve(
             clock=clock,
             place=root.adapter.place,
             desk_budget_lamports=budget.paper_equity_lamports,
-            params=_SERVE_STRATEGY_PARAMS,
+            params=_serve_strategy_params(budget),
             autonomy=autonomy,
             price_health=root.health,
+        )
+
+        # The exit seat's writes, composed over the root's adapter: a rule
+        # sell is one paper order carrying the position's ticket and full
+        # token units, placed as SELL_SEAT exactly as buys are placed as
+        # BUY_SEAT. A risk refusal is a clean "rejected" outcome for the
+        # rules (the adapter already recorded it); an unknown outcome is
+        # reported as such so the rules hold the position out, never
+        # retrying a sell whose fate is unclear (R18, single-send).
+        exit_ids = IdFactory(clock, make_rng())
+
+        async def _place_serve_sell(
+            mint: str, ticket: str, units: int, rule: str
+        ) -> dict[str, Any]:
+            request = OrderRequest(
+                ticket_id=ticket,
+                mint=mint,
+                side=Side.SELL,
+                decision_id=exit_ids.ulid(),
+                token_units=units,
+                max_slippage_bps=limits.max_slippage_bps,
+                approval_id=f"apr-{exit_ids.ulid()}",
+                exit_reason=cast(ExitRuleReason, rule) if rule in EXIT_REASONS else None,
+                correlation_id=_SERVE_CORRELATION_ID,
+            )
+            try:
+                with bind_calling_seat(SELL_SEAT):
+                    fill = await root.adapter.place(request)
+            except OrderRejectedError as exc:
+                return {"status": "rejected", "reason": str(exc)}
+            except OrderUnknownError as exc:
+                return {"status": "unknown", "reason": str(exc)}
+            return {"status": str(fill.status), "reason": fill.reason or ""}
+
+        async def _close_serve_graduated(
+            mint: str, last_s: int, last_t: int
+        ) -> dict[str, Any] | None:
+            with bind_calling_seat(SELL_SEAT):
+                return await root.adapter.close_on_graduation(
+                    mint, last_s=last_s, last_t=last_t, source="paper"
+                )
+
+        exit_box["rules"] = ExitRules(
+            store=root.store,
+            # ExitRules annotates the concrete fixture source; it relies
+            # only on the async curve read and last_open_reserves, which
+            # the live source provides over the price source.
+            curves=cast(FixtureCurveSource, _LiveCurveSource(root.prices)),
+            exits=exit_settings,
+            clock=clock,
+            place_sell=_place_serve_sell,
+            graduate=_close_serve_graduated,
         )
         await root.bridge.bus.start()
         pinned = PinnedClock(clock)
@@ -762,6 +926,7 @@ def serve_once(
     pump_window_s: float | None = None,
     session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
     operator_ledger_path: Path = PAPER_LEDGER_PATH,
+    exits: ExitsSettings | None = None,
 ) -> int:
     """Build the live-data paper root, subscribe on the sockets and pump live frames.
 
@@ -771,7 +936,9 @@ def serve_once(
 
     ``operator_ledger_path`` is where the operator autonomy level is read
     from (once, at startup); it defaults to the canonical paper ledger path
-    and is never written by the serve.
+    and is never written by the serve. ``exits`` carries the operator's
+    exit settings (the Settings [exits] block); the model defaults apply
+    when it is not passed.
     """
     asyncio.run(
         _serve(
@@ -789,6 +956,7 @@ def serve_once(
             pump_window_s=pump_window_s,
             session_factory=session_factory,
             operator_ledger_path=operator_ledger_path,
+            exits=exits,
         )
     )
     return 0

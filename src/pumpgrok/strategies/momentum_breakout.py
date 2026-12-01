@@ -7,6 +7,13 @@ construction validates it against the declared BOUNDS (which equal the
 [strategy.momentum_breakout.breakout_bps] TOML section exactly). State
 is incremental (on_tick observes only the current tick), so the strategy
 cannot read a future tick; the look-ahead canary in tests proves it.
+
+The intent size is NOT a ParamSet parameter: how much one trade risks is
+a desk property, not a tuning knob, so it never enters BOUNDS (a bound
+without a TOML entry is a refusal, and the tuner must never move money).
+It is a plain construction parameter, ``size_lamports``, that the
+composition root derives from the operator's risk budget; the library
+default below is what backtests and unit tests have always used.
 """
 
 from __future__ import annotations
@@ -24,6 +31,10 @@ from pumpgrok.strategies.tape import Tick
 
 __all__ = ["MomentumBreakoutStrategy"]
 
+#: Library intent size when no composition root supplies one (backtests,
+#: unit tests). A live composition always passes the budget-derived size.
+_DEFAULT_SIZE_LAMPORTS = 1_000_000
+
 
 class MomentumBreakoutStrategy:
     """One-shot momentum-breakout buyer per mint."""
@@ -37,6 +48,10 @@ class MomentumBreakoutStrategy:
         if isinstance(value, bool) or not isinstance(value, int) or not (low <= value <= high):
             raise ValueError(f"breakout_bps {value!r} outside [{low}, {high}]")
         self._threshold_bps = value
+        size = params.get("size_lamports", _DEFAULT_SIZE_LAMPORTS)
+        if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+            raise ValueError(f"size_lamports {size!r} must be a positive integer")
+        self._size_lamports = size
         self._lows: dict[str, int] = {}
         self._fired: set[str] = set()
 
@@ -76,6 +91,6 @@ class MomentumBreakoutStrategy:
             strategy_id=self.id,
             side="buy",
             mint=tick.mint,
-            size_lamports=1_000_000,
+            size_lamports=self._size_lamports,
             reason=f"breakout {move_bps}bps >= {self._threshold_bps}bps",
         )
