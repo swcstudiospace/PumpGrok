@@ -1,0 +1,45 @@
+{
+ "approved_by": "human:Ove (OD-04 approval for paper entries + PumpMuse v5 Phase 1 execution directive 2026-11-29/2026-12-01, SPE-41347; parent-agent design brief: root handler + autonomy params, defaults preserving observe-only behaviour)",
+ "bot": "bot-00-chief",
+ "branch": "bot-00-chief/live-paper-trading-root",
+ "claims": [
+  {
+   "claim": "build_live_paper(autonomy=...) reaches the IntentRouter: at manual-ticket a routed intent is refused with a JournalNote row and place is never called; at autonomous-paper the same intent is placed exactly once.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "build_live_paper_root(autonomy=...) reaches the root RiskEngine (autonomous-paper carried through; default stays manual-ticket) and an unrecognised level is refused with ValueError before any I/O.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "build_live_paper_root(handler=...) installs the consumer on the root bridge: after the caller starts the bus, a published curve observation reaches the handler as one curve_tick event carrying the S/T payload; with no handler the historical no-consumer wiring is untouched.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "Existing live-paper compositions are behaviourally unchanged: the pre-existing desk suites (root, rent, risk wiring, dormant wiring) pass unmodified alongside the new tests.",
+   "evidence_command_index": 0
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "pytest -q tests/desk/test_live_paper_trading_params.py tests/desk/test_live_paper_root.py tests/desk/test_live_paper_rent.py tests/desk/test_live_paper_risk_wiring.py tests/desk/test_live_wiring_dormant.py (proxy env cleared)",
+   "exit_code": 0,
+   "note": "6 new tests (router refusal/placement per level, root autonomy reach + refusal, handler delivery) plus all pre-existing desk tests unmodified."
+  },
+  {
+   "cmd": "ruff check + ruff format --check on live_paper.py and the new test file; mypy on live_paper.py",
+   "exit_code": 0
+  },
+  {
+   "cmd": "python3 ci/gates/run_all.py --bot bot-00-chief --base origin/main --strict (receipt passed explicitly)",
+   "exit_code": 0,
+   "note": "Local gate suite; CI re-runs from the trusted base overlay."
+  }
+ ],
+ "task": "SPE-41347 PumpMuse v5 Phase 1 PR B1: handler + autonomy composition params on the live paper roots",
+ "task_id": "pumpmuse-v5-phase1-live-paper-trading-root",
+ "unverified": [
+  "Full make check not run locally; CI runs the canonical suite on the PR.",
+  "Nothing passes the new params yet in production composition; feed_loop._serve wiring is the sequenced bot-02-risk follow-up (PR B2)."
+ ]
+}
