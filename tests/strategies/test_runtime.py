@@ -107,3 +107,46 @@ def test_context_mutation_raises() -> None:
         captured[0].now = 1.0  # type: ignore[misc]
     with pytest.raises(dataclasses.FrozenInstanceError):
         captured[0].tape = ()  # type: ignore[misc]
+
+
+def test_step_matches_run_over_the_same_ticks() -> None:
+    ticks = [Tick(ts=float(i), mint="MintA", price_lamports=1000 + 100 * i) for i in range(3)]
+    run_allocation = Allocation(10_000, {"momentum_breakout": 5000})
+    run_strategy = _FixedStrategy("momentum_breakout", 100)
+    expected = StrategyRuntime(
+        Tape.from_ticks(ticks), {"momentum_breakout": run_strategy}, run_allocation
+    ).run()
+
+    step_allocation = Allocation(10_000, {"momentum_breakout": 5000})
+    step_strategy = _FixedStrategy("momentum_breakout", 100)
+    runtime = StrategyRuntime(Tape(), {"momentum_breakout": step_strategy}, step_allocation)
+    stepped: list[Intent] = []
+    for tick in ticks:
+        stepped.extend(runtime.step(tick))
+
+    assert stepped == expected
+    assert step_strategy.ticks_seen == run_strategy.ticks_seen == 3
+    assert step_allocation.available("momentum_breakout") == run_allocation.available(
+        "momentum_breakout"
+    )
+
+
+def test_step_rejects_an_out_of_order_tick() -> None:
+    allocation = Allocation(10_000, {"momentum_breakout": 5000})
+    runtime = StrategyRuntime(
+        Tape(), {"momentum_breakout": _FixedStrategy("momentum_breakout", 100)}, allocation
+    )
+    runtime.step(Tick(ts=2.0, mint="MintA", price_lamports=1000))
+    with pytest.raises(ValueError, match="non-decreasing"):
+        runtime.step(Tick(ts=1.0, mint="MintA", price_lamports=1000))
+
+
+def test_step_charges_the_slice_and_raises_on_over_spend() -> None:
+    allocation = Allocation(10_000, {"momentum_breakout": 250})
+    runtime = StrategyRuntime(
+        Tape(), {"momentum_breakout": _FixedStrategy("momentum_breakout", 100)}, allocation
+    )
+    runtime.step(Tick(ts=0.0, mint="MintA", price_lamports=1000))
+    runtime.step(Tick(ts=1.0, mint="MintA", price_lamports=1000))
+    with pytest.raises(AllocationError):
+        runtime.step(Tick(ts=2.0, mint="MintA", price_lamports=1000))

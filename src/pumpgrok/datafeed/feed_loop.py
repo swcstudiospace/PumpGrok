@@ -14,12 +14,13 @@ import asyncio
 import signal
 import tempfile
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager, closing
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 
+from pumpgrok.core.ids import bind_calling_seat
 from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.datafeed import transport as feed_transport
 from pumpgrok.datafeed.bridge import build_observation_bridge
@@ -30,9 +31,12 @@ from pumpgrok.datafeed.readonly import ReadOnlyBoundary, ReadTransport
 from pumpgrok.datafeed.resync import RollingWindowLimiter
 from pumpgrok.datafeed.transport import Arrival, RecordingJsonRpc, read_arrivals
 from pumpgrok.datafeed.watchset import WatchSet
-from pumpgrok.events.models import Event
+from pumpgrok.events.models import Event, EventKind
 from pumpgrok.events.sources import SourceSupervisor
-from pumpgrok.replay.clock import Clock, format_ts_utc
+from pumpgrok.ledger.autonomy import read_autonomy
+from pumpgrok.ledger.paths import PAPER_LEDGER_PATH
+from pumpgrok.ledger.store import LedgerStore
+from pumpgrok.replay.clock import Clock, format_ts_utc, parse_ts_utc
 from pumpgrok.replay.live_recorder import (
     CONFIG_STREAM,
     LOGS_STREAM,
@@ -40,11 +44,143 @@ from pumpgrok.replay.live_recorder import (
     LiveRecorder,
 )
 from pumpgrok.replay.rng import make_rng
+from pumpgrok.risk.engine.constants import BUY_SEAT
 from pumpgrok.risk.limits import EngineLimits
-from pumpgrok.supervisor.live_paper import build_live_paper_root
+from pumpgrok.strategies.base import Intent
+from pumpgrok.strategies.tape import Tick
+from pumpgrok.supervisor.live_paper import (
+    LivePaperDesk,
+    LivePaperRoot,
+    build_live_paper,
+    build_live_paper_root,
+)
 
 # The WatchSet capacity a recording admits with. One config frame persists it.
 WATCH_CAPACITY = 64
+
+#: The serve desk's strategy set and params: the repo's canonical default
+#: strategy with the backtest runner's canonical breakout threshold.
+_SERVE_STRATEGY_PARAMS: dict[str, dict[str, Any]] = {"momentum_breakout": {"breakout_bps": 100}}
+_SERVE_CORRELATION_ID = "live-serve"
+
+
+def _operator_autonomy(
+    operator_ledger_path: Path,
+) -> Literal["manual-ticket", "autonomous-paper"]:
+    """Read the operator autonomy level once from the operator ledger.
+
+    The level lives in the operator ledger (``var/ledger.sqlite``), never in
+    the serve data dir's own ledger. An absent operator ledger means the
+    operator has never set a level: the level is ``manual-ticket`` and the
+    read does not create the file.
+    """
+    if not operator_ledger_path.exists():
+        return "manual-ticket"
+    with closing(LedgerStore(operator_ledger_path)) as store:
+        level = read_autonomy(store)
+    return "autonomous-paper" if level == "autonomous-paper" else "manual-ticket"
+
+
+def _append_serve_note(store: LedgerStore, clock: Clock, key: str, text: str) -> None:
+    """Append one serve-path journal note (the intent router's row shape)."""
+    ts_utc = format_ts_utc(clock.now())
+    store.append(
+        ts_utc=ts_utc,
+        source="paper",
+        correlation_id=_SERVE_CORRELATION_ID,
+        idempotency_key=f"{key}|{ts_utc}",
+        type="JournalNote",
+        payload={
+            "source": "paper",
+            "seat": "desk",
+            "note_kind": "note",
+            "text": text,
+            "refs": [],
+        },
+    )
+
+
+def _journal_serve_refusal(store: LedgerStore, clock: Clock, intent: Intent, reason: str) -> None:
+    """Record a serve-path refusal as a journal row, never silently."""
+    _append_serve_note(
+        store,
+        clock,
+        f"serve-refusal|{intent.strategy_id}|{intent.mint}|{intent.side}|{intent.size_lamports}",
+        (
+            f"intent refused {intent.strategy_id} {intent.side} "
+            f"{intent.mint} {intent.size_lamports}: {reason}"
+        ),
+    )
+
+
+def _make_trader_handler(
+    desk_box: dict[str, LivePaperDesk],
+    root_box: dict[str, LivePaperRoot],
+) -> Callable[[Event], Awaitable[None]]:
+    """Build the serve's bus handler: curve ticks drive the trading desk.
+
+    The root is built with this handler before the desk exists (the desk is
+    composed over the root), so both are late-bound through their boxes and
+    a delivery before composition lands is a no-op. The handler never
+    raises: a failed drive or a failed placement is journaled instead of
+    failing the bus delivery.
+    """
+
+    async def _trade_on_tick(event: Event) -> None:
+        """Drive the strategy runtime from one bus event; never raise.
+
+        Only curve ticks carry prices. A tick becomes a strategy Tick priced
+        ``S // T`` (the backtest runner's conversion); the runtime's intents
+        are routed, and a placement failure is journaled as a refusal in the
+        router's own shape instead of failing the bus delivery.
+        """
+        if event.kind is not EventKind.curve_tick:
+            return
+        desk = desk_box.get("desk")
+        if desk is None:
+            return
+        payload = event.payload
+        mint = str(payload["mint"])
+        try:
+            units = int(payload["T"])
+            if units <= 0:
+                return
+            tick = Tick(
+                ts=parse_ts_utc(str(payload["ts_utc"])),
+                mint=mint,
+                price_lamports=int(payload["S"]) // units,
+            )
+            # Read the curve through the root's price source, as a seat's
+            # price read would: the read returns the current snapshot and,
+            # through the source's observer, warms the reserves cache the
+            # risk engine's liquidity floor consults. Without a read the
+            # cache stays cold and every buy fails that floor closed.
+            root = root_box.get("root")
+            if root is not None:
+                await root.prices.curve(mint)
+            intents = desk.runtime.step(tick)
+        except Exception as exc:  # a failed drive is recorded, never raised
+            _append_serve_note(
+                desk.store,
+                desk.clock,
+                f"serve-drive|{mint}",
+                f"strategy drive failed for {mint}: {exc}",
+            )
+            return
+        for intent in intents:
+            try:
+                # Placement is the sniper seat's paper write: the adapter's
+                # risk evaluation reads the calling seat, and buys may only
+                # come from BUY_SEAT, so bind it for the route, exactly as
+                # the seat runtime binds it around the exec.place tool.
+                with bind_calling_seat(BUY_SEAT):
+                    await desk.router.route(intent)
+            except Exception as exc:  # a failed placement is a recorded refusal
+                _journal_serve_refusal(desk.store, desk.clock, intent, f"place failed: {exc}")
+
+    return _trade_on_tick
+
+
 _POLL_S = 0.05
 _RATE_LIMIT = 10_000
 _RATE_WINDOW_S = 10.0
@@ -465,6 +601,7 @@ async def _serve(
     portal_ws_url: str | None = None,
     pump_window_s: float | None = None,
     session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
+    operator_ledger_path: Path = PAPER_LEDGER_PATH,
 ) -> None:
     """Serve the live-data paper desk: subscribe on the sockets, then pump them.
 
@@ -473,6 +610,15 @@ async def _serve(
     subscription over the RPC websocket, and plain RPC reads over HTTP. Frames
     arriving on the two sockets are pumped through the same PortalFeed/LogsFeed
     pair the recorder composes, into the live paper root's bridge.
+
+    The serve also trades on paper (OD-04, human:Ove 2026-12-01): the bridge's
+    bus carries each curve tick to the trader handler, which steps the strategy
+    runtime and routes its intents through the intent router into the root's
+    paper adapter. The autonomy level is read once, here, from the operator
+    ledger and passed to both the router and the root's risk engine; below
+    ``autonomous-paper`` every intent is refused and journaled, and no order is
+    placed. The desk's marks loop stays unwired in the serve composition, so
+    positions opened here cannot exit yet; exits are a separate step.
     """
     portal_url = portal_ws_url if portal_ws_url is not None else _ws_url(endpoint)
     factory = (
@@ -486,6 +632,10 @@ async def _serve(
         logs=factory(_ws_url(endpoint)),
     )
     rpc = RecordingJsonRpc(endpoint, routed, None, clock)
+    autonomy = _operator_autonomy(operator_ledger_path)
+    desk_box: dict[str, LivePaperDesk] = {}
+    root_box: dict[str, LivePaperRoot] = {}
+
     root = await build_live_paper_root(
         mode="paper",
         endpoint=endpoint,
@@ -497,8 +647,27 @@ async def _serve(
         limits=limits,
         max_age_s=max_age_s,
         max_observations=max_observations,
+        handler=_make_trader_handler(desk_box, root_box),
+        autonomy=autonomy,
     )
+    root_box["root"] = root
     try:
+        # The trading desk over the root's store and adapter. Its runtime and
+        # router are the trading path; order placement reads prices through
+        # the root's own price source inside the root's adapter. The desk's
+        # own price source shares the root's health supervisor and is not on
+        # the placement path.
+        desk_box["desk"] = build_live_paper(
+            mode="paper",
+            store=root.store,
+            clock=clock,
+            place=root.adapter.place,
+            desk_budget_lamports=budget.paper_equity_lamports,
+            params=_SERVE_STRATEGY_PARAMS,
+            autonomy=autonomy,
+            price_health=root.health,
+        )
+        await root.bridge.bus.start()
         pinned = PinnedClock(clock)
         watch = WatchSet(max_watched_mints=WATCH_CAPACITY)
         mintbook = MintBook(watch=watch)
@@ -572,6 +741,7 @@ async def _serve(
                     )
                 )
     finally:
+        await root.bridge.bus.shutdown()
         root.close()
         await routed.aclose()
 
@@ -591,12 +761,17 @@ def serve_once(
     portal_ws_url: str | None = None,
     pump_window_s: float | None = None,
     session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
+    operator_ledger_path: Path = PAPER_LEDGER_PATH,
 ) -> int:
     """Build the live-data paper root, subscribe on the sockets and pump live frames.
 
     ``once`` subscribes and pumps for one bounded window (``pump_window_s``,
     default :data:`_ONCE_PUMP_WINDOW_S`). Without it, the pump runs until
     SIGTERM or SIGINT. Returns 0.
+
+    ``operator_ledger_path`` is where the operator autonomy level is read
+    from (once, at startup); it defaults to the canonical paper ledger path
+    and is never written by the serve.
     """
     asyncio.run(
         _serve(
@@ -613,6 +788,7 @@ def serve_once(
             portal_ws_url=portal_ws_url,
             pump_window_s=pump_window_s,
             session_factory=session_factory,
+            operator_ledger_path=operator_ledger_path,
         )
     )
     return 0

@@ -1,0 +1,61 @@
+{
+ "approved_by": "human:Ove (OD-04 probe-review approval for paper entries only, main chat 2026-12-01; PumpMuse v5 Phase 1 program directive 2026-11-29, SPE-41347)",
+ "bot": "bot-02-risk",
+ "branch": "bot-02-risk/live-serve-trading",
+ "claims": [
+  {
+   "claim": "StrategyRuntime.step(tick) drives one appended tick with run()'s exact per-tick semantics (on_tick, decide with the tape prefix, slice charging); an equivalence test pins step() and run() to identical intents, strategy observations and slice balances, and out-of-order ticks are refused.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "The wired serve trades end-to-end on paper: over scripted sockets, a portal create plus paced logs trades produce curve ticks, the handler steps the runtime, and at autonomous-paper (operator ledger) the breakout intent fills \u2014 OrderPlaced rows under source 'paper' in the serve ledger (tests/datafeed/test_serve_trading.py).",
+   "evidence_command_index": 1
+  },
+  {
+   "claim": "Below autonomous-paper the same scripted breakout is refused and journaled with no fill, and reading the level never creates an absent operator ledger; autonomy is read once from the operator ledger and passed to both router and root risk engine.",
+   "evidence_command_index": 1
+  },
+  {
+   "claim": "Under production engine limits the canonical intent is refused size_too_small at ACCEPTED (strategy's fixed 1_000_000 lamports < 10_000_000 minimum trade): the pipeline decides and the refusal is recorded by the adapter (OrderRejected) and journaled by the serve. The wiring does not weaken the limit; the fill test uses a test-local minimum and the gap is pinned by its own test.",
+   "evidence_command_index": 1
+  },
+  {
+   "claim": "Placement composition requirements are wired as the desk composes them: the calling seat is bound to BUY_SEAT for each route (risk seat_may_trade), and each tick first reads the curve through the root's price source, warming the reserves cache the liquidity floor consults (a cold cache fails that floor closed).",
+   "evidence_command_index": 1
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "pytest -q tests/strategies/test_runtime.py (proxy env cleared)",
+   "exit_code": 0,
+   "note": "3 new step() tests (run equivalence, out-of-order refusal, slice charging) plus the 4 pre-existing runtime tests."
+  },
+  {
+   "cmd": "pytest -q tests/datafeed/test_serve_trading.py tests/datafeed/test_serve_portal.py (proxy env cleared)",
+   "exit_code": 0,
+   "note": "4 new serve-trading tests (fill, manual-ticket refusal, production-limits size_too_small pin, autonomy reader) plus the pre-existing serve routing tests unmodified."
+  },
+  {
+   "cmd": "pytest -q tests/datafeed tests/strategies tests/desk tests/execution tests/tools tests/safety tests/ledger (proxy env cleared)",
+   "exit_code": 0,
+   "note": "Full neighbouring sweep on the branch."
+  },
+  {
+   "cmd": "ruff check + ruff format --check + mypy on feed_loop.py, runtime.py and both test files",
+   "exit_code": 0
+  },
+  {
+   "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --strict (receipt passed explicitly)",
+   "exit_code": 0,
+   "note": "Local gate suite; CI re-runs from the trusted base overlay."
+  }
+ ],
+ "task": "SPE-41347 PumpMuse v5 Phase 1 PR B2: live serve trading wiring (StrategyRuntime.step + serve composition)",
+ "task_id": "pumpmuse-v5-phase1-live-serve-trading",
+ "unverified": [
+  "Full make check not run locally; CI runs the canonical suite on the PR.",
+  "Exits gap: the serve composition's marks loop is unwired (build_live_paper's no-op marks), so positions opened by the wired serve cannot exit; closed-trade evidence needs a separate ExitRules/marks wiring step.",
+  "The bus curve-tick lane coalesces bursts to the latest tick per mint (by design); the strategy therefore sees a paced subsequence of ticks under burst load, exactly as the scripted tests reproduce with paced frames.",
+  "Live proof against the real feed is run after merge from main, per the tasking, and reported separately."
+ ]
+}
