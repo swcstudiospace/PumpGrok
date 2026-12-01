@@ -43,7 +43,8 @@ _EXTENDED_CURVE_ACCOUNT_SIZE = CURVE_ACCOUNT_SIZE_166
 #: token-first account only, set by the human reviewer named in
 #: ``LAYOUT_REVIEWED_BY``. The 166-byte extended layout stays ASSUMED and is
 #: refused by :func:`decode_curve_account`. Price admission does not read this
-#: status; it is gated by :func:`rpc_curve_price_allowed` provenance.
+#: status; it is gated by the provenance gates (:func:`rpc_curve_price_allowed`
+#: and :func:`paper_entry_price_allowed`).
 LAYOUT_STATUS: Final[str] = "VERIFIED"
 LAYOUT_REVIEWED_BY: Final[str] = "human:Ove"
 
@@ -187,7 +188,12 @@ def curve_market_cap_lamports(state: CurveState) -> int:
 
 
 class CurveProvenance(Enum):
-    """Where a bonding-curve snapshot came from. Only replay provenance may admit entry."""
+    """Where a bonding-curve snapshot came from.
+
+    Admission is decided by the two gates below: :func:`rpc_curve_price_allowed`
+    (strict, verified replay only) and :func:`paper_entry_price_allowed` (the
+    OD-04 paper-entry gate, which also admits live RPC reads).
+    """
 
     VERIFIED_REPLAY = "verified_replay"
     UNVERIFIED_FIXTURE = "unverified_fixture"
@@ -204,6 +210,30 @@ def rpc_curve_price_allowed(*, curve_source: str, provenance: CurveProvenance) -
 
     Every provenance other than ``VERIFIED_REPLAY`` is refused, including a
     non-replay snapshot whose source label reads ``fixture``. ``LAYOUT_STATUS``
-    does not widen admission: no live RPC provenance is admitted yet.
+    does not widen admission. This strict gate is unchanged by OD-04: it still
+    governs marks and every caller that has not opted into the paper-entry
+    gate below.
     """
     return provenance is CurveProvenance.VERIFIED_REPLAY and curve_source == VERIFIED_REPLAY_SOURCE
+
+
+def paper_entry_price_allowed(*, curve_source: str, provenance: CurveProvenance) -> bool:
+    """Admit a PAPER entry price under the OD-04 probe-review decision.
+
+    OD-04 was approved by the owner (human:Ove, 2026-12-01) for paper entries
+    only: a live RPC read (``curve_source == "rpc"`` with ``LIVE_RPC``
+    provenance) is admitted alongside the verified-replay pair, so the paper
+    desk may enter positions from live curve reads. Every other combination
+    fails closed, exactly as in :func:`rpc_curve_price_allowed`: a live
+    provenance under any other source label, an unverified fixture, and
+    ``UNKNOWN`` are all refused.
+
+    Scope: this gate is consulted only on paper paths (the paper adapter's
+    entry pipeline, its bound entry policy, the seat entry hook and the live
+    price source). The live-money path never consults it — real-funds orders
+    stay behind the nine-precondition live gate, human arm records and the
+    desk-signer, none of which this decision touches.
+    """
+    if provenance is CurveProvenance.VERIFIED_REPLAY:
+        return curve_source == VERIFIED_REPLAY_SOURCE
+    return provenance is CurveProvenance.LIVE_RPC and curve_source == "rpc"
