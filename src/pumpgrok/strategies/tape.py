@@ -5,7 +5,11 @@ order. Strategies read it through the frozen :class:`Tick` and the
 tuple snapshot; there is no append, no item assignment, and no attribute
 write (the dataclass is frozen, so mutation raises
 ``FrozenInstanceError`` and the tuple has no mutators). Money fields are
-integer lamports.
+integer lamports. Tick prices produced from curve reserves carry the
+canonical scaled spot price (``execution.curve_math.spot_price_scaled``,
+``PRICE_SCALE`` = 1e9 lamports-per-base-unit): the field name is
+historical, and strategies only ever compare prices relatively (bps),
+so the scale is invisible to them beyond never being zero on real data.
 """
 
 from __future__ import annotations

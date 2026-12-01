@@ -23,6 +23,7 @@ from typing import Any
 from pumpgrok.backtest.evaluate import CandidateParams, EvalWindow, evaluate_window
 from pumpgrok.backtest.event_source import DatasetEventSource
 from pumpgrok.backtest.manifest import _resolve_dataset_dir
+from pumpgrok.execution.curve_math import spot_price_scaled
 from pumpgrok.replay.clock import FixtureClock
 from pumpgrok.replay.fixtures import event_epoch, load_dataset
 from pumpgrok.strategies.allocation import Allocation
@@ -104,7 +105,7 @@ def run_strategy(
             Tick(
                 ts=event_epoch(event),
                 mint=mint,
-                price_lamports=s_lamports // t_units,
+                price_lamports=spot_price_scaled(s_lamports, t_units),
                 buyers=int(event.get("unique_buyers", 0) or 0),
             )
         )
