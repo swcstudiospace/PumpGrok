@@ -69,7 +69,8 @@ async def test_connected_observation_prices(tmp_path: Path) -> None:
     assert snapshot is not None
     assert snapshot.s_lamports == 42_000_000_000
     assert snapshot.source == "rpc"
-    # Entry stays fail-closed: no replay provenance is admitted yet.
+    # Entry stays fail-closed: a tick labelled "replay" carries UNKNOWN
+    # provenance in this source; only the "rpc" label maps to LIVE_RPC.
     assert src.entry_allowed("m1") is False
     health.close()
 
@@ -80,6 +81,23 @@ async def test_rpc_never_prices_while_not_live(tmp_path: Path) -> None:
     src.observe(_observation())
     assert await src.curve("m1") is None
     src.on_tick(_tick(source="rpc"))
+    # OD-04: entry admission is provenance-only, and live RPC provenance is
+    # admitted for paper entries. Pricing stays refused while the source is
+    # not live (curve() above), so the adapter's entry read finds no reserves.
+    assert src.entry_allowed("m1") is True
+    health.close()
+
+
+async def test_rpc_tick_admits_entry_when_live(tmp_path: Path) -> None:
+    _, health, src = _source(tmp_path)
+    src.on_tick(_tick(source="rpc"))
+    assert src.entry_allowed("m1") is True
+    health.close()
+
+
+async def test_completed_rpc_curve_refuses_entry(tmp_path: Path) -> None:
+    _, health, src = _source(tmp_path)
+    src.on_tick(_tick(source="rpc", complete=True))
     assert src.entry_allowed("m1") is False
     health.close()
 

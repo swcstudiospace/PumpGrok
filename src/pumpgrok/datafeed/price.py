@@ -3,7 +3,11 @@
 No network call inside: the caller feeds ticks/gaps. Disconnected yields
 None; a completed curve refuses entry via :mod:`pumpgrok.datafeed.graduation`;
 a gap holds the last good value (marked stale, never reused as new); a
-timeout marks zero. Every call consults ``rpc_curve_price_allowed``.
+timeout marks zero. Entry admission consults the OD-04 paper-entry gate
+``paper_entry_price_allowed``: live RPC reads are admitted for paper entries
+(OD-04, approved by human:Ove 2026-12-01); pricing itself stays fail-closed
+while the source is not live, because :meth:`LivePriceSource.curve` returns
+None and the adapter's entry read finds no reserves.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from pumpgrok.datafeed.events import CurveObservation, CurveTick, GapEvent
 from pumpgrok.events.sources import SourceStatus, SourceSupervisor
 from pumpgrok.execution.paper_adapter.models import CurveSnapshot
 from pumpgrok.replay.clock import Clock, parse_ts_utc
-from pumpgrok.tools.onchain.curve_layout import CurveProvenance, rpc_curve_price_allowed
+from pumpgrok.tools.onchain.curve_layout import CurveProvenance, paper_entry_price_allowed
 
 log = logging.getLogger(__name__)
 
@@ -107,7 +111,7 @@ class LivePriceSource:
         provenance = (
             CurveProvenance.LIVE_RPC if tick.curve_source == "rpc" else CurveProvenance.UNKNOWN
         )
-        if not rpc_curve_price_allowed(curve_source=tick.curve_source, provenance=provenance):
+        if not paper_entry_price_allowed(curve_source=tick.curve_source, provenance=provenance):
             return False
         return not tick.complete
 
