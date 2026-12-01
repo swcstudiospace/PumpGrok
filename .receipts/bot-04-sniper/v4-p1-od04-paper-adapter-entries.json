@@ -1,0 +1,50 @@
+{
+ "approved_by": "human:Ove (OD-04 probe-review approval for paper entries only, main chat 2026-12-01; PumpMuse v5 Phase 1 program directive 2026-11-29, SPE-41347)",
+ "bot": "bot-04-sniper",
+ "branch": "bot-04-sniper/od04-paper-adapter-entries",
+ "claims": [
+  {
+   "claim": "The live composition's entry policy carries LIVE_RPC provenance: paper_factory._compose_live builds BoundEntryPolicy(live=True) for the exact LivePriceSource, its snapshot check admits rpc snapshots and refuses fixture-labelled ones, and bound_live_source identifies it.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "A BUY placed through build_paper_adapter(live_source=...) now FILLS against live RPC reads and records OrderPlaced rows under the paper ledger source (new tests/execution/test_live_paper_entry.py).",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "Authority still comes from the binding, not the label: entry_provenance mints LIVE_RPC only for reads bound by the live policy, so an rpc label on an unbound read is UNKNOWN and refused. The pre-existing pins in test_curve_source_gate.py and test_graduation_blind.py pass UNMODIFIED, as do the strict-gate mark pins in test_safe_mark_open_positions.py (marks were not migrated).",
+   "evidence_command_index": 1
+  },
+  {
+   "claim": "The seat entry hook (EntryHook.check_place) admits rpc buys for paper entries under the same gate, still refuses completed curves; its one changed pin is re-pinned to the new behaviour with the OD-04 citation, and a completed-rpc refusal pin was added.",
+   "evidence_command_index": 0
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "pytest -q tests/execution/test_live_paper_entry.py tests/execution/test_entry_gate_hook.py tests/execution/test_curve_source_gate.py tests/execution/test_graduation_blind.py tests/execution/test_safe_mark_open_positions.py (proxy env cleared)",
+   "exit_code": 0,
+   "note": "48 tests: 5 new (live fill, policy provenance, plain policy admits nothing, replay+live grant conflict), 1 re-pinned hook test + 1 added, all other pins unmodified."
+  },
+  {
+   "cmd": "pytest -q tests/execution tests/tools tests/datafeed tests/desk tests/risk (proxy env cleared)",
+   "exit_code": 0,
+   "note": "Full neighbouring sweep on the stacked tree (gate + price-source migrations included)."
+  },
+  {
+   "cmd": "ruff check + ruff format on entry_hook.py, paper_factory.py, buy.py, confirm_stages.py and the two test files; mypy on the four source files",
+   "exit_code": 0
+  },
+  {
+   "cmd": "python3 ci/gates/run_all.py --bot bot-04-sniper --base origin/main --strict (receipt passed explicitly)",
+   "exit_code": 0,
+   "note": "Local gate suite; CI re-runs from the trusted base overlay."
+  }
+ ],
+ "task": "SPE-41347 PumpMuse v5 Phase 1 PR A3: paper adapter entry pipeline admits live RPC entries under OD-04",
+ "task_id": "pumpmuse-v5-phase1-od04-paper-adapter-entries",
+ "unverified": [
+  "Full make check not run locally; CI runs the canonical suite on the PR.",
+  "Marks intentionally NOT migrated: paper_adapter/marks.py still uses the strict rpc_curve_price_allowed, so live-RPC marks of open positions stay refused (last-trusted-mark behaviour) until a separate marks/exits step."
+ ]
+}
