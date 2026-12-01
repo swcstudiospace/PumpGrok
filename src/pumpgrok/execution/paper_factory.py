@@ -6,9 +6,8 @@
 the one :class:`FixtureCurveSource` built from that result. Every other
 composition (no source, an injected source) installs a policy that refuses each BUY
 read before it happens. A live source is composed only as the exact
-:class:`LivePriceSource`, bound by identity; since OD-04 (approved by human:Ove,
-2026-12-01, paper entries only) its BUY reads are admitted through the paper-entry
-gate with LIVE_RPC provenance, and it serves sells, flatten and protective exits.
+:class:`LivePriceSource`, bound by identity; since OD-04 (human:Ove, 2026-12-01,
+paper entries only) its BUY reads are admitted as LIVE_RPC; it serves exits too.
 
 This module never imports ``pumpgrok.execution.live`` and never signs or moves
 funds. Time comes from the injected clock; money is integer lamports.
