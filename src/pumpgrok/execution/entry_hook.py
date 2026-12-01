@@ -6,8 +6,12 @@ deny the entry. Sells and flatten never consult the policy, so protective exits
 stay available. The policy never signs, never sends and never moves funds.
 
 Replay provenance is granted only by a :class:`VerifiedReplay` token minted by
-``verify_replay``. Without the token a bound policy still checks source identity,
-but its curve reads carry no verified provenance and every BUY is refused.
+``verify_replay``. Live provenance is granted only by the live composition in
+``paper_factory`` (``live=True``), which binds the exact ``LivePriceSource`` by
+identity; under OD-04 (approved by human:Ove, 2026-12-01, paper entries only)
+such a policy admits live RPC reads through the paper-entry gate. A bound
+policy built with neither grant still checks source identity, but its curve
+reads carry no admitted provenance and every BUY is refused.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from pumpgrok.datafeed.graduation import entry_refused
 from pumpgrok.risk.entry_checks import EntryChecks, MintFacts
-from pumpgrok.tools.onchain.curve_layout import CurveProvenance, rpc_curve_price_allowed
+from pumpgrok.tools.onchain.curve_layout import CurveProvenance, paper_entry_price_allowed
 
 if TYPE_CHECKING:
     from pumpgrok.execution.paper_adapter.models import CurveSnapshot
@@ -58,7 +62,7 @@ class EntryHook:
             else CurveProvenance.UNKNOWN
         )
         canonical_source = "fixture" if curve_source == "replay" else curve_source
-        if not rpc_curve_price_allowed(curve_source=canonical_source, provenance=provenance):
+        if not paper_entry_price_allowed(curve_source=canonical_source, provenance=provenance):
             raise EntryRefusedError(f"entry refused: source {curve_source!r} is not allowed")
         if entry_refused(complete=complete):
             raise EntryRefusedError("entry refused: curve is complete")
@@ -72,6 +76,7 @@ __all__ = [
     "BoundEntryPolicy",
     "EntryDenied",
     "EntryPolicy",
+    "bound_live_source",
     "bound_replay_source",
     "entry_provenance",
 ]
@@ -103,7 +108,10 @@ class BoundEntryPolicy:
 
     Provenance is per instance: only a policy built with ``replay`` (the
     ``VerifiedReplay`` token whose ``curves`` is this source) admits snapshots as
-    verified replay. A policy built without the token admits nothing.
+    verified replay, and only a policy built with ``live`` (by the paper
+    factory's live composition, for the exact ``LivePriceSource``) admits
+    snapshots as live RPC under the OD-04 paper-entry gate. A policy built
+    with neither grant admits nothing.
     """
 
     __slots__ = ("_bound", "_provenance", "_supported")
@@ -114,14 +122,17 @@ class BoundEntryPolicy:
         *,
         supported: tuple[type, ...],
         replay: VerifiedReplay | None = None,
+        live: bool = False,
     ) -> None:
         if not supported:
             raise ValueError("entry policy needs at least one supported source class")
         self._supported = frozenset(supported)
         if type(source) not in self._supported:
             raise ValueError(f"unsupported entry source {type(source).__qualname__}")
+        if replay is not None and live:
+            raise ValueError("entry policy takes a replay token or the live grant, not both")
         if replay is None:
-            self._provenance = CurveProvenance.UNKNOWN
+            self._provenance = CurveProvenance.LIVE_RPC if live else CurveProvenance.UNKNOWN
         else:
             # Lazy: the factory imports this module at load time.
             from pumpgrok.execution.paper_factory import VerifiedReplay  # noqa: PLC0415
@@ -138,7 +149,7 @@ class BoundEntryPolicy:
 
     @property
     def provenance(self) -> CurveProvenance:
-        """VERIFIED_REPLAY only when constructed from a verify_replay token."""
+        """VERIFIED_REPLAY from a verify_replay token; LIVE_RPC from the live grant."""
         return self._provenance
 
     def check_source(self, source: object | None) -> str | None:
@@ -149,7 +160,7 @@ class BoundEntryPolicy:
         return None
 
     def check_snapshot(self, snapshot: CurveSnapshot) -> str | None:
-        if not rpc_curve_price_allowed(curve_source=snapshot.source, provenance=self._provenance):
+        if not paper_entry_price_allowed(curve_source=snapshot.source, provenance=self._provenance):
             return f"curve layout {snapshot.source} reads are ASSUMED"
         return None
 
@@ -164,17 +175,27 @@ def bound_replay_source(policy: EntryPolicy | None) -> object | None:
     return None
 
 
+def bound_live_source(policy: EntryPolicy | None) -> object | None:
+    """The live curve source a live-granted policy is bound to; None otherwise."""
+    if isinstance(policy, BoundEntryPolicy) and policy.provenance is CurveProvenance.LIVE_RPC:
+        return policy.source
+    return None
+
+
 def entry_provenance(policy: EntryPolicy | None, snapshot: CurveSnapshot) -> CurveProvenance:
     """Provenance of a BUY snapshot, from how its read was bound.
 
     A verified policy admitted this read through its source identity checks
     (:meth:`BoundEntryPolicy.check_source` before and after the await), so the
-    read is verified replay. Otherwise nothing establishes replay: the snapshot's
-    own label decides between a live RPC read, a non-replay fixture, or unknown.
+    read is verified replay. A live-granted policy bound to the exact live
+    source likewise establishes LIVE_RPC for its rpc reads. Otherwise nothing
+    establishes provenance: an rpc label on an unbound read is UNKNOWN (a
+    label alone grants no authority), a fixture label is an unverified
+    fixture, and anything else is unknown.
     """
     if bound_replay_source(policy) is not None:
         return CurveProvenance.VERIFIED_REPLAY
-    if snapshot.source == "rpc":
+    if bound_live_source(policy) is not None and snapshot.source == "rpc":
         return CurveProvenance.LIVE_RPC
     if snapshot.source == "fixture":
         return CurveProvenance.UNVERIFIED_FIXTURE
