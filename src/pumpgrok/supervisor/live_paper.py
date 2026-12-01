@@ -18,12 +18,12 @@ ATA rent (FEE-01): with ``rent_rpc`` the rent-exempt minimum is read from RPC on
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pumpgrok.core.adapter import ExecutionMode
 from pumpgrok.core.ids import IdFactory
@@ -60,7 +60,13 @@ from pumpgrok.strategies.tape import Tape
 from pumpgrok.supervisor.intent_router import IntentRouter, Place
 from pumpgrok.tools import RESERVES_CACHE_CAPACITY, ensure_paper_genesis
 
+#: The bridge's event consumer (the bus module's ``Handler`` shape). Spelled
+#: out structurally: this guarded root must not import the bus module
+#: (tests/safety/test_events_not_wired.py), so the alias is not imported.
+EventHandler = Callable[[Event], Awaitable[None]]
+
 __all__ = [
+    "EventHandler",
     "LivePaperDesk",
     "LivePaperError",
     "LivePaperRoot",
@@ -131,8 +137,15 @@ def build_live_paper(
     max_age_s: float = 10.0,
     max_observations: int = 4,
     price_health: SourceSupervisor | None = None,
+    autonomy: str | None = None,
 ) -> LivePaperDesk:
-    """Compose the paper desk; refuse unless the execution mode is paper."""
+    """Compose the paper desk; refuse unless the execution mode is paper.
+
+    ``autonomy`` is the operator level the intent router enforces. When it is
+    None the router reads the level from the desk store on every route (the
+    historical behaviour); a caller that already read the operator ledger
+    passes the level once so the router and the risk engine share one read.
+    """
     if mode != ExecutionMode.PAPER:
         raise LivePaperError(f"live-data paper root needs paper mode, got {mode!r}")
     if not isinstance(clock, (FixtureClock, WallClock)):
@@ -174,7 +187,7 @@ def build_live_paper(
         lambda mint: None,
         lambda mint, price: None,
     )
-    router = IntentRouter(store=store, place=place, clock=clock)
+    router = IntentRouter(store=store, place=place, clock=clock, autonomy=autonomy)
     return LivePaperDesk(
         mode=str(mode),
         store=store,
@@ -245,6 +258,8 @@ async def build_live_paper_root(
     max_age_s: float,
     max_observations: int,
     rent_rpc: RentRpc | None = None,
+    handler: EventHandler | None = None,
+    autonomy: Literal["manual-ticket", "autonomous-paper"] | None = None,
 ) -> LivePaperRoot:
     """Build the live-data paper root over a read-only ``endpoint`` and ``transport``.
 
@@ -255,11 +270,20 @@ async def build_live_paper_root(
     An RPC client in ``rent_rpc`` supplies the ATA rent: it is read once, here, with
     :func:`read_ata_rent`, and a failed or invalid read fails the build. Without it, the
     recorded offline pin (:data:`PAPER_DEFAULT_FEE_MODEL`) is used.
+
+    ``handler`` is the event-bus consumer for the root's bridge; the default keeps
+    the historical no-consumer wiring, so the root observes and records only. A
+    caller that trades passes its handler here; delivery still needs the caller
+    to start the bridge's bus. ``autonomy`` is the operator level the root's risk
+    engine enforces; None keeps the engine's ``"manual-ticket"`` default. An
+    unrecognised level is refused before any I/O.
     """
     if mode != "paper":
         raise ValueError("live-data paper root builds in paper mode only")
     if not isinstance(endpoint, str) or not endpoint:
         raise ValueError("live-data paper root needs an explicit read-only endpoint")
+    if autonomy is not None and autonomy not in ("manual-ticket", "autonomous-paper"):
+        raise ValueError(f"live-data paper root refuses autonomy level {autonomy!r}")
     boundary = ReadOnlyBoundary(endpoint=endpoint, transport=transport)
     fees: FeeModel = PAPER_DEFAULT_FEE_MODEL
     if rent_rpc is not None:
@@ -282,7 +306,7 @@ async def build_live_paper_root(
         reserves = ReservesCache(capacity=RESERVES_CACHE_CAPACITY)
         bridge = build_observation_bridge(
             clock=clock,
-            handler=_no_event_consumers,
+            handler=handler if handler is not None else _no_event_consumers,
             dlq=_dead_letter,
             recorder=LiveRecorder(data_dir / TICKS_DIR, clock=clock),
             price=prices,
@@ -294,6 +318,7 @@ async def build_live_paper_root(
             clock=clock,
             limits=limits,
             mode="paper",
+            autonomy=autonomy if autonomy is not None else "manual-ticket",
             killswitch_path=killswitch_file(data_dir),
             get_reserves=reserves.get,
         )
