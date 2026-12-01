@@ -18,12 +18,12 @@ ATA rent (FEE-01): with ``rent_rpc`` the rent-exempt minimum is read from RPC on
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from pumpgrok.core.adapter import ExecutionMode
 from pumpgrok.core.ids import IdFactory
@@ -60,10 +60,13 @@ from pumpgrok.strategies.tape import Tape
 from pumpgrok.supervisor.intent_router import IntentRouter, Place
 from pumpgrok.tools import RESERVES_CACHE_CAPACITY, ensure_paper_genesis
 
-if TYPE_CHECKING:
-    from pumpgrok.events.bus import Handler
+#: The bridge's event consumer (the bus module's ``Handler`` shape). Spelled
+#: out structurally: this guarded root must not import the bus module
+#: (tests/safety/test_events_not_wired.py), so the alias is not imported.
+EventHandler = Callable[[Event], Awaitable[None]]
 
 __all__ = [
+    "EventHandler",
     "LivePaperDesk",
     "LivePaperError",
     "LivePaperRoot",
@@ -255,7 +258,7 @@ async def build_live_paper_root(
     max_age_s: float,
     max_observations: int,
     rent_rpc: RentRpc | None = None,
-    handler: Handler | None = None,
+    handler: EventHandler | None = None,
     autonomy: Literal["manual-ticket", "autonomous-paper"] | None = None,
 ) -> LivePaperRoot:
     """Build the live-data paper root over a read-only ``endpoint`` and ``transport``.
