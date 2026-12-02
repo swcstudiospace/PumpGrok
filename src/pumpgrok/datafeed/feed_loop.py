@@ -207,10 +207,37 @@ async def _run_exit_cycle(
         )
 
 
+def _step_in_order(desk: LivePaperDesk, order: dict[str, Any], tick: Tick) -> list[Intent] | None:
+    """Step one tick, or drop it (counted and journaled) if it is out of order.
+
+    Returns the runtime's intents, or None when the tick's ts is older than
+    the last stepped ts. The caller holds the drive lock, so the check and
+    the step are atomic against concurrent deliveries.
+    """
+    last_ts = order["last_tick_ts"]
+    if last_ts is not None and tick.ts < last_ts:
+        order["dropped_out_of_order"] += 1
+        _append_serve_note(
+            desk.store,
+            desk.clock,
+            f"serve-drive-drop|{tick.mint}|{tick.ts}",
+            (
+                f"out-of-order tick dropped for {tick.mint}: ts {tick.ts} "
+                f"is before last stepped ts {last_ts}; "
+                f"dropped total {order['dropped_out_of_order']}"
+            ),
+        )
+        return None
+    intents: list[Intent] = desk.runtime.step(tick)
+    order["last_tick_ts"] = tick.ts
+    return intents
+
+
 def _make_trader_handler(
     desk_box: dict[str, LivePaperDesk],
     root_box: dict[str, LivePaperRoot],
     exit_box: dict[str, Any],
+    order_box: dict[str, Any] | None = None,
 ) -> Callable[[Event], Awaitable[None]]:
     """Build the serve's bus handler: curve ticks drive the trading desk.
 
@@ -221,7 +248,23 @@ def _make_trader_handler(
     failing the bus delivery. After the tick's intents are routed, the
     same tick drives one throttled exit cycle (marks + exit rules), so
     positions the serve opens can also close here.
+
+    Tick ordering (SPE-41347 follow-up): the runtime requires globally
+    non-decreasing tick timestamps, but the bus delivers curve ticks on
+    per-mint P2 lanes, so deliveries for different mints race and a tick
+    stamped earlier than the last stepped tick can arrive after it (the
+    fix-package live proof journaled exactly one such "strategy drive
+    failed: runtime ticks must be in non-decreasing ts order"). The guard
+    lives here, at the handler boundary: deliveries are serialised on one
+    lock, a tick older than the last stepped ts is dropped -- never
+    silently: it is counted in ``order_box`` (``last_tick_ts`` /
+    ``dropped_out_of_order``) and journaled -- and the runtime's own
+    non-decreasing invariant is not relaxed.
     """
+    order: dict[str, Any] = order_box if order_box is not None else {}
+    order.setdefault("last_tick_ts", None)
+    order.setdefault("dropped_out_of_order", 0)
+    drive_lock = asyncio.Lock()
 
     async def _trade_on_tick(event: Event) -> None:
         """Drive the strategy runtime from one bus event; never raise.
@@ -256,7 +299,10 @@ def _make_trader_handler(
             # cache stays cold and every buy fails that floor closed.
             if root is not None:
                 await root.prices.curve(mint)
-            intents = desk.runtime.step(tick)
+            async with drive_lock:
+                intents = _step_in_order(desk, order, tick)
+                if intents is None:
+                    return
         except Exception as exc:  # a failed drive is recorded, never raised
             _append_serve_note(
                 desk.store,
@@ -265,20 +311,25 @@ def _make_trader_handler(
                 f"strategy drive failed for {mint}: {exc}",
             )
             return
-        for intent in intents:
-            try:
-                # Placement is the sniper seat's paper write: the adapter's
-                # risk evaluation reads the calling seat, and buys may only
-                # come from BUY_SEAT, so bind it for the route, exactly as
-                # the seat runtime binds it around the exec.place tool.
-                with bind_calling_seat(BUY_SEAT):
-                    await desk.router.route(intent)
-            except Exception as exc:  # a failed placement is a recorded refusal
-                _journal_serve_refusal(desk.store, desk.clock, intent, f"place failed: {exc}")
+        await _route_intents(desk, intents)
         if root is not None:
             await _run_exit_cycle(desk, root, exit_box, tick.ts)
 
     return _trade_on_tick
+
+
+async def _route_intents(desk: LivePaperDesk, intents: list[Intent]) -> None:
+    """Route each intent through the desk's router as the buy seat; never raise."""
+    for intent in intents:
+        try:
+            # Placement is the sniper seat's paper write: the adapter's
+            # risk evaluation reads the calling seat, and buys may only
+            # come from BUY_SEAT, so bind it for the route, exactly as
+            # the seat runtime binds it around the exec.place tool.
+            with bind_calling_seat(BUY_SEAT):
+                await desk.router.route(intent)
+        except Exception as exc:  # a failed placement is a recorded refusal
+            _journal_serve_refusal(desk.store, desk.clock, intent, f"place failed: {exc}")
 
 
 _POLL_S = 0.05
@@ -747,6 +798,9 @@ async def _serve(
     desk_box: dict[str, LivePaperDesk] = {}
     root_box: dict[str, LivePaperRoot] = {}
     exit_box: dict[str, Any] = {"poll_s": exit_settings.stop_loss_poll_seconds}
+    # Tick-ordering guard state for the trader handler: last stepped ts and
+    # the out-of-order drop counter (journal notes carry the same facts).
+    order_box: dict[str, Any] = {"last_tick_ts": None, "dropped_out_of_order": 0}
 
     root = await build_live_paper_root(
         mode="paper",
@@ -759,7 +813,7 @@ async def _serve(
         limits=limits,
         max_age_s=max_age_s,
         max_observations=max_observations,
-        handler=_make_trader_handler(desk_box, root_box, exit_box),
+        handler=_make_trader_handler(desk_box, root_box, exit_box, order_box),
         autonomy=autonomy,
     )
     root_box["root"] = root
