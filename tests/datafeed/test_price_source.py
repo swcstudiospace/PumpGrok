@@ -171,3 +171,50 @@ async def test_burst_beyond_capacity_evicts_instead_of_raising(tmp_path: Path) -
     for mint in mints[:16]:
         assert await src.curve(mint) is None
     health.close()
+
+
+async def test_tick_state_is_bounded_and_evicts_lru(tmp_path: Path) -> None:
+    """Tick-side state must obey the same capacity as observations.
+
+    The observation map was bounded in the capacity fix, but the tick map
+    beside it kept every mint ever ticked: over a long serve the mint
+    universe grows without bound and the per-mint state grows with it.
+    Now the stalest ticked mint is evicted (and counted) at capacity --
+    an evicted mint has no tick, so entry admission stays fail-closed
+    for it, exactly as for a mint never ticked.
+    """
+    _, health, src = _source(tmp_path)  # max_observations=4
+    mints = [f"m{i}" for i in range(20)]
+    for mint in mints:
+        src.on_tick(_tick(mint, source="rpc"))  # must never raise
+    assert src.tick_evictions == 16
+    assert len(src._ticks) == 4
+    assert len(src._last_seen) == 4
+    for mint in mints[-4:]:
+        assert src.entry_allowed(mint) is True
+    for mint in mints[:16]:
+        assert src.entry_allowed(mint) is False
+    health.close()
+
+
+async def test_gap_for_untracked_mint_holds_nothing(tmp_path: Path) -> None:
+    """A gap for a mint with no tick holds no position and is not kept.
+
+    Gap state exists to hold a priced position through a feed gap; a
+    mint the source has never ticked has nothing to hold, and keeping
+    its gap marker would grow the gap set with the mint universe.
+    """
+    _, health, src = _source(tmp_path)
+    src.on_gap(
+        GapEvent.model_validate(
+            {
+                "mint": "never-ticked",
+                "ts_utc": TS,
+                "reason": "timeout",
+                "from_ts_utc": TS,
+                "to_ts_utc": TS30,
+            }
+        )
+    )
+    assert src.is_stale("never-ticked") is False
+    health.close()

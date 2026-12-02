@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import signal
 import tempfile
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager, closing
 from pathlib import Path
@@ -152,12 +152,21 @@ class _LiveCurveSource:
 
     def __init__(self, prices: LivePriceSource) -> None:
         self._prices = prices
-        self._last_open: dict[str, tuple[int, int]] = {}
+        self._last_open: OrderedDict[str, tuple[int, int]] = OrderedDict()
 
     async def curve(self, mint: str) -> CurveSnapshot | None:
         snapshot = await self._prices.curve(mint)
         if snapshot is not None and not snapshot.complete:
+            # Bounded like the price source's own maps: the desk watches a
+            # bounded set, but churn over a long serve would otherwise grow
+            # this per-mint memory with the whole mint universe. Eviction
+            # is least-recently-stored, the ReservesCache pattern; a mint
+            # whose last open reserves were evicted simply has none, and
+            # the exit rules treat that as no quote, never as a price.
             self._last_open[mint] = (snapshot.s_lamports, snapshot.t_units)
+            self._last_open.move_to_end(mint)
+            while len(self._last_open) > _MAX_OBSERVATIONS:
+                self._last_open.popitem(last=False)
         return snapshot
 
     def last_open_reserves(self, mint: str) -> tuple[int, int] | None:
