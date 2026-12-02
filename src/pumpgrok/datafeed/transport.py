@@ -25,6 +25,7 @@ from pumpgrok.datafeed.readonly import (
     ReadTransport,
     _validate_endpoint,
 )
+from pumpgrok.events.constants import BACKOFF_FACTOR, BACKOFF_INITIAL_S, BACKOFF_MAX_S
 from pumpgrok.replay.clock import Clock, WallClock
 from pumpgrok.replay.live_recorder import TRANSACTION_STREAM
 
@@ -153,6 +154,21 @@ class WebsocketSession:
     matching frame to the waiter and queues every other frame for
     :meth:`frames`, so a data frame that arrives while a subscription is being
     acknowledged is buffered, never consumed as the acknowledgement.
+
+    A dropped socket no longer ends the session (SPE-41347 follow-up: on
+    2026-12-01 a PumpPortal ConnectionClosedError propagated out of the serve
+    and the process exited, leaving an 11 s gap until systemd restarted it).
+    The reader task now owns recovery: on a transport failure or a clean
+    server close it logs the drop, waits with bounded exponential backoff on
+    the injected clock -- the same shape the feed-level Recovery gets from
+    SourceSupervisor (BACKOFF_INITIAL_S x BACKOFF_FACTOR**step, capped at
+    BACKOFF_MAX_S, from events.constants) -- reopens the socket and replays
+    every subscription frame :meth:`send` has recorded, awaiting each ack
+    while data frames keep buffering for :meth:`frames`. Both websocket
+    channels (portal and RPC logs) share this class through
+    RoutedReadTransport, so both recover. The read-only boundary is unchanged:
+    recovery replays only frames that already passed it, and opens no new
+    kind of connection. :meth:`frames` ends only when the session is closed.
     """
 
     def __init__(
@@ -175,32 +191,77 @@ class WebsocketSession:
         ) = None
         self._send_lock = asyncio.Lock()
         self._failure: BaseException | None = None
+        self._subscriptions: list[
+            tuple[dict[str, object], Callable[[dict[str, object]], bool]]
+        ] = []
+        self._closed = False
+        self._reconnects = 0
+
+    def _is_closed(self) -> bool:
+        return self._closed
+
+    @property
+    def reconnects(self) -> int:
+        """How many times the reader has re-established the socket."""
+        return self._reconnects
+
+    async def _open(self) -> Any:
+        factory = self._connect_fn if self._connect_fn is not None else connect
+        self._context = factory(self._url, proxy=_env_proxy(), max_queue=_WS_MAX_QUEUE)
+        self._socket = await self._context.__aenter__()
+        return self._socket
 
     async def _ensure(self) -> Any:
         if self._socket is not None:
             return self._socket
-        factory = self._connect_fn if self._connect_fn is not None else connect
-        self._context = factory(self._url, proxy=_env_proxy(), max_queue=_WS_MAX_QUEUE)
-        self._socket = await self._context.__aenter__()
+        if self._reader is not None:
+            # The reader task owns recovery: it is between sockets (backing
+            # off or resubscribing). Wait for it to re-establish the socket
+            # instead of opening a competing one with its own reader.
+            while self._socket is None and not self._closed:
+                await self._clock.sleep(0.05)
+            return self._socket
+        socket = await self._open()
         self._reader = asyncio.create_task(self._read())
-        return self._socket
+        return socket
+
+    async def _teardown(self) -> None:
+        context, self._context = self._context, None
+        self._socket = None
+        if context is not None:
+            try:
+                await context.__aexit__(None, None, None)
+            except Exception as exc:
+                log.warning("websocket session close failed (%s)", type(exc).__name__)
 
     async def _read(self) -> None:
+        delay = BACKOFF_INITIAL_S
         try:
-            async for message in self._socket:
-                payload = _object_payload(message)
-                waiter = self._waiter
-                if waiter is not None and waiter[0](payload):
-                    self._waiter = None
-                    if not waiter[1].done():
-                        waiter[1].set_result(payload)
-                    continue
-                await self._data.put(payload)
-        except Exception as exc:
-            # Not a swallow: the failure is stored and re-raised to the waiter
-            # and to frames() consumers when the stream ends (see the finally).
-            log.warning("websocket session read failed (%s)", type(exc).__name__)
-            self._failure = exc
+            while not self._closed:
+                failure: BaseException | None = None
+                try:
+                    stream = self._socket.__aiter__()
+                    while True:
+                        try:
+                            message = await anext(stream)
+                        except StopAsyncIteration:
+                            break
+                        await self._dispatch(message)
+                        # A live frame proves the connection healthy: the
+                        # next drop starts the backoff from the initial delay
+                        # again (the SourceSupervisor stable-span shape).
+                        delay = BACKOFF_INITIAL_S
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    # Not a swallow: the drop is logged and the session
+                    # recovers below; frames() consumers see later frames,
+                    # never this failure.
+                    log.warning("websocket session read failed (%s)", type(exc).__name__)
+                    failure = exc
+                if self._is_closed():
+                    break
+                delay = await self._recover(failure, delay)
         finally:
             waiter = self._waiter
             self._waiter = None
@@ -211,6 +272,67 @@ class WebsocketSession:
                 waiter[1].set_exception(failure)
             await self._data.put(_END)
 
+    async def _recover(self, failure: BaseException | None, delay: float) -> float:
+        """Back off, reopen the socket and replay the subscriptions.
+
+        Returns the backoff delay for the next drop. A failed reconnect
+        leaves the socket torn down; the reader loop retries, and the
+        growing delay (capped at BACKOFF_MAX_S) keeps it from hot-looping.
+        """
+        log.warning(
+            "websocket session disconnected (%s); reconnecting in %.1fs",
+            type(failure).__name__ if failure is not None else "closed",
+            delay,
+        )
+        await self._teardown()
+        await self._clock.sleep(delay)
+        next_delay = min(delay * BACKOFF_FACTOR, BACKOFF_MAX_S)
+        if self._closed:
+            return next_delay
+        try:
+            await self._open()
+            await self._resubscribe()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("websocket session reconnect failed (%s)", type(exc).__name__)
+            await self._teardown()
+            return next_delay
+        self._reconnects += 1
+        return next_delay
+
+    async def _dispatch(self, message: object) -> None:
+        """Hand one inbound frame to its waiter, or buffer it for frames()."""
+        payload = _object_payload(message)
+        waiter = self._waiter
+        if waiter is not None and waiter[0](payload):
+            self._waiter = None
+            if not waiter[1].done():
+                waiter[1].set_result(payload)
+            return
+        await self._data.put(payload)
+
+    async def _resubscribe(self) -> None:
+        """Replay every recorded subscription on the fresh socket, awaiting each ack.
+
+        Runs inside the reader task, under the send lock so a caller's
+        :meth:`send` cannot interleave. The reader owns the socket, so each
+        ack is read inline here: frames are read one by one until the ack
+        predicate matches, and every non-matching frame goes through
+        :meth:`_dispatch` -- buffered for :meth:`frames`, never eaten as
+        the ack (the PR #176 semantics, preserved across the reconnect).
+        """
+        async with self._send_lock:
+            stream = self._socket.__aiter__()
+            for frame, is_response in list(self._subscriptions):
+                await self._socket.send(json.dumps(frame))
+                async with self._clock.timeout(_ACK_TIMEOUT_S):
+                    while True:
+                        payload = _object_payload(await anext(stream))
+                        if is_response(payload):
+                            break
+                        await self._dispatch(payload)
+
     async def send(
         self,
         frame: dict[str, object],
@@ -219,6 +341,8 @@ class WebsocketSession:
     ) -> dict[str, object]:
         """Write ``frame`` and return the first inbound frame ``is_response`` accepts."""
         async with self._send_lock:
+            if all(frame != recorded for recorded, _ in self._subscriptions):
+                self._subscriptions.append((frame, is_response))
             socket = await self._ensure()
             future: asyncio.Future[dict[str, object]] = asyncio.get_running_loop().create_future()
             self._waiter = (is_response, future)
@@ -231,7 +355,7 @@ class WebsocketSession:
                     self._waiter = None
 
     async def frames(self) -> AsyncIterator[object]:
-        """Yield data frames in arrival order; end (or raise) when the socket does."""
+        """Yield data frames in arrival order across reconnects; end on close."""
         await self._ensure()
         while True:
             item = await self._data.get()
@@ -242,6 +366,7 @@ class WebsocketSession:
             yield item
 
     async def aclose(self) -> None:
+        self._closed = True
         if self._reader is not None:
             self._reader.cancel()
             await asyncio.gather(self._reader, return_exceptions=True)

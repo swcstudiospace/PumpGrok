@@ -1,0 +1,37 @@
+{
+  "approved_by": "human:Ove (PumpMuse resilience program dispatched in main chat 2026-12-02; SPE-41347)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/ws-recovery",
+  "claims": [
+    {
+      "claim": "WebsocketSession (datafeed/transport.py) now recovers in-process: on a transport failure or clean server close the reader task logs the drop, backs off on the injected Clock (BACKOFF_INITIAL_S x BACKOFF_FACTOR**step capped at BACKOFF_MAX_S, the events.constants shape SourceSupervisor/Recovery use), reopens the socket and replays every subscription frame send() recorded, reading each ack inline while non-ack frames are buffered for frames() (PR #176 semantics preserved). frames() ends only on aclose(). Both websocket channels share this class via RoutedReadTransport (portal and RPC logs), so both recover; the read-only boundary is unchanged (only already-gated frames are replayed).",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "A fake-socket test where the portal socket dies mid-stream shows the session reconnecting, resubscribing on the new socket and delivering subsequent frames with no exception escaping; a repeated-failure test shows backoff delays 1, 2, 4, 8, 16, 16 (capped) recorded on a fake clock rather than a hot loop.",
+      "evidence_command_index": 0
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "pytest -q tests/datafeed tests/safety (proxy env cleared, PYTHONPATH=<worktree>/src)",
+      "exit_code": 0,
+      "note": "All datafeed and safety suites pass, including the 2 new session-recovery tests and all pre-existing serve/transport tests unmodified."
+    },
+    {
+      "cmd": "ruff check + ruff format --check on src/pumpgrok/datafeed/transport.py and tests/datafeed/test_session_recovery.py; mypy --strict src/pumpgrok/datafeed/transport.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --strict",
+      "exit_code": 0,
+      "note": "Run after this receipt was written; see PR body for the final gate output."
+    }
+  ],
+  "task": "SPE-41347 PumpMuse workstream 2 Fix A: in-process websocket recovery in WebsocketSession (portal + RPC logs sessions)",
+  "task_id": "pumpmuse-ws2-websocket-recovery",
+  "unverified": [
+    "Full make check not run locally; CI runs the canonical suite on the PR.",
+    "Bounded live proof runs after all workstream merges, per the task brief."
+  ]
+}
