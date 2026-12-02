@@ -1,0 +1,41 @@
+{
+  "approved_by": "human:Ove (PumpMuse resilience program dispatched in main chat 2026-12-02; SPE-41347)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/tick-ordering",
+  "claims": [
+    {
+      "claim": "Root cause: StrategyRuntime.step enforces a GLOBAL non-decreasing ts across all mints (strategies/runtime.py), but the event bus delivers curve ticks on per-mint P2 lanes (events/bus.py _deliver_p2 per coalesce key), so deliveries for different mints race and a tick stamped earlier than the last stepped tick can be delivered after it; the handler in datafeed/feed_loop.py stepped it unguarded and journaled 'strategy drive failed: runtime ticks must be in non-decreasing ts order' (observed once in the fix-package live proof).",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Fix at the handler boundary: _make_trader_handler serialises the ordering check + runtime step on one asyncio.Lock; _step_in_order drops a tick whose ts is older than the last stepped ts, counting it in order_box['dropped_out_of_order'] and journaling a 'serve-drive-drop' note with mint, ts and running total (never silent). The runtime's non-decreasing invariant is unchanged. _serve composes the handler with an explicit order_box.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Tests: interleaved crossing-timestamp deliveries for two mints complete the drive with the out-of-order tick dropped-and-counted and a later in-order tick still stepping; a concurrent-delivery test shows guard+step serialisation (stepped ticks non-decreasing, stepped + dropped == delivered).",
+      "evidence_command_index": 0
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "pytest -q tests/datafeed (proxy env cleared, PYTHONPATH=<worktree>/src)",
+      "exit_code": 0,
+      "note": "Full datafeed suite passes including the 2 new tick-ordering tests and all pre-existing serve tests unmodified."
+    },
+    {
+      "cmd": "ruff check + ruff format --check on src/pumpgrok/datafeed/feed_loop.py and tests/datafeed/test_tick_ordering.py; mypy --strict src/pumpgrok/datafeed/feed_loop.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --strict --receipt .receipts/bot-02-risk/v4-pumpmuse-ws2-tick-ordering.json",
+      "exit_code": 0,
+      "note": "See PR body for the gate output."
+    }
+  ],
+  "task": "SPE-41347 PumpMuse workstream 2 Fix B: drop-and-count out-of-order ticks at the serve trader-handler boundary",
+  "task_id": "pumpmuse-ws2-tick-ordering",
+  "unverified": [
+    "Full make check not run locally; CI runs the canonical suite on the PR.",
+    "Bounded live proof runs after all workstream merges, per the task brief."
+  ]
+}
