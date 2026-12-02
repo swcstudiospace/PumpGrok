@@ -50,9 +50,10 @@ class LivePriceSource:
         self._observer: Callable[[CurveSnapshot], None] | None = None
         self.observer_failures = 0
         self.observation_evictions = 0
-        self._ticks: dict[str, CurveTick] = {}
+        self._ticks: OrderedDict[str, CurveTick] = OrderedDict()
         self._gaps: set[str] = set()
         self._last_seen: dict[str, float] = {}
+        self.tick_evictions = 0
 
     def set_observer(self, observer: Callable[[CurveSnapshot], None] | None) -> None:
         """Install a synchronous observer of each snapshot curve() is about to return."""
@@ -109,12 +110,36 @@ class LivePriceSource:
             self._observations[observation.mint] = (stamp, observation, generation)
 
     def on_tick(self, tick: CurveTick) -> None:
+        """Record a tick under the same capacity bound as observations.
+
+        Tick-side state obeys ``max_observations`` exactly like the
+        observation map: when a new mint would exceed the bound, the
+        least recently ticked mint is evicted (and counted in
+        :attr:`tick_evictions`) instead of letting per-mint state grow
+        with the mint universe for the life of the process. An evicted
+        mint has no tick, so entry admission stays fail-closed for it,
+        exactly as for a mint never ticked.
+        """
         self._ticks[tick.mint] = tick
+        self._ticks.move_to_end(tick.mint)
         self._gaps.discard(tick.mint)
         self._last_seen[tick.mint] = parse_ts_utc(tick.ts_utc)
+        while len(self._ticks) > self._max_observations:
+            evicted, _ = self._ticks.popitem(last=False)
+            self._last_seen.pop(evicted, None)
+            self._gaps.discard(evicted)
+            self.tick_evictions += 1
+            log.warning(
+                "live tick capacity %d reached; evicted stalest mint %s",
+                self._max_observations,
+                evicted,
+            )
 
     def on_gap(self, gap: GapEvent) -> None:
-        if gap.mint is not None:
+        # A gap holds a ticked mint's last good value through a feed gap.
+        # A mint with no tick has nothing to hold, and keeping its marker
+        # would grow the gap set with the mint universe, so it is dropped.
+        if gap.mint is not None and gap.mint in self._ticks:
             self._gaps.add(gap.mint)
 
     def is_stale(self, mint: str) -> bool:

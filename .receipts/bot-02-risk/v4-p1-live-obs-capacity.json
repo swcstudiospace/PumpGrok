@@ -1,0 +1,65 @@
+{
+  "approved_by": "human:Ove (standing gsd-poteto authorization; defect dispatched by parent agent 2026-12-03 after the 2026-12-02 20:26:47 UTC serve crash; SPE-41347)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/live-obs-capacity",
+  "claims": [
+    {
+      "claim": "Root cause of the 2026-12-02 20:26:47 UTC crash: the running service executes the clone working tree at 47f8c6da (editable install, unit WorkingDirectory is the clone), which predates PR #183; in that code serve composes LivePriceSource with max_observations=4 and observe() raises OverflowError('live observation capacity exhausted') at price.py:85 when the map is full of fresh current-generation residents and a new mint arrives. ObservationBridge.publish calls price.observe() unguarded, so the raise escaped the publish path and killed the serve (exit 1). PR #183 fixed this raise on main (9d66ece1) but the checkout was never fast-forwarded past 47f8c6da, so the fix never reached the running process.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "On current main the observation map can no longer raise (PR #183 evict-and-count), but LivePriceSource's tick-side per-mint state was still unbounded: _ticks and _last_seen kept every mint ever ticked and _gaps kept markers for mints never ticked. Reproduced deterministically: two new tests fail on unmodified 9d66ece1 (tick state grows to 20 at capacity 4; is_stale true for a never-ticked mint).",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Fix: on_tick now bounds tick-side state by max_observations with least-recently-ticked eviction counted in tick_evictions (warning logged), mirroring observe()'s eviction idiom; eviction also drops the mint's last-seen stamp and gap marker. on_gap records a gap only for a currently ticked mint (a gap for an unticked mint holds nothing). An evicted mint has no tick, so entry admission stays fail-closed for it. No existing test pinned the unbounded behaviour; the PR #183 burst test passes unmodified (newest 4 ticks stay admissible).",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Same defect class in the serve exit path: _LiveCurveSource._last_open (feed_loop.py) kept the last open reserves of every mint ever quoted, never pruned. It is now an OrderedDict bounded at _MAX_OBSERVATIONS (256) with least-recently-stored eviction, the ReservesCache pattern; an evicted mint reports no last open reserves, which exit rules already treat as no quote. New tests in tests/datafeed/test_live_curve_source.py pin the bound and that completed snapshots are not remembered.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "HeldMarkRefresher's OverflowError in datafeed/marks.py was audited and left unchanged: its capacity bounds concurrently held positions (risk-capped at 3), not the mint universe, and its failure is captured by its completion future rather than escaping a publish path. It is not the crash source (journal names price.py:85 via the logs bridge publish).",
+      "evidence_command_index": 0
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "grep -rn 'capacity exhausted|OverflowError' src/ on 9d66ece1 and on the deployed tree; sed of price.py/feed_loop.py at both revisions; cat of the systemd unit and ps of the running serve; git log of the clone (HEAD 47f8c6da)",
+      "exit_code": 0,
+      "note": "Established the deployed-code root cause and audited every bounded structure on the serve path (ObservationBridge, WatchSet, MintBook, DedupWindow, ReservesCache, resync windows are all bounded; LivePriceSource tick-side maps and _LiveCurveSource._last_open were not)."
+    },
+    {
+      "cmd": "pytest -q tests/datafeed/test_price_source.py tests/datafeed/test_live_curve_source.py (proxy env cleared, PYTHONPATH=worktree src)",
+      "exit_code": 0,
+      "note": "14 tests pass after the fix, including the PR #183 burst test unmodified and the three new _LiveCurveSource tests. Reproduction evidence recorded before the fix: 'pytest -q tests/datafeed/test_price_source.py -k 'bounded or untracked' on unmodified 9d66ece1 (worktree, PYTHONPATH=worktree src)' exited 1 on the unmodified tree (both new tests failed as the claim describes), and the same file's pre-existing tests all passed there, confirming the harness exercised 9d66ece1 code."
+    },
+    {
+      "cmd": "pytest -q tests/datafeed tests/execution tests/desk tests/strategies tests/supervisor tests/safety (proxy env cleared, PYTHONPATH=worktree src)",
+      "exit_code": 0,
+      "note": "One failure: tests/supervisor/test_scheduler.py::test_cadence_output_byte_identical (FileNotFoundError spawning a subprocess). Verified pre-existing/environmental: the identical test fails the same way on a pristine 9d66ece1 worktree with none of this change applied. All other suites pass, safety included."
+    },
+    {
+      "cmd": "ruff check + ruff format --check on the 4 changed files; mypy on src/pumpgrok/datafeed/price.py and src/pumpgrok/datafeed/feed_loop.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0
+    },
+    {
+      "cmd": "pumpgrok run --mode live --once on the fixed tree (PUMPGROK_CONFIG=operator overlay)",
+      "exit_code": 3,
+      "note": "Live gate refusal intact: 7 of 9 preconditions unmet, no transaction attempted."
+    }
+  ],
+  "task": "SPE-41347 follow-up: bound the remaining unbounded per-mint state on the live serve observation path (LivePriceSource tick-side maps and the serve exit source's last-open memory), after the 2026-12-02 OverflowError crash",
+  "task_id": "pumpmuse-v5-phase1-live-obs-capacity",
+  "unverified": [
+    "Full make check not run locally; CI runs the canonical suite on the PR.",
+    "The fix is not deployed: the running service still executes the stale 47f8c6da checkout and will keep crashing on the observation capacity until the checkout is fast-forwarded to the merged main AND the service is restarted (parent agent coordinates the restart; this task was instructed not to restart it).",
+    "tests/supervisor/test_scheduler.py::test_cadence_output_byte_identical fails in this VM environment on pristine main as well; CI is the arbiter for that test."
+  ],
+  "rollback_plan": "Code-only change on a seat branch; this PR deploys nothing and changes no config, ledger or data. Rollback = revert the merge commit on main, which restores the previous unbounded tick-side maps; the bounded behaviour is additive state management inside LivePriceSource and _LiveCurveSource with no schema or contract change. The live-mode invocation in the evidence commands was a refusal check only (exit 3, no transaction attempted, nothing started or deployed). Expected recovery time: under 5 minutes (one git revert of the merge commit; no data or config to restore, and the desk picks the reverted code up at its next restart)."
+}
