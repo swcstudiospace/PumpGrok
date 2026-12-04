@@ -1,0 +1,52 @@
+{
+  "approved_by": "human:Ove (standing gsd-poteto authorization; Phase 2 diagnosis dispatched by parent agent 2026-12-04 after 652 data_stale refusals in the live serve ledger; SPE-41337)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/serve-blind-flatten",
+  "claims": [
+    {
+      "claim": "The serve exit cycle never called PaperAdapter.check_blind, so the desk's designed remedy for an unpriceable position (force-close at last good after blind_max_s, reason blind_flatten) was dead code in the live path. The one open position (mint 9N5h5y6i...pump, last tick 2026-12-02 21:30:45 UTC, then silent for 28+ h) could not be priced by the exit rules (LivePriceSource cache, 10 s freshness) and could not be marked (strict replay-only mark gate), so it stranded open and the risk engine's data_stale step refused every later buy (656 of 656 measured refusals).",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Fix: the serve exit cycle now runs a blind pass after the marks pass and the exit-rules pass -- for each open position it calls adapter.check_blind, and each close is journaled in the serve ledger as a serve-exit note naming blind_flatten, alongside the adapter's own PositionClosed row. A failing cycle is still journaled ('exit cycle failed') and never raised, unchanged from before.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "No parameter, gate or rule changed: blind_max_s (300 s in production Settings), the exit-quote freshness (10 s), the mark gate and the OD-04 entry gate are all untouched. Widening the mark gate for live positions is a separate owner decision, reported as a HITL item by the parent agent.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Dependency note: on main alone, check_blind's blind clock and last-good value come from in-memory state or a ledger mark, so a never-marked position in a restarted process still cannot close. The companion change bot-04-sniper/blind-durable-last-good (PR #187) adds the freshness read-through and the durable fill-derived fallback that make this wiring effective across restarts; in-process fills already set the in-memory state, which is what the scripted serve test exercises.",
+      "evidence_command_index": 1
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "Read-only diagnosis against var/live-serve/ledger.sqlite and the recorder tick archives: zero MarkToMarket events in the serve ledger; the open position folds with last_mtm_ts_utc empty; grep confirms check_blind has no production caller (only tests) and HeldMarkScheduler is never composed into serve",
+      "exit_code": 0,
+      "note": "Diagnosis evidence; no trading state touched."
+    },
+    {
+      "cmd": "pytest -q tests/datafeed (proxy env cleared, worktree venv)",
+      "exit_code": 0,
+      "note": "Full datafeed suite passes, including the new scripted e2e test_serve_blind_flattens_quiet_position: breakout fill on mint A, flat trades on mint B keep exit cycles running past a 2 s test blind window, mint A never prices again, and the cycle's blind pass closes it with reason blind_flatten and journals the close. All pre-existing serve tests pass unmodified."
+    },
+    {
+      "cmd": "ruff check + ruff format --check on src/pumpgrok/datafeed/feed_loop.py and tests/datafeed/test_serve_trading.py; mypy on feed_loop.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "pumpgrok run --mode live --once on the fixed tree (PUMPGROK_CONFIG=operator overlay)",
+      "exit_code": 3,
+      "note": "Live gate refusal intact; no transaction attempted."
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch; this PR deploys nothing and changes no config, ledger schema or data. Rollback command: git revert of the merge commit on main. Expected recovery time: under 5 minutes (one git revert; no data or config to restore, and the desk picks the reverted code up at its next restart). The change is confined to the serve exit cycle's blind pass and its journal note; exit rules, marks and all parameters are byte-identical to main.",
+  "task": "PumpMuse Phase 2 (SPE-41337): wire PaperAdapter.check_blind into the live serve exit cycle so a position whose mint goes quiet is blind-flattened at last good after blind_max_s (and journaled) instead of stranding open and blocking every later buy with data_stale",
+  "task_id": "pumpmuse-v5-phase2-serve-blind-flatten",
+  "unverified": [
+    "Full make check not run locally; CI runs the canonical suite on the PR.",
+    "Not deployed: the running serve still executes main 6dfb7cec until the parent agent fast-forwards the checkout and restarts it (this task was instructed not to restart the service). Once deployed with PR #187, the currently open position (mint 9N5h5y6i...pump) will blind-flatten at its fill curve on the first exit cycle -- the designed blind outcome; it has not traded since 2026-12-02 21:30:45 UTC.",
+    "The scripted test exercises the in-process blind path (fill sets the in-memory last price); the restart-surviving path is pinned by PR #187's adapter tests."
+  ]
+}

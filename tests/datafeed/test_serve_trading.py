@@ -18,7 +18,9 @@ one bounded ``serve_once`` cycle over scripted fake sockets (no network):
   ``size_too_small`` by the risk engine, never rounded up;
 - the exit cycle closes what the serve opens: a mark that moves past
   take-profit ends in an exit fill and a closed position, and so does a
-  position held past its max-hold deadline.
+  position held past its max-hold deadline;
+- a position whose mint goes quiet after the fill is blind-flattened
+  at last good by the exit cycle's blind pass, not stranded open.
 """
 
 from __future__ import annotations
@@ -65,6 +67,7 @@ def _pubkey(index: int) -> tuple[bytes, str]:
 
 
 MINT_RAW, _MINT = _pubkey(1)
+MINT2_RAW, _MINT2 = _pubkey(2)
 _USER_RAW, _USER = _pubkey(3)
 _TRADE_DISC = hashlib.sha256(b"event:TradeEvent").digest()[:8]
 _CREATE_FRAME = {
@@ -73,6 +76,13 @@ _CREATE_FRAME = {
     "signature": "5VERv8pNwcbxQZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZ",
     "name": "Scripted Token",
     "symbol": "SCR",
+}
+_CREATE_FRAME_2 = {
+    "txType": "create",
+    "mint": _MINT2,
+    "signature": "5VERv8pNwcbxQZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZq",
+    "name": "Scripted Token Two",
+    "symbol": "SC2",
 }
 _CLOSE: object = object()
 
@@ -85,13 +95,13 @@ def _i64(value: int) -> bytes:
     return struct.pack("<q", value)
 
 
-def _encode_trade(*, vsol: int, vtok: int) -> bytes:
+def _encode_trade(*, vsol: int, vtok: int, mint_raw: bytes = MINT_RAW) -> bytes:
     """Borsh-encode a TradeEvent in the field order pump_events decodes."""
     text = b"swap"
     return b"".join(
         [
             _TRADE_DISC,
-            MINT_RAW,
+            mint_raw,
             _u64(1_000),
             _u64(2_000),
             b"\x01",
@@ -118,8 +128,8 @@ def _encode_trade(*, vsol: int, vtok: int) -> bytes:
     )
 
 
-def _logs_frame(signature: str, vsol: int) -> dict[str, object]:
-    event = _encode_trade(vsol=vsol, vtok=1_000_000)
+def _logs_frame(signature: str, vsol: int, mint_raw: bytes = MINT_RAW) -> dict[str, object]:
+    event = _encode_trade(vsol=vsol, vtok=1_000_000, mint_raw=mint_raw)
     logs = [
         f"Program {PUMP_PROGRAM_ID} invoke [1]",
         "Program data: " + base64.b64encode(event).decode("ascii"),
@@ -209,6 +219,31 @@ def _logs_replies(frame: dict[str, object]) -> list[dict[str, object]]:
     return [{"jsonrpc": "2.0", "id": frame.get("id"), "result": 987654}, *pair]
 
 
+def _portal_replies_two(frame: dict[str, object]) -> list[dict[str, object]]:
+    replies: list[dict[str, object]] = [
+        {"message": f"Successfully subscribed: {frame.get('method')}"}
+    ]
+    if frame.get("method") == "subscribeNewToken":
+        replies.extend([_CREATE_FRAME, _CREATE_FRAME_2])
+    return replies
+
+
+def _logs_replies_blind(frame: dict[str, object]) -> list[dict[str, object]]:
+    # The bought mint's breakout pair, then silence from it: the second
+    # mint's flat trades keep the pump (and so the exit cycle) running
+    # past the test's blind window, but the bought mint never prices
+    # again, so only the blind rule can close its position.
+    frames = [
+        _logs_frame("SIG-BLIND-1", vsol=30_000_000_000),
+        _logs_frame("SIG-BLIND-2", vsol=30_600_000_000),
+        *[
+            _logs_frame(f"SIG-BLIND-B{n}", vsol=30_000_000_000, mint_raw=MINT2_RAW)
+            for n in range(1, 8)
+        ],
+    ]
+    return [{"jsonrpc": "2.0", "id": frame.get("id"), "result": 987654}, *frames]
+
+
 def _logs_replies_take_profit(frame: dict[str, object]) -> list[dict[str, object]]:
     # Breakout pair as in _logs_replies (the buy fills at the 30_600
     # curve), then the curve runs to 76_500 per unit: +150% over the
@@ -288,9 +323,10 @@ def _serve(
     budget: RiskBudget | None = None,
     exits: ExitsSettings | None = None,
     logs_replies: Any = None,
+    portal_replies: Any = None,
     pump_window_s: float = 4.0,
 ) -> int:
-    portal_socket = _FakeSocket(_portal_replies)
+    portal_socket = _FakeSocket(portal_replies if portal_replies is not None else _portal_replies)
     logs_socket = _DelayedDataSocket(logs_replies if logs_replies is not None else _logs_replies)
     sockets = {_PORTAL_URL: portal_socket, "wss://rpc.example.invalid": logs_socket}
 
@@ -470,6 +506,41 @@ def test_serve_closes_position_past_max_hold(tmp_path: Path) -> None:
     assert any("max_hold" in str(event.get("payload", {}).get("text", "")) for event in notes), (
         "expected the serve to journal the max-hold exit"
     )
+
+
+def test_serve_blind_flattens_quiet_position(tmp_path: Path) -> None:
+    """Entry fill -> the mint goes quiet -> blind flatten closes it.
+
+    The bought mint never trades again after the fill, so the exit rules
+    have no quote to price it with; the second mint's flat trades keep
+    the exit cycle running past the test's 2 s blind window. The cycle's
+    blind pass closes the position at last good (reason blind_flatten)
+    and journals it, instead of the position stranding open -- in the
+    live desk that stranding is what made the risk engine refuse every
+    later buy as data_stale.
+    """
+    operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
+    exits = ExitsSettings(stop_loss_poll_seconds=0.0)
+    assert (
+        _serve(
+            tmp_path,
+            operator_ledger,
+            limits=EngineLimits(blind_max_s=2.0),
+            exits=exits,
+            logs_replies=_logs_replies_blind,
+            portal_replies=_portal_replies_two,
+            pump_window_s=9.0,
+        )
+        == 0
+    )
+
+    _sells, closed, notes = _closed_position_rows(tmp_path)
+    assert closed, "expected the blind pass to close the quiet position"
+    assert all(event["payload"].get("reason") == "blind_flatten" for event in closed)
+    journaled = any(
+        "blind_flatten" in str(event.get("payload", {}).get("text", "")) for event in notes
+    )
+    assert journaled, "expected the serve to journal the blind flatten"
 
 
 def test_operator_autonomy_defaults_without_creating_the_ledger(tmp_path: Path) -> None:
