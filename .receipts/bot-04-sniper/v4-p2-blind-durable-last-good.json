@@ -39,6 +39,11 @@
       "cmd": "pumpgrok run --mode live --once on the fixed tree (PUMPGROK_CONFIG=operator overlay)",
       "exit_code": 3,
       "note": "Live gate refusal intact; no transaction attempted."
+    },
+    {
+      "cmd": "CI check job on PR #187 (run 47247635128) failed, then fixed at the root: (1) tests/quality/test_no_plain_swallow.py flagged the read-through's broad except -- it now logs the failure via the module logger before treating the read as no price; (2) total coverage 89.65% < 89.9% floor -- added branch tests (read raises, read answers another mint, unstamped read counts as current, close valued from read-recorded reserves). Re-ran tests/execution/test_graduation_blind.py + test_safe_mark_open_positions.py + tests/quality/test_no_plain_swallow.py locally: all pass; ruff check/format and mypy clean",
+      "exit_code": 0,
+      "note": "The first local full-coverage run was killed by a VM service restart that also wiped the /tmp worktrees; work recovered from the pushed branch into ~/workspace/pw-blind and the fix re-applied there."
     }
   ],
   "rollback_plan": "Code-only change on a seat branch; this PR deploys nothing and changes no config, ledger schema or data. Rollback command: git revert of the merge commit on main. Expected recovery time: under 5 minutes (one git revert; no data or config to restore, and the desk picks the reverted code up at its next restart). The change is confined to check_blind's reference-time/value fallbacks and a freshness read-through inside it; mark admission, risk rules and all parameters are byte-identical to main.",
