@@ -11,6 +11,7 @@ at that same ts.
 from __future__ import annotations
 
 import asyncio
+import logging
 import signal
 import tempfile
 from collections import OrderedDict, deque
@@ -36,6 +37,7 @@ from pumpgrok.datafeed.resync import RollingWindowLimiter
 from pumpgrok.datafeed.transport import Arrival, RecordingJsonRpc, read_arrivals
 from pumpgrok.datafeed.watchset import WatchSet
 from pumpgrok.engine.exits import EXIT_REASONS
+from pumpgrok.events.constants import BACKOFF_FACTOR, BACKOFF_INITIAL_S, BACKOFF_MAX_S
 from pumpgrok.events.models import Event, EventKind
 from pumpgrok.events.sources import SourceSupervisor
 from pumpgrok.execution.curve_math import spot_price_scaled
@@ -63,6 +65,8 @@ from pumpgrok.supervisor.live_paper import (
     build_live_paper,
     build_live_paper_root,
 )
+
+log = logging.getLogger(__name__)
 
 # The WatchSet capacity a recording admits with. One config frame persists it.
 WATCH_CAPACITY = 64
@@ -770,6 +774,44 @@ async def _pump_until_stopped(pump: Coroutine[Any, Any, None]) -> None:
             loop.remove_signal_handler(sig)
 
 
+async def _subscribe_with_retry(
+    portal: PortalFeed,
+    logs: LogsFeed,
+    *,
+    clock: PinnedClock,
+    deadline: float | None,
+) -> None:
+    """Subscribe both feeds, retrying transport failures with backoff.
+
+    A provider outage at startup must not kill the serve: from 2026-12-04
+    11:55 UTC PumpPortal's websocket backend answered HTTP 502 and every
+    serve start died at ``portal.subscribe()``, looping under systemd
+    while the provider was down. The serve instead stays up and retries
+    on the shared backoff shape (BACKOFF_INITIAL_S x BACKOFF_FACTOR,
+    capped at BACKOFF_MAX_S) until the provider returns. ``deadline``
+    bounds the retries for a bounded (``--once``) serve; a continuous
+    serve passes None and retries until success or shutdown. Boundary
+    refusals that are configuration errors (ValueError) are never
+    retried, and cancellation always propagates.
+    """
+    delay = BACKOFF_INITIAL_S
+    while True:
+        try:
+            await portal.subscribe()
+            await logs.subscribe()
+            return
+        except asyncio.CancelledError:
+            raise
+        except ValueError:
+            raise
+        except Exception:
+            if deadline is not None and clock.monotonic() >= deadline:
+                raise
+            log.warning("serve subscription failed; retrying in %.1fs", delay)
+            await clock.sleep(delay)
+            delay = min(delay * BACKOFF_FACTOR, BACKOFF_MAX_S)
+
+
 async def _serve(
     *,
     endpoint: str,
@@ -952,10 +994,14 @@ async def _serve(
                 bridge=root.bridge,
                 limiter=limiter,
             )
-            await portal.subscribe()
-            await logs.subscribe()
+            window = _ONCE_PUMP_WINDOW_S if pump_window_s is None else pump_window_s
+            await _subscribe_with_retry(
+                portal,
+                logs,
+                clock=pinned,
+                deadline=pinned.monotonic() + window if once else None,
+            )
             if once:
-                window = _ONCE_PUMP_WINDOW_S if pump_window_s is None else pump_window_s
                 await _pump(
                     clock=pinned,
                     arrivals=clock,
