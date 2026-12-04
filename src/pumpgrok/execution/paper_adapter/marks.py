@@ -112,12 +112,38 @@ class _MarksMixin:
         pos = state.positions.get(mint)
         if pos is None or pos.token_units <= 0:
             return None
+        now = self._clock.now()
+        # A current admissible read is a price: the mint is not blind, and
+        # the read refreshes the blind clock and the last-good reserves.
+        # This is a timeliness check only -- no value is booked from the
+        # read here; valuation stays with the mark gate. A read whose
+        # stamp is future, regressed or non-finite proves nothing and is
+        # ignored, exactly as the mark path treats it.
+        try:
+            curve = await self._read_curve(mint)
+        except (OSError, RuntimeError, ValueError):
+            # A failed read is no price. The tuple is the read family's
+            # failure set (transport IO, transport runtime refusal,
+            # malformed data); anything else propagates to the caller's
+            # cycle guard, which journals it -- loud, never swallowed.
+            curve = None
+        if curve is not None and curve.mint == mint:
+            recorded = curve.ts if curve.ts is not None else now
+            if self._admitted_timestamp(mint, pos, curve, now) and (
+                now - recorded <= float(self._limits.blind_max_s)
+            ):
+                self._last_price_ts[mint] = recorded
+                self._last_reserves[mint] = (curve.s_lamports, curve.t_units)
+                return None
         last_ts = self._last_price_ts.get(mint)
         if last_ts is None:
             last_ts = _ledger_mark_epoch(pos)
         if last_ts is None:
+            fill = self._last_fill_observation(mint)
+            last_ts = fill[0] if fill is not None else None
+        if last_ts is None:
             return None
-        if self._clock.now() - last_ts <= float(self._limits.blind_max_s):
+        if now - last_ts <= float(self._limits.blind_max_s):
             return None
         valued = self._last_good_value(mint, pos)
         if valued is None:
@@ -492,9 +518,39 @@ class _MarksMixin:
                 0,
             )
         last = self._last_reserves.get(mint)
+        if last is None:
+            fill = self._last_fill_observation(mint)
+            if fill is not None:
+                last = fill[1]
         if last is not None:
             return self._curve_exit(mint, last[0], last[1], pos.token_units)
         return None
+
+    def _last_fill_observation(self, mint: str) -> tuple[float, tuple[int, int]] | None:
+        """The newest fill's post-fill reserves and time, read from the ledger.
+
+        The durable form of the adapter's last-good: every fill row carries
+        the curve reserves it settled against, so a position that was never
+        marked still has a last observed price after a restart, when the
+        in-memory caches are gone. Fills without usable reserves are skipped.
+        """
+        found: tuple[float, tuple[int, int]] | None = None
+        for event in self._store.read(limit=None):
+            if event.get("type") != "FillRecorded":
+                continue
+            payload = event.get("payload")
+            if not isinstance(payload, dict) or payload.get("mint") != mint:
+                continue
+            s_after = payload.get("curve_after_s")
+            t_after = payload.get("curve_after_t")
+            if type(s_after) is not int or type(t_after) is not int or s_after <= 0 or t_after <= 0:
+                continue
+            try:
+                stamp = parse_ts_utc(str(event.get("ts_utc", "")))
+            except ValueError:
+                continue
+            found = (stamp, (s_after, t_after))
+        return found
 
     def _live_value(
         self, mint: str, pos: PositionView, curve: CurveSnapshot | None

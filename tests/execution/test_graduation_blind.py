@@ -269,3 +269,140 @@ def test_layout_fixture_matches_code_status() -> None:
     assert record["layout_status"] == "VERIFIED"
     assert LAYOUT_STATUS == "VERIFIED"
     assert "probe_error" in record
+
+
+async def test_blind_close_survives_restart_without_a_mark(tmp_path: Path) -> None:
+    adapter, clock = _harness(tmp_path)
+    fill = await _buy(adapter, clock, "SOL-20260201-016")
+    assert fill.filled_units > 0
+    # No mark is ever written. A fresh adapter over the same store has
+    # empty in-memory caches, so the blind deadline and the last-good
+    # value must come from the ledger's own fill row.
+    fill_row = next(e for e in adapter._store.read(limit=None) if e["type"] == "FillRecorded")
+    after_s = int(fill_row["payload"]["curve_after_s"])
+    after_t = int(fill_row["payload"]["curve_after_t"])
+    restarted = PaperAdapter(
+        store=adapter._store,
+        risk=adapter._risk,
+        ids=adapter._ids,
+        clock=clock,
+        rng=make_rng(9),
+        source="replay",
+    )
+    clock.advance_to(clock.now() + 298.0)
+    assert await restarted.check_blind(MINT, correlation_id="test") is None
+    clock.advance_to(clock.now() + 5.0)
+    closed = await restarted.check_blind(MINT, correlation_id="test")
+    assert closed is not None
+    body = json.loads(str(closed["payload_json"]))
+    assert body["reason"] == "blind_flatten"
+    gross = sell_out(after_s, after_t, fill.filled_units)
+    expected = gross - FeeModel().venue_fee(gross) - FeeModel().network_cost()
+    assert body["proceeds_lamports"] == expected
+
+
+class _FreshSource:
+    """Reads carry the current clock time until the source goes silent."""
+
+    def __init__(self, clock: FixtureClock) -> None:
+        self._clock = clock
+        self.silent = False
+
+    async def curve(self, mint: str) -> CurveSnapshot | None:
+        if self.silent:
+            return None
+        return CurveSnapshot(
+            mint=mint, s_lamports=S0, t_units=T0, source="rpc", ts=self._clock.now()
+        )
+
+
+async def test_blind_read_through_keeps_position_while_mint_ticks(tmp_path: Path) -> None:
+    adapter, clock = _harness(tmp_path)
+    fill = await _buy(adapter, clock, "SOL-20260201-017")
+    assert fill.filled_units > 0
+    source = _FreshSource(clock)
+    watcher = PaperAdapter(
+        store=adapter._store,
+        risk=adapter._risk,
+        ids=adapter._ids,
+        clock=clock,
+        rng=make_rng(9),
+        price_source=source,
+        source="replay",
+    )
+    # Past the blind window since the fill, but the mint still prices:
+    # a current read is a price, so the position is not blind.
+    clock.advance_to(clock.now() + 301.0)
+    assert await watcher.check_blind(MINT, correlation_id="test") is None
+    # Once the mint goes silent for a full blind window, it closes --
+    # valued from the reserves the read-through recorded, not the fill's.
+    source.silent = True
+    clock.advance_to(clock.now() + 301.0)
+    closed = await watcher.check_blind(MINT, correlation_id="test")
+    assert closed is not None
+    body = json.loads(str(closed["payload_json"]))
+    assert body["reason"] == "blind_flatten"
+    gross = sell_out(S0, T0, fill.filled_units)
+    assert body["proceeds_lamports"] == (
+        gross - FeeModel().venue_fee(gross) - FeeModel().network_cost()
+    )
+
+
+class _RaisingSource:
+    async def curve(self, mint: str) -> CurveSnapshot | None:
+        raise RuntimeError("read failed")
+
+
+class _WrongMintSource:
+    async def curve(self, mint: str) -> CurveSnapshot | None:
+        return CurveSnapshot(
+            mint="WrongMint1111111111111111111111111111111111",
+            s_lamports=S0,
+            t_units=T0,
+            source="rpc",
+            ts=None,
+        )
+
+
+async def test_blind_close_when_read_fails_or_answers_another_mint(tmp_path: Path) -> None:
+    # A read that raises, and a read that answers for a different mint,
+    # are both no price at all: the fill-derived deadline still closes.
+    for source in (_RaisingSource(), _WrongMintSource()):
+        adapter, clock = _harness(tmp_path / type(source).__name__)
+        fill = await _buy(adapter, clock, "SOL-20260201-018")
+        assert fill.filled_units > 0
+        watcher = PaperAdapter(
+            store=adapter._store,
+            risk=adapter._risk,
+            ids=adapter._ids,
+            clock=clock,
+            rng=make_rng(9),
+            price_source=source,
+            source="replay",
+        )
+        clock.advance_to(clock.now() + 301.0)
+        closed = await watcher.check_blind(MINT, correlation_id="test")
+        assert closed is not None
+        assert json.loads(str(closed["payload_json"]))["reason"] == "blind_flatten"
+
+
+async def test_blind_read_without_a_stamp_counts_as_current(tmp_path: Path) -> None:
+    adapter, clock = _harness(tmp_path)
+    fill = await _buy(adapter, clock, "SOL-20260201-019")
+    assert fill.filled_units > 0
+
+    class _UnstampedSource:
+        async def curve(self, mint: str) -> CurveSnapshot | None:
+            return CurveSnapshot(mint=mint, s_lamports=S0, t_units=T0, source="rpc", ts=None)
+
+    watcher = PaperAdapter(
+        store=adapter._store,
+        risk=adapter._risk,
+        ids=adapter._ids,
+        clock=clock,
+        rng=make_rng(9),
+        price_source=_UnstampedSource(),
+        source="replay",
+    )
+    clock.advance_to(clock.now() + 301.0)
+    assert await watcher.check_blind(MINT, correlation_id="test") is None

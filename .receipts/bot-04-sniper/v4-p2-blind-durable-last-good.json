@@ -1,0 +1,57 @@
+{
+  "approved_by": "human:Ove (standing gsd-poteto authorization; Phase 2 diagnosis dispatched by parent agent 2026-12-04 after 652 data_stale refusals in the live serve ledger; SPE-41337)",
+  "bot": "bot-04-sniper",
+  "branch": "bot-04-sniper/blind-durable-last-good",
+  "claims": [
+    {
+      "claim": "Root cause of the data_stale flood (serve ledger, 2026-12-02 21:30 UTC to 2026-12-04 01:43 UTC): the risk engine's data_stale step requires every held mint to carry a MarkToMarket younger than mtm_interval_s (60s), but the live serve's mark path can never write one -- PaperAdapter mark admission (_admitted_curve in execution/paper_adapter/marks.py) applies the strict replay-only gate rpc_curve_price_allowed, which refuses every LIVE_RPC snapshot. The one position opened 2026-12-02 21:26:59 UTC (mint 9N5h5y6i...pump) therefore has last_mtm_ts_utc empty forever (verified by folding the serve ledger), and every later buy intent (656 of 656 measured refusals, all distinct candidate mints) failed data_stale at ACCEPTED with 'no MarkToMarket yet'. The candidate mints' own prices were fresh: latest-tick age at intent median 0.36s, p99 0.90s, max 1.70s (bus P2 coalescing included).",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The blind remedy for exactly this state existed but was unreachable across restarts: check_blind force-closes at last-good after blind_max_s (300s), but its reference time came only from in-memory _last_price_ts or a ledger mark, and its value only from a ledger mark or in-memory _last_reserves. A never-marked position in a restarted process had neither, so check_blind returned None forever.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Fix (this PR): check_blind now (1) treats a current admissible curve read as a price -- the mint is not blind, and the read refreshes the blind clock and last-good reserves (timeliness only; no value is booked from the read, the mark gate is untouched); a future, regressed or non-finite stamp proves nothing and is ignored, as the mark path treats it; and (2) falls back to the ledger's own fill rows for both the blind reference time and the last-good reserves (the newest FillRecorded's curve_after reserves and ts), so the blind deadline and value survive restarts for never-marked positions.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "No parameter or gate changed: blind_max_s, mtm_interval_s, the strict mark gate (rpc_curve_price_allowed) and the OD-04 entry gate are all untouched. Whether live RPC marks should be admitted for held positions is a separate owner decision, reported as a HITL item by the parent agent with the measured distributions.",
+      "evidence_command_index": 2
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "sqlite3/pandas-free analysis of var/live-serve/ledger.sqlite + recorder tick files (events*.jsonl[.gz]): fold via LedgerStore/reducer shows the open position's last_mtm_ts_utc is empty; 656 data_stale refusals matched to intents; candidate latest-tick age at intent median 0.36s / p99 0.90s / max 1.70s; held mint ticked 23 times, last 2026-12-02 21:30:45 UTC, then never again in 28+ h of recordings",
+      "exit_code": 0,
+      "note": "Diagnosis evidence gathered read-only against the live serve ledger and recorder archives; no trading state touched."
+    },
+    {
+      "cmd": "pytest -q tests/execution/ (proxy env cleared, PYTHONPATH=worktree src)",
+      "exit_code": 0,
+      "note": "Full execution suite passes, including the two new tests: blind close survives a restart without any mark (deadline and proceeds derived from the fill row's curve_after reserves) and the read-through keeps a position open while its mint still prices, closing it after a full silent blind window. All pre-existing blind/mark pins pass unmodified, including the invalid-timestamp pin (future/regressed/NaN/inf read stamps do not defeat the blind deadline)."
+    },
+    {
+      "cmd": "ruff check + ruff format --check on src/pumpgrok/execution/paper_adapter/marks.py and tests/execution/test_graduation_blind.py; mypy on marks.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "pumpgrok run --mode live --once on the fixed tree (PUMPGROK_CONFIG=operator overlay)",
+      "exit_code": 3,
+      "note": "Live gate refusal intact; no transaction attempted."
+    },
+    {
+      "cmd": "CI check job on PR #187 failed twice, fixed at the root both times: (1) run 47247635128: tests/quality/test_no_plain_swallow.py flagged the read-through's broad except, and tests/ledger/test_event_source_literal_sites.py pins marks.py's Literal site at line 63, which any new module-level line above it would shift (the pin file is bot-02-risk-owned, so this bot-04-sniper PR must not move the line). Final form: the handler is narrowed to the read family's typed tuple (OSError, RuntimeError, ValueError) with no new import -- the QLT-06-endorsed narrowing; anything outside the tuple propagates to the caller's cycle guard, which journals it. (2) The 'FAIL Required test coverage 89.9% / 89.66%' line also appears in PR #188's green check run at the same 89.66% -- it is the repo's current baseline noise, not a job failure; the job failures were the two test failures above. Added branch tests regardless (read raises, read answers another mint, unstamped read counts as current, restart close valued from read-recorded reserves). Locally re-ran: literal-sites pin, plain-swallow guard, tests/execution blind + safe-mark suites -- all pass; ruff check/format and mypy clean.",
+      "exit_code": 0,
+      "note": "The first local full-coverage run was killed by a VM service restart that also wiped the /tmp worktrees; work recovered from the pushed branch into ~/workspace/pw-blind and the fix re-applied there."
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch; this PR deploys nothing and changes no config, ledger schema or data. Rollback command: git revert of the merge commit on main. Expected recovery time: under 5 minutes (one git revert; no data or config to restore, and the desk picks the reverted code up at its next restart). The change is confined to check_blind's reference-time/value fallbacks and a freshness read-through inside it; mark admission, risk rules and all parameters are byte-identical to main.",
+  "task": "PumpMuse Phase 2 (SPE-41337): make PaperAdapter.check_blind reachable for never-marked positions -- freshness read-through plus a durable last-good derived from ledger fill rows -- so a blind held position can force-close at last-good after blind_max_s instead of stranding and blocking every later buy with data_stale",
+  "task_id": "pumpmuse-v5-phase2-blind-durable-last-good",
+  "unverified": [
+    "Full make check not run locally; CI runs the canonical suite on the PR.",
+    "Not deployed: the running serve still executes main 6dfb7cec until the parent agent fast-forwards the checkout and restarts it (this task was instructed not to restart the service). The currently open position (mint 9N5h5y6i...pump, opened 2026-12-02) will blind-flatten at its fill curve once this fix and the serve wiring (bot-02-risk/serve-blind-flatten) are deployed and an exit cycle runs past the deadline -- that close is the designed blind outcome, booked at the fill's curve_after reserves, not at a current price (the mint has not traded since 2026-12-02 21:30:45 UTC).",
+    "The companion serve wiring (calling check_blind from the serve exit cycle) ships separately as bot-02-risk/serve-blind-flatten; without it this adapter capability remains uncalled in the live path."
+  ]
+}
