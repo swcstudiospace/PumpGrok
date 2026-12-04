@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import math
 from collections.abc import Mapping, Set
 from decimal import Decimal
@@ -27,9 +26,6 @@ if TYPE_CHECKING:
     from pumpgrok.execution.paper_adapter.models import PriceSource
     from pumpgrok.ledger.store import LedgerStore
     from pumpgrok.risk.limits import EngineLimits
-
-
-log = logging.getLogger(__name__)
 
 
 class _ExitValue(NamedTuple):
@@ -125,8 +121,11 @@ class _MarksMixin:
         # ignored, exactly as the mark path treats it.
         try:
             curve = await self._read_curve(mint)
-        except Exception as exc:
-            log.warning("blind check: curve read failed for %s: %s", mint, exc)
+        except (OSError, RuntimeError, ValueError):
+            # A failed read is no price. The tuple is the read family's
+            # failure set (transport IO, transport runtime refusal,
+            # malformed data); anything else propagates to the caller's
+            # cycle guard, which journals it -- loud, never swallowed.
             curve = None
         if curve is not None and curve.mint == mint:
             recorded = curve.ts if curve.ts is not None else now
