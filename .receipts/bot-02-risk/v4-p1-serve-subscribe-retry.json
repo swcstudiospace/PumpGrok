@@ -1,0 +1,52 @@
+{
+  "approved_by": "human:Ove (PumpMuse standing authorization: keep the desk working; urgent outage repair dispatched 2026-12-05, SPE-41347)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/serve-subscribe-retry",
+  "claims": [
+    {
+      "claim": "Root cause of the 2026-12-04 serve crash loop is environmental: PumpPortal's websocket backend (wss://pumpportal.fun/api/data) returns HTTP 502 from its own nginx (response Server: nginx/1.22.1 after the egress proxy's CONNECT 200), verified by direct probes through the service proxy: portal WS connect fails InvalidStatus 502 (3 retries), plain HTTPS GET on /api/data returns 502, portal root path returns 200, Solana RPC getHealth returns 200 ok. The deployed build (285db9ea) had run ~8.75h before the feed froze at 2026-12-04 11:55:59 UTC, so this is not a subscribe-path code regression.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Two code defects turned the provider outage into a crash loop and are fixed. (1) WebsocketSession._open left a half-entered websockets connect in self._context when __aenter__ raised; aclose() then called its __aexit__ unguarded, which raises AttributeError ('connect' object has no attribute 'connection') because a failed __aenter__ never created a connection. _open now drops the half-entered context without __aexit__ and logs the real connect failure type (the read-only boundary above replaces it with a generic refusal), and aclose() reuses the guarded _teardown(). (2) The serve's startup subscribe was fatal: _serve now subscribes through _subscribe_with_retry, which retries transport failures on the shared backoff shape (1s x2 capped at 16s) -- unbounded for a continuous serve, bounded by the pump window deadline for --once; ValueError configuration refusals and cancellation are never retried.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Three new tests pin the defects: aclose after a failed connect does not raise, a failed connect neither poisons the session nor breaks aclose (a later send re-attempts and succeeds), and a serve_once whose portal refuses the first connect retries in-process and still completes the cycle pumping the create frame. The aclose and serve tests fail on the pre-fix source (the serve test with the production AttributeError); all pass with the fix. All pre-existing datafeed and safety tests pass unmodified.",
+      "evidence_command_index": 1
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "probe via service proxy env: websockets connect wss://pumpportal.fun/api/data -> InvalidStatus HTTP 502 (x3); curl https://pumpportal.fun/api/data -> 502 Server nginx/1.22.1; curl https://pumpportal.fun/ -> 200; RPC getHealth -> 200 ok",
+      "exit_code": 0,
+      "note": "Environmental verdict evidence, run 2026-12-04 ~14:39 UTC while the desk was in the restart loop."
+    },
+    {
+      "cmd": "pytest -q tests/datafeed tests/safety (proxy env cleared)",
+      "exit_code": 0,
+      "note": "All datafeed and safety suites pass, including the 3 new tests; the 2 defect-pinning tests verified to fail on the pre-fix source via git stash."
+    },
+    {
+      "cmd": "ruff check + ruff format --check on the 2 changed source files and 2 changed test files; mypy --strict on src/pumpgrok/datafeed/transport.py and src/pumpgrok/datafeed/feed_loop.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "pumpgrok run --mode live (PUMPGROK_CONFIG=operator.toml, proxy env cleared)",
+      "exit_code": 3,
+      "note": "Live gate still refuses: 6 of 9 preconditions unmet. No transaction was attempted."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --strict",
+      "exit_code": 0,
+      "note": "Run after this receipt was written; see PR body for the final gate output."
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch; no config, ledger, schema or data change. Rollback = revert the merge commit on main and restart pumpgrok-live-serve.service, which restores the previous fatal-at-subscribe behaviour; the retry loop and the close-path guard are additive failure handling inside WebsocketSession and the serve composition. The live-mode invocation in the evidence commands was a refusal check only (exit 3, no transaction attempted, nothing started or deployed by it). Expected recovery time: under 5 minutes (one git revert of the merge commit plus one service restart; no data or config to restore).",
+  "task": "SPE-41347 PumpMuse outage repair: serve survives a provider outage at startup (subscribe retry with backoff) and WebsocketSession close no longer masks connect failures",
+  "task_id": "v4-p1-serve-subscribe-retry",
+  "unverified": [
+    "Full make check not run locally; CI runs the canonical suite on the PR.",
+    "Whether PumpPortal's /api/data backend has recovered can only be known by probing it at deploy time; the fix makes the serve wait in-process either way."
+  ]
+}

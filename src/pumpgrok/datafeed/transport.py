@@ -207,9 +207,21 @@ class WebsocketSession:
 
     async def _open(self) -> Any:
         factory = self._connect_fn if self._connect_fn is not None else connect
-        self._context = factory(self._url, proxy=_env_proxy(), max_queue=_WS_MAX_QUEUE)
-        self._socket = await self._context.__aenter__()
-        return self._socket
+        context = factory(self._url, proxy=_env_proxy(), max_queue=_WS_MAX_QUEUE)
+        try:
+            socket = await context.__aenter__()
+        except Exception as exc:
+            # Not a swallow: the failure is logged here because the
+            # read-only boundary above the session replaces it with a
+            # generic refusal. The half-entered context is dropped WITHOUT
+            # __aexit__: a connect whose __aenter__ raised has no
+            # connection to exit, and websockets' __aexit__ assumes one
+            # exists (it raises AttributeError, masking the real failure).
+            log.warning("websocket session connect failed (%s)", type(exc).__name__)
+            raise
+        self._context = context
+        self._socket = socket
+        return socket
 
     async def _ensure(self) -> Any:
         if self._socket is not None:
@@ -371,10 +383,7 @@ class WebsocketSession:
             self._reader.cancel()
             await asyncio.gather(self._reader, return_exceptions=True)
             self._reader = None
-        if self._context is not None:
-            await self._context.__aexit__(None, None, None)
-            self._context = None
-            self._socket = None
+        await self._teardown()
 
 
 def _is_portal_ack(payload: dict[str, object]) -> bool:

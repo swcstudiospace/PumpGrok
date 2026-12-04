@@ -206,5 +206,79 @@ def test_serve_once_pumps_scripted_portal_event_into_the_root(tmp_path: Path) ->
     assert _MINT in feed_log
 
 
+class _FailingConnect:
+    """A connect whose __aenter__ raises, as websockets does on HTTP 502."""
+
+    async def __aenter__(self) -> _FakeSocket:
+        raise ConnectionError("scripted connect failure")
+
+    async def __aexit__(self, *exc: object) -> bool:
+        raise AttributeError("'connect' object has no attribute 'connection'")
+
+
+class _FastClock(WallClock):
+    """A wall clock whose sleeps are recorded and return after one yield."""
+
+    def __init__(self) -> None:
+        self.sleeps: list[float] = []
+
+    async def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        await asyncio.sleep(0)
+
+
+def test_serve_once_retries_a_refused_portal_connect(tmp_path: Path) -> None:
+    """The portal refuses the first connect (provider down at startup, the
+    2026-12-04 outage): the serve retries in-process instead of dying, and
+    the bounded cycle still completes and pumps the create frame."""
+
+    def portal_replies(frame: dict[str, object]) -> list[dict[str, object]]:
+        replies = _portal_replies(frame)
+        if frame.get("method") == "subscribeNewToken":
+            replies.append(_CREATE_FRAME)
+        return replies
+
+    portal_socket = _FakeSocket(portal_replies)
+    logs_socket = _FakeSocket(_logs_replies)
+    portal_attempts = 0
+
+    def portal_connect(url: str, **kwargs: object) -> Any:
+        del url, kwargs
+        nonlocal portal_attempts
+        portal_attempts += 1
+        if portal_attempts == 1:
+            return _FailingConnect()
+        return _FakeConnect(portal_socket)
+
+    def factory(url: str) -> WebsocketSession:
+        if url == _PORTAL_URL:
+            return WebsocketSession(url, connect_fn=portal_connect)
+        return WebsocketSession(url, connect_fn=_connect_for(logs_socket))
+
+    http = _FakeHttp()
+    result = feed_loop.serve_once(
+        endpoint=_RPC_URL,
+        transport=http,
+        clock=_FastClock(),
+        data_dir=tmp_path,
+        budget=RiskBudget(),
+        limits=EngineLimits(),
+        once=True,
+        rng_seed=7,
+        portal_ws_url=_PORTAL_URL,
+        pump_window_s=0.5,
+        session_factory=factory,
+    )
+    assert result == 0
+    assert portal_attempts == 2
+    assert [frame["method"] for frame in portal_socket.sent] == [
+        "subscribeNewToken",
+        "subscribeMigration",
+    ]
+    assert [frame["method"] for frame in logs_socket.sent] == ["logsSubscribe"]
+    feed_log = (tmp_path / "live-ticks" / "feed.jsonl").read_text(encoding="utf-8")
+    assert _MINT in feed_log
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__]))

@@ -159,5 +159,58 @@ async def test_repeated_failures_back_off_instead_of_hot_looping() -> None:
     assert session.reconnects >= 6
 
 
+class _FailingConnect:
+    """A connect whose __aenter__ raises, as websockets does on HTTP 502.
+
+    Its __aexit__ mirrors websockets 17.3: it assumes the connection the
+    failed __aenter__ never created, so calling it raises AttributeError.
+    """
+
+    async def __aenter__(self) -> _FakeSocket:
+        raise ConnectionError("scripted connect failure")
+
+    async def __aexit__(self, *exc: object) -> bool:
+        raise AttributeError("'connect' object has no attribute 'connection'")
+
+
+async def test_failed_connect_neither_poisons_the_session_nor_breaks_aclose() -> None:
+    """A refused startup connect (the 2026-12-04 PumpPortal 502): send()
+    raises the real error, the next send() re-attempts the connect and
+    succeeds, and aclose() never trips over the half-entered context."""
+    socket = _FakeSocket(_portal_replies)
+    attempts = 0
+
+    def connect_fn(url: str, **kwargs: object) -> Any:
+        del url, kwargs
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return _FailingConnect()
+        return _FakeConnect(socket)
+
+    session = WebsocketSession(_PORTAL_URL, connect_fn=connect_fn)
+    try:
+        with pytest.raises(ConnectionError):
+            await session.send({"method": "subscribeNewToken"}, is_response=_is_ack)
+        ack = await session.send({"method": "subscribeNewToken"}, is_response=_is_ack)
+        assert ack["message"] == "Successfully subscribed: subscribeNewToken"
+    finally:
+        await session.aclose()
+    assert attempts == 2
+
+
+async def test_aclose_after_a_failed_connect_does_not_raise() -> None:
+    """aclose() on a session whose only connect failed must be clean."""
+
+    def connect_fn(url: str, **kwargs: object) -> _FailingConnect:
+        del url, kwargs
+        return _FailingConnect()
+
+    session = WebsocketSession(_PORTAL_URL, connect_fn=connect_fn)
+    with pytest.raises(ConnectionError):
+        await session.send({"method": "subscribeNewToken"}, is_response=_is_ack)
+    await session.aclose()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__]))
