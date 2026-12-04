@@ -185,7 +185,11 @@ async def _run_exit_cycle(
     ``stop_loss_poll_seconds`` of tick time. A cycle refreshes the marks
     through the adapter's combined mark path (the replay cycle's order:
     marks first, so the sell's risk evaluation sees fresh marks and the
-    trailing-stop peaks persist), then runs one exit-rules pass. Sells
+    trailing-stop peaks persist), then runs one exit-rules pass, then
+    asks the adapter to blind-flatten any position that has had no price
+    for the blind window (``blind_max_s``): a mint that went quiet would
+    otherwise strand forever -- the exit rules cannot price it and the
+    risk engine refuses every new buy while its book is unmarked. Sells
     the rules place land in the ledger through the paper adapter; each
     is journaled here as well, so the serve's own record shows them.
     """
@@ -196,9 +200,16 @@ async def _run_exit_cycle(
     if last is not None and ts - last < exit_box["poll_s"]:
         return
     exit_box["last_check"] = ts
+    blind_closed: list[str] = []
     try:
         await root.adapter.mark_open_positions()
         sells = await rules.check(ts)
+        for position in await root.adapter.positions():
+            row = await root.adapter.check_blind(
+                position.mint, correlation_id=_SERVE_CORRELATION_ID
+            )
+            if row is not None:
+                blind_closed.append(position.mint)
     except Exception as exc:  # a failed cycle is recorded, never raised
         _append_serve_note(
             desk.store,
@@ -207,6 +218,13 @@ async def _run_exit_cycle(
             f"exit cycle failed: {exc}",
         )
         return
+    for mint in blind_closed:
+        _append_serve_note(
+            desk.store,
+            desk.clock,
+            f"serve-exit|{mint}|blind_flatten|{ts}",
+            f"exit blind_flatten {mint}: closed at last good after the blind window",
+        )
     for sell in sells:
         _append_serve_note(
             desk.store,
