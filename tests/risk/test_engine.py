@@ -423,6 +423,66 @@ def test_max_trades_per_day_rejects(tmp_path: Path) -> None:
         store.close()
 
 
+def test_max_trades_per_day_resets_at_utc_midnight_without_rollover_row(
+    tmp_path: Path,
+) -> None:
+    """The cap is per UTC calendar day, not per ledger lifetime.
+
+    Twenty buy fills on day one latch the cap; the same order re-checked
+    after UTC midnight passes, with no DailyRollover row ever appended
+    (the live serve writes none) and no new ledger row in between, so the
+    reset cannot be credited to the row or to a cache miss on a changed
+    ledger head.
+    """
+    clock = FixtureClock(start=START)
+    store = _store(tmp_path)
+    ids = IdFactory(clock, random.Random(11))
+    try:
+        for _ in range(20):
+            _append(store, clock, "FillRecorded", _fill_payload(clock, ids, "buy", MINT_B))
+        engine = _engine(store, clock)
+        order = _buy(clock, ids)
+        _assert_first_failure(engine.check(order, seat="bot-04-sniper"), "max_trades_per_day")
+        clock.advance_to(START + 86_400.0)
+        assert store.read(types=["DailyRollover"], limit=None) == []
+        assert engine.check(order, seat="bot-04-sniper").passed is True
+    finally:
+        store.close()
+
+
+def test_rejections_do_not_count_toward_max_trades_per_day(tmp_path: Path) -> None:
+    """Only buy fills count: recorded refusals never sustain the lockout."""
+    clock = FixtureClock(start=START)
+    store = _store(tmp_path)
+    ids = IdFactory(clock, random.Random(11))
+    try:
+        for _ in range(19):
+            _append(store, clock, "FillRecorded", _fill_payload(clock, ids, "buy", MINT_B))
+        for _ in range(10):
+            _append(
+                store,
+                clock,
+                "OrderRejected",
+                {
+                    "source": "paper",
+                    "order_id": ids.ulid(),
+                    "decision_id": ids.ulid(),
+                    "reason": "max_trades_per_day",
+                    "detail": "trades_today=20",
+                    "stage": "ACCEPTED",
+                    "fees_lamports": 0,
+                },
+            )
+        engine = _engine(store, clock)
+        assert engine.check(_buy(clock, ids), seat="bot-04-sniper").passed is True
+        _append(store, clock, "FillRecorded", _fill_payload(clock, ids, "buy", MINT_B))
+        _assert_first_failure(
+            engine.check(_buy(clock, ids), seat="bot-04-sniper"), "max_trades_per_day"
+        )
+    finally:
+        store.close()
+
+
 def test_max_open_positions_rejects(tmp_path: Path) -> None:
     clock = FixtureClock(start=START)
     store = _store(tmp_path)
