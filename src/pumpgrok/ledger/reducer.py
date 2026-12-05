@@ -4,6 +4,15 @@ Total: unknown event types are recorded in ``state.unknown_events`` and
 otherwise ignored, so a newer process can read an older ledger and vice
 versa. No I/O, no clock, no randomness; the same event list always folds to
 the same state.
+
+Day scope: the ``*_today`` counters belong to the UTC calendar day of the
+events being folded (paper-engine.md 5.5: day attribution uses the event
+timestamp). As the fold crosses into a later UTC day, the counters reset
+and ``day_start_equity_lamports`` becomes the equity at that boundary. A
+``DailyRollover`` row still records the explicit baseline for its day and
+resets the counters itself; the fold does not depend on that row existing,
+so a path that never appends one (the live serve) cannot accumulate
+lifetime fills into ``trades_today``.
 """
 
 from __future__ import annotations
@@ -144,13 +153,42 @@ def position_value_lamports(pos: PositionView) -> int:
     return int(pos.last_mtm_lamports) if pos.last_mtm_ts_utc else int(pos.cost_basis_lamports)
 
 
-def _track_peak(state: LedgerState) -> LedgerState:
-    equity = int(state.cash_lamports) + sum(
+def _equity_lamports(state: LedgerState) -> int:
+    """Cash plus open positions at mark-or-cost (the _track_peak valuation)."""
+    return int(state.cash_lamports) + sum(
         position_value_lamports(pos) for pos in state.positions.values() if pos.token_units > 0
     )
+
+
+def _track_peak(state: LedgerState) -> LedgerState:
+    equity = _equity_lamports(state)
     if equity > state.peak_equity_lamports:
         return state.model_copy(update={"peak_equity_lamports": equity})
     return state
+
+
+def _roll_to_event_day(state: LedgerState, event_day: str) -> LedgerState:
+    """Move the day-scoped counters to ``event_day`` when the fold crosses into it.
+
+    A later UTC day than the state's resets the ``*_today`` counters and
+    takes the current equity as the new day's start. An equal or earlier
+    day (and a dayless genesis, which simply adopts the event's day)
+    leaves the counters alone, so an explicit ``DailyRollover`` row for
+    the same day still applies its own recorded baseline afterwards.
+    """
+    if not event_day:
+        return state
+    if not state.day_utc:
+        return state.model_copy(update={"day_utc": event_day})
+    if event_day <= state.day_utc:
+        return state
+    return state.model_copy(
+        update={
+            "day_utc": event_day,
+            "day_start_equity_lamports": _equity_lamports(state),
+            "counters": CountersView(),
+        }
+    )
 
 
 def reduce(
@@ -169,6 +207,11 @@ def reduce(
     seq = int(event.get("seq", 0))
     ts_utc = str(event.get("ts_utc", ""))
     correlation_id = str(event.get("correlation_id", ""))
+    if type != "DailyRollover":
+        # Day attribution is the event timestamp (paper-engine.md 5.5): a
+        # DailyRollover row applies its own baseline in its handler, every
+        # other row first rolls the day counters to its own UTC day.
+        state = _roll_to_event_day(state, ts_utc[:10])
     if type == "PositionOpened":
         deposit = int((deposits or {}).get(seq, 0))
         opened = _on_position_opened(state, row, ts_utc, correlation_id, deposit)

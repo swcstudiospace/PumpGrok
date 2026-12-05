@@ -13,7 +13,13 @@ from pumpgrok.core.ids import Clock, IdFactory
 from pumpgrok.core.risk_budget import RiskBudget, budget_equity_lamports
 from pumpgrok.engine.reputation import ReputationBook
 from pumpgrok.ledger.deposit_reader import position_deposits_by_seq
-from pumpgrok.ledger.reducer import LedgerState, initial_state, reduce
+from pumpgrok.ledger.reducer import (
+    CountersView,
+    LedgerState,
+    initial_state,
+    position_value_lamports,
+    reduce,
+)
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.ledger.ticket_refs import load_refs
 from pumpgrok.replay.clock import format_ts_utc
@@ -142,14 +148,36 @@ class RiskEngine(_EngineSteps):
             source = str(events[0]["source"])
         else:
             source = "paper"
+        # Genesis carries no day: the fold adopts the first event's UTC
+        # day and rolls the day counters forward at each later day the
+        # events cross (ledger.reducer), whether or not any path appended
+        # a DailyRollover row. Genesis dated "today" instead would make
+        # every historical fill count as today's.
         state = initial_state(
             source=source,
             initial_equity_lamports=initial,
-            day_utc=utc_day(self._clock.now()),
+            day_utc="",
         )
         deposits = position_deposits_by_seq(self._store)
         for event in events:
             state = reduce(state, event, deposits)
+        today = utc_day(self._clock.now())
+        if not state.day_utc or state.day_utc < today:
+            # No event has landed today yet: the decision still belongs to
+            # today, so the day counters start empty and the baseline is
+            # the equity the fold ended with (last marks, never invented).
+            equity = int(state.cash_lamports) + sum(
+                position_value_lamports(pos)
+                for pos in state.positions.values()
+                if pos.token_units > 0
+            )
+            state = state.model_copy(
+                update={
+                    "day_utc": today,
+                    "day_start_equity_lamports": equity,
+                    "counters": CountersView(),
+                }
+            )
         return state
 
     def attach_flatten_hook(self, hook: Callable[[], Awaitable[None]]) -> None:
@@ -382,9 +410,11 @@ class RiskEngine(_EngineSteps):
         """Cache key with a gate generation: ledger head plus live gate state.
 
         Any halt/kill/breaker change (a ledger append, a kill env/file/alert
-        flip, or a breaker cooldown transition) changes the key, so a cached
-        PASS never replays past an engaged gate and a cached REJECT never
-        survives a human clear.
+        flip, or a breaker cooldown transition) changes the key, and so does
+        the UTC day, so a cached PASS never replays past an engaged gate, a
+        cached REJECT never survives a human clear, and a day-scoped
+        decision (the daily trade cap, the daily-loss baseline) is never
+        replayed across the day boundary it was computed on.
         Seat, creator, exit reason, observe-only and strategy id are keyed too: each changes the
         decision.
         """
@@ -392,6 +422,7 @@ class RiskEngine(_EngineSteps):
         observe_only = seat is not None and seat in self._observe_only
         return (
             f"{stage}|{order_hash}|{order.approval_id or ''}|{strategy_id or ''}"
+            f"|{utc_day(self._clock.now())}"
             f"|{self._store.count()}"
             f"|{int(kill.active)}|{kill.source}|{kill.reason}"
             f"|{','.join(sorted(self._breakers.open_breakers()))}"
