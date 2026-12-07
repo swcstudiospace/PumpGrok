@@ -13,6 +13,7 @@ stop, never skipped silently.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -319,7 +320,7 @@ def _ledger_day(store: Any) -> str:
         if not count:
             return ""
         head = store.read(since_seq=int(count), limit=1)
-    except Exception:
+    except (AttributeError, TypeError, sqlite3.Error):
         return ""
     if isinstance(head, list) and head and isinstance(head[0], Mapping):
         return str(head[0].get("ts_utc", ""))[:10]
