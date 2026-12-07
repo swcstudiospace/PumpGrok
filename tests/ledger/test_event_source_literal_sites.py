@@ -28,7 +28,7 @@ Non-annotation duplicates, both bot-02-risk, both pinned NARROW (this plan may
 only write ledger/events.py, so they stay narrow; widening them is a later
 plan's job and must update this pin):
 - src/pumpgrok/ledger/store.py:31 SOURCES frozenset (store refuses "live" rows)
-- src/pumpgrok/risk/engine/steps.py:287 membership-tuple fallback to "paper"
+- src/pumpgrok/risk/engine/steps.py:289 membership-tuple fallback to "paper"
 
 Scope is src/ only: test files assert vocabulary strings as expectations and
 must not count as sites. Changing any site's literal set, or adding/removing a
@@ -59,7 +59,7 @@ EXPECTED_LITERAL_SITES: dict[str, list[tuple[int, tuple[str, ...]]]] = {
 
 EXPECTED_BARE_SITES: dict[str, list[tuple[int, tuple[str, ...]]]] = {
     "pumpgrok/ledger/store.py": [(31, NARROW)],
-    "pumpgrok/risk/engine/steps.py": [(287, NARROW)],
+    "pumpgrok/risk/engine/steps.py": [(289, NARROW)],
 }
 
 

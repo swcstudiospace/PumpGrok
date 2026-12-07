@@ -148,8 +148,10 @@ class _EngineSteps:
         when a halt is already latched, or ``None`` when no breach is found.
         Raises ``LedgerInconsistent`` on a corrupt ledger and ``CorruptState`` when
         day-start equity is not positive.
-        Never clears: UTC rollover and the passage of time leave halts latched
-        until the human halt-clear path appends ``HaltCleared`` (R5).
+        Never clears a latched halt itself: a ``daily_loss`` halt releases
+        in the fold once the UTC day rolls past the day it was set, while
+        every other halt stays latched until the human halt-clear path
+        appends ``HaltCleared`` (R5).
         """
         self._store.verify()
         state = self._fold()

@@ -1,4 +1,4 @@
-"""INV-R-04..06: daily-loss floor, halt survival across rollover, drawdown halt."""
+"""INV-R-04..06: daily-loss floor, halt rollover behaviour, drawdown halt."""
 
 from __future__ import annotations
 
@@ -131,8 +131,38 @@ def test_daily_loss_halt_floor(tmp_path: Path) -> None:
         store.close()
 
 
-async def test_halt_survives_utc_rollover_until_human_clear(tmp_path: Path) -> None:
-    """INV-R-05: rollover resets counters but never clears; only human clear releases."""
+async def test_daily_loss_halt_releases_at_utc_rollover(tmp_path: Path) -> None:
+    """INV-R-05 (amended 2026-12-08): a daily_loss halt self-clears at rollover.
+
+    The floor is a per-day limit, so its halt belongs to the day it was
+    set on: once the UTC day rolls over, the fold presents the new day
+    with the halt released — no rollover row, no new event and no human
+    clear required, and no ``HaltCleared`` row is appended.
+    """
+    clock = FixtureClock(start=START)
+    store = _store(tmp_path)
+    try:
+        ids = IdFactory(clock, make_rng(11))
+        _fill(store, clock, ids, cash_delta=-600_000_000)
+        engine = _engine(store, clock)
+        assert engine.check(_buy(clock, ids), seat="bot-04-sniper").reason == "daily_loss_halt"
+        # Same day: the halt still blocks, and the status tool agrees.
+        assert engine.check(_buy(clock, ids), seat="bot-04-sniper").reason == "halted"
+        status = await run_halt_status(HaltStatusIn(), store, None, clock)
+        assert status["halted"] is True
+        assert status["daily_loss_halt"] is True
+        clock.advance_to(START + 86_400.0)
+        assert engine.check(_buy(clock, ids), seat="bot-04-sniper").passed is True
+        assert store.read(types=["HaltCleared"], limit=None) == []
+        status = await run_halt_status(HaltStatusIn(), store, None, clock)
+        assert status["halted"] is False
+        assert status["daily_loss_halt"] is False
+    finally:
+        store.close()
+
+
+def test_daily_loss_halt_releases_on_first_event_of_next_day(tmp_path: Path) -> None:
+    """The fold crossing alone releases: a later-day event lands, no rollover row."""
     clock = FixtureClock(start=START)
     store = _store(tmp_path)
     try:
@@ -141,11 +171,27 @@ async def test_halt_survives_utc_rollover_until_human_clear(tmp_path: Path) -> N
         engine = _engine(store, clock)
         assert engine.check(_buy(clock, ids), seat="bot-04-sniper").reason == "daily_loss_halt"
         clock.advance_to(START + 86_400.0)
-        _rollover(store, clock)
-        assert engine.check(_buy(clock, ids), seat="bot-04-sniper").reason == "halted"
-        status = await run_halt_status(HaltStatusIn(), store, None, clock)
-        assert status["halted"] is True
-        assert status["daily_loss_halt"] is True
+        _fill(store, clock, ids, cash_delta=0)
+        assert engine.evaluate_halts() is None
+        assert engine.check(_buy(clock, ids), seat="bot-04-sniper").passed is True
+    finally:
+        store.close()
+
+
+async def test_human_clear_still_releases_a_latched_halt(tmp_path: Path) -> None:
+    """INV-R-05: the human halt-clear path still releases a halt the same day.
+
+    The rollover release does not widen who may clear: a seat can never
+    mint the ``halt_clear`` approval, and the human clear still appends
+    ``HaltCleared`` plus the consumed approval.
+    """
+    clock = FixtureClock(start=START)
+    store = _store(tmp_path)
+    try:
+        ids = IdFactory(clock, make_rng(11))
+        _fill(store, clock, ids, cash_delta=-600_000_000)
+        engine = _engine(store, clock)
+        assert engine.check(_buy(clock, ids), seat="bot-04-sniper").reason == "daily_loss_halt"
         bot_clear = None
         try:
             bot_clear = ApprovalRecord(
