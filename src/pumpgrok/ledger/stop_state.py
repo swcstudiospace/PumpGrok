@@ -62,22 +62,40 @@ def _seq(event: Mapping[str, Any]) -> Any:
     return event.get("seq", "?")
 
 
-def halt_reason(events: Iterable[Any]) -> str | None:
-    """Active halt reason, or None when no halt holds (last valid row wins)."""
+def halt_reason(events: Iterable[Any], *, through_day: str = "") -> str | None:
+    """Active halt reason, or None when no halt holds (last valid row wins).
+
+    A ``daily_loss`` halt belongs to the UTC day it was set on: it reads
+    as released once the folded rows reach a strictly later UTC day, or
+    once ``through_day`` — the day the caller knows the ledger has
+    reached — is strictly later than the set day. This mirrors the ledger
+    fold (``ledger.reducer.roll_halt``). Rows without a readable day
+    never release a halt, and every other halt reason stays latched
+    until a ``HaltCleared`` row.
+    """
     active: str | None = None
+    set_day = ""
     for event in events:
         if not isinstance(event, Mapping):
             continue
+        day = str(event.get("ts_utc", ""))[:10]
+        if active == "daily_loss" and set_day and day and set_day < day:
+            active = None
+            set_day = ""
         kind = str(event.get("type", ""))
         if kind == "HaltSet":
             payload = _payload(event)
             if payload is None:
                 return f"corrupt HaltSet row at seq {_seq(event)}"
             active = str(payload.get("reason") or payload.get("detail") or "halt set")
+            set_day = day
         elif kind == "HaltCleared":
             if _payload(event) is None:
                 return f"corrupt HaltCleared row at seq {_seq(event)}"
             active = None
+            set_day = ""
+    if active == "daily_loss" and set_day and through_day and set_day < through_day:
+        active = None
     return active
 
 
@@ -175,9 +193,9 @@ def _as_list(events: Any) -> list[Mapping[str, Any]]:
     return []
 
 
-def _fold_halt(rows: list[Mapping[str, Any]]) -> tuple[str, str] | None:
+def _fold_halt(rows: list[Mapping[str, Any]], through_day: str = "") -> tuple[str, str] | None:
     """Halt source/detail pair, or None when no halt holds."""
-    halted = halt_reason(rows)
+    halted = halt_reason(rows, through_day=through_day)
     if halted is None:
         return None
     if halted.startswith("corrupt "):
@@ -223,13 +241,14 @@ def fold_stop_events(
     events: Iterable[Mapping[str, Any]] | None,
     *,
     strategy_id: str | None = None,
+    through_day: str = "",
 ) -> StopReport:
     """Fold already-read rows into a verdict. Pure; never raises."""
     rows = _as_list(events)
     sources: list[str] = []
     details: list[str] = []
 
-    halted = _fold_halt(rows)
+    halted = _fold_halt(rows, through_day)
     if halted is not None:
         sources.append(halted[0])
         details.append(halted[1])
@@ -287,6 +306,26 @@ def _env_stop(env: Mapping[str, str] | None) -> StopReport | None:
     return None
 
 
+def _ledger_day(store: Any) -> str:
+    """UTC day of the ledger's newest row, or "" when it cannot be read.
+
+    Lets a ``daily_loss`` halt set on an earlier day read as released
+    even when no later stop row exists. Best-effort by design: a store
+    that cannot answer (a read shim without ``count``, an empty ledger,
+    a failed read) yields "", which never releases a halt.
+    """
+    try:
+        count = store.count()
+        if not count:
+            return ""
+        head = store.read(since_seq=int(count), limit=1)
+    except Exception:
+        return ""
+    if isinstance(head, list) and head and isinstance(head[0], Mapping):
+        return str(head[0].get("ts_utc", ""))[:10]
+    return ""
+
+
 def no_active_stop(
     store: Any | None,
     *,
@@ -327,4 +366,4 @@ def no_active_stop(
             reason="ledger unreadable: read did not return a row list",
             sources=("ledger",),
         )
-    return fold_stop_events(events, strategy_id=strategy_id)
+    return fold_stop_events(events, strategy_id=strategy_id, through_day=_ledger_day(store))

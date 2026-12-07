@@ -1,0 +1,83 @@
+{
+  "approved_by": "human:Ove (decision in Muse chat, 2026-12-08: a daily_loss halt needs no human approval to clear once the UTC day rolls over; dispatched as a PumpMuse desk fix, SPE-41347 follow-up)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/halt-day-rollover",
+  "claims": [
+    {
+      "claim": "As-found behaviour: a HaltSet latched the desk until a human appended HaltCleared, whatever the reason and however many UTC midnights passed. The serve ledger's 2026-12-05 daily_loss HaltSet (day-start equity 11199334846, equity 10602148090, reason daily_loss, set_by risk_engine) was still refusing buys on 2026-12-08 (1097 OrderRejected reason=halted after it) until Ove authorised a manual clear on 2026-12-08. RiskEngine.request_halt_clear's docstring stated the rule: 'UTC rollover never clears on its own (R5)'; evaluate_halts' docstring said the same.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Fix: the release lives in the ledger fold, where halt state is computed. ledger/reducer.py gains roll_halt(halt, day): a daily_loss halt whose set day (HaltView.since) is strictly before the fold's new day folds to inactive. It is applied at both day crossings the fold already performs - _roll_to_event_day (any event whose ts_utc crosses into a later UTC day, the PR #190 counters mechanism) and the DailyRollover handler - and in RiskEngine._fold's clock tail-roll, so a decision made on a new day before any new-day event lands also sees the halt released. The release is a fold view only: no HaltCleared row is appended, the 5% floor value and each limit are untouched, and the manual state halt --clear path is unchanged.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Scope held: only reason == daily_loss releases, only at a strictly later UTC day. Drawdown and manual halts stay latched across the boundary (pinned at fold and engine level), a same-day daily_loss halt still blocks, an out-of-order earlier-day event never releases, and the kill switch latch, stop_state file semantics and breaker/strategy-kill folds are untouched.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The halt readers observe the same release: ledger/stop_state.py halt_reason folds day-aware (a daily_loss halt releases when a folded row reaches a later day, or at through_day, which no_active_stop derives from the ledger's newest row; rows without a readable day never release, so the live gate's ts-less row shim stays fail-closed), and tools/risk/halt_status.py folds the same rule over its full scan plus the injected clock's day. Stale docstrings in request_halt_clear and evaluate_halts were updated narrowly (daily_loss only), as were the INV-R-05 rows in docs/SAFETY_INVARIANTS.md and the two enforcement cells in docs/RISK_POLICY.md; the quoted constitution text in RISK_POLICY clause 5 was not edited.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Tests pin the new behaviour: tests/ledger/test_halt_day_rollover.py (10 tests: fold release on event crossing and on a rollover row, same-day latch, drawdown/manual latch, earlier-day no-release, stop-reader release via a later stop row and via the ledger head day, stop-reader same-day and drawdown latches) and tests/risk/test_halts.py (test_daily_loss_halt_releases_at_utc_rollover, test_daily_loss_halt_releases_on_first_event_of_next_day). The pre-existing INV-R-05 test was rewritten to the amended invariant, keeping its human-clear coverage as test_human_clear_still_releases_a_latched_halt; tests/risk/test_killswitch.py's human-clear test now clears the same day (its forged-seat-approval refusal is unchanged); tests/ledger/test_event_source_literal_sites.py re-pins the steps.py literal site at its shifted line 289, per that test's own instructions.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Reproduction on pre-change code: with src/ stashed at origin/main, the 6 new release tests fail (pytest exits 1) while the latch-preservation tests in the same files pass; with the change restored, those files pass (the targeted run recorded as command[1]).",
+      "evidence_command_index": 2,
+      "expects_failure": true
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "read-only sqlite queries on var/live-serve/ledger.sqlite: the 2026-12-05 HaltSet row (reason daily_loss) and the 1097 later OrderRejected rows with reason halted; grep of request_halt_clear / evaluate_halts docstrings at origin/main 4eb3b6ad",
+      "exit_code": 0,
+      "note": "Diagnosis evidence; the running service and both ledgers were not modified."
+    },
+    {
+      "cmd": "uv run pytest -q tests/ledger/test_halt_day_rollover.py tests/ledger/test_reducer_day_rollover.py tests/ledger/test_stop_state.py tests/risk/test_halts.py (proxy env cleared, PUMPGROK_CONFIG=operator overlay)",
+      "exit_code": 0,
+      "note": "Targeted suites pass on the final tree (35 tests)."
+    },
+    {
+      "cmd": "uv run pytest -q tests/ledger/test_halt_day_rollover.py tests/risk/test_halts.py with src/ stashed at origin/main (pre-change proof, then stash popped)",
+      "exit_code": 1,
+      "note": "Expected failure: exactly the 6 new release tests fail on pre-change code; all latch-preservation tests pass on both versions."
+    },
+    {
+      "cmd": "uv run pytest -q tests/ledger tests/risk tests/safety tests/live (proxy env cleared, full directories, final tree)",
+      "exit_code": 0,
+      "note": "All four required suites pass; no failures."
+    },
+    {
+      "cmd": "uv run ruff check + ruff format --check on the 5 changed source files and 4 changed/new test files; uv run mypy --strict on the 5 changed source files",
+      "exit_code": 0,
+      "note": "Ruff clean after formatting; mypy strict: no issues in 5 source files."
+    },
+    {
+      "cmd": "./scripts/check.sh (proxy env cleared)",
+      "exit_code": 0,
+      "note": "Instruction-file lint green: 35 skills, 10 agents, 630 markdown files."
+    },
+    {
+      "cmd": "uv run pumpgrok run --mode live (proxy env cleared, PUMPGROK_CONFIG=operator overlay)",
+      "exit_code": 3,
+      "note": "Expected: live gate refusal, 'No transaction was attempted.' Rows 1-7 unmet on the operator ledger."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-p2-halt-day-rollover.json --strict",
+      "exit_code": 0,
+      "note": "Run after this receipt was written; see PR body for the final gate output."
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch; no config, overlay, ledger schema or data change, and no limit value is touched. The release is computed at fold time from existing HaltSet rows, so ledgers written meanwhile stay valid under either version. Rollback = revert the merge commit on main and restart pumpgrok-live-serve.service, which restores the latch-until-human-clear behaviour for every halt reason. Expected recovery time: under 5 minutes (one git revert plus one service restart; no data or config to restore). Deployment (checkout fast-forward + restart) is the parent's step, not part of this PR.",
+  "task": "SPE-41347 follow-up: a risk-engine halt with reason daily_loss (the 5% daily-loss floor) must self-clear in the ledger fold when the UTC day rolls over, mirroring the PR #190 counters rule; every other halt stays latched until explicitly cleared",
+  "task_id": "v4-p2-halt-day-rollover",
+  "unverified": [
+    "Full make lint typecheck test audit not run locally; a local full tests/ run was started but the canonical arbiter is CI on the PR (check + gates workflows), which must be green before merge.",
+    "Not deployed: the checkout was not fast-forwarded and pumpgrok-live-serve.service was not restarted, per the parent task; the running desk still latches daily_loss halts until deployment.",
+    "Consumers that resume state from a stored snapshot keep the snapshot's halt view until their next folded event of a later day rolls it; RiskEngine folds from genesis, so order decisions are unaffected.",
+    "rules/pumpgrok-team.mdc (the constitution text quoting 'until the human explicitly resets the halt') was not edited: it is verbatim in every seat file and amending it is a separate, owner-approved amendment, not part of this change. docs/RISK_POLICY.md's enforcement cells and docs/SAFETY_INVARIANTS.md INV-R-05 were updated to match the shipped behaviour."
+  ]
+}

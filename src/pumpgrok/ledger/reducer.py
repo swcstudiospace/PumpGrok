@@ -13,6 +13,13 @@ and ``day_start_equity_lamports`` becomes the equity at that boundary. A
 resets the counters itself; the fold does not depend on that row existing,
 so a path that never appends one (the live serve) cannot accumulate
 lifetime fills into ``trades_today``.
+
+The same crossing releases a ``daily_loss`` halt set on an earlier day:
+the 5% floor is a per-day limit, so its halt belongs to the day it was
+set on and self-clears at the UTC day rollover (operator decision,
+2026-12-08). The release is a fold view only — no ``HaltCleared`` row is
+appended — and every other halt (human-set, drawdown, any other reason)
+stays latched until an explicit ``HaltCleared``.
 """
 
 from __future__ import annotations
@@ -167,6 +174,21 @@ def _track_peak(state: LedgerState) -> LedgerState:
     return state
 
 
+def roll_halt(halt: HaltView, day: str) -> HaltView:
+    """The halt view once the fold's day has reached ``day``.
+
+    A ``daily_loss`` halt belongs to the UTC day it was set on: when the
+    fold reaches a strictly later day, the floor has done its day of work
+    and the halt releases on its own; the new day re-evaluates the floor
+    from its own day-start baseline. Every other halt — human-set,
+    drawdown, any other reason — stays latched until an explicit
+    ``HaltCleared``. A halt whose set day is unknown never releases here.
+    """
+    if halt.active and halt.reason == "daily_loss" and halt.since[:10] and halt.since[:10] < day:
+        return HaltView(active=False)
+    return halt
+
+
 def _roll_to_event_day(state: LedgerState, event_day: str) -> LedgerState:
     """Move the day-scoped counters to ``event_day`` when the fold crosses into it.
 
@@ -187,6 +209,7 @@ def _roll_to_event_day(state: LedgerState, event_day: str) -> LedgerState:
             "day_utc": event_day,
             "day_start_equity_lamports": _equity_lamports(state),
             "counters": CountersView(),
+            "halt": roll_halt(state.halt, event_day),
         }
     )
 
@@ -481,13 +504,15 @@ def _on_breaker_reset(
 def _on_rollover(
     state: LedgerState, row: dict[str, Any], _ts_utc: str, _correlation_id: str
 ) -> LedgerState:
+    day = str(row.get("day_utc", state.day_utc))
     return state.model_copy(
         update={
-            "day_utc": str(row.get("day_utc", state.day_utc)),
+            "day_utc": day,
             "day_start_equity_lamports": int(
                 row.get("day_start_equity_lamports", state.day_start_equity_lamports)
             ),
             "counters": CountersView(),
+            "halt": roll_halt(state.halt, day),
         }
     )
 

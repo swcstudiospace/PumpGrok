@@ -19,6 +19,7 @@ from pumpgrok.ledger.reducer import (
     initial_state,
     position_value_lamports,
     reduce,
+    roll_halt,
 )
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.ledger.ticket_refs import load_refs
@@ -176,6 +177,7 @@ class RiskEngine(_EngineSteps):
                     "day_utc": today,
                     "day_start_equity_lamports": equity,
                     "counters": CountersView(),
+                    "halt": roll_halt(state.halt, today),
                 }
             )
         return state
@@ -696,8 +698,10 @@ class RiskEngine(_EngineSteps):
     ) -> None:
         """Append ``HaltCleared`` plus the ``halt_clear`` approval (CLI calls this in 04-07).
 
-        Human-only and refused unless a halt is latched; UTC rollover never
-        clears on its own (R5).
+        Human-only and refused unless a halt is latched. A ``daily_loss``
+        halt also releases on its own in the fold once the UTC day rolls
+        past the day it was set; this path remains the immediate clear,
+        and the only clear for any other halt reason (R5).
         """
         by = approval.approved_by
         if (

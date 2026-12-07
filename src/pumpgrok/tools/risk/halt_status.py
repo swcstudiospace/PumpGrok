@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from pumpgrok.core.budget import utc_day
 from pumpgrok.core.ids import Clock, ambient_correlation
 from pumpgrok.core.side_effect import SideEffect
 from pumpgrok.core.tool import Tool, ToolInput, ToolOutput, ToolSpec, tool
@@ -65,6 +66,38 @@ def _killswitch_file_set(killswitch_path: Path | None) -> bool:
     return killswitch_path is not None and killswitch_path.is_file()
 
 
+def _fold_halt_rows(events: list[dict[str, Any]], today: str) -> tuple[bool, str | None]:
+    """Fold the HaltSet/HaltCleared rows into (active, reason).
+
+    A ``daily_loss`` halt belongs to the UTC day it was set on: the
+    first event of a strictly later day — or ``today`` itself, when no
+    event has landed yet today — releases it, exactly as the ledger
+    fold computes it (``ledger.reducer.roll_halt``). Every other halt
+    reason stays latched until a ``HaltCleared`` row.
+    """
+    active = False
+    reason: str | None = None
+    set_day = ""
+    for event in events:
+        day = str(event.get("ts_utc", ""))[:10]
+        if active and reason == "daily_loss" and set_day and day and set_day < day:
+            active = False
+            reason = None
+            set_day = ""
+        if event["type"] == "HaltSet":
+            active = True
+            reason = str(event["payload"].get("reason", "halted"))
+            set_day = day
+        elif event["type"] == "HaltCleared":
+            active = False
+            reason = None
+            set_day = ""
+    if active and reason == "daily_loss" and set_day and set_day < today:
+        active = False
+        reason = None
+    return active, reason
+
+
 async def run_halt_status(
     inp: HaltStatusIn,
     store: LedgerStore,
@@ -99,18 +132,12 @@ async def run_halt_status(
         ).model_dump()
     env_set = env_engaged(os.environ.get("PUMPGROK_KILLSWITCH"))
     file_set = await asyncio.to_thread(_killswitch_file_set, killswitch_path)
-    halt_active = False
-    halt_reason: str | None = None
+    events = store.read(limit=None)
+    halt_active, halt_reason = _fold_halt_rows(events, utc_day(clock.now()))
     kill_active = env_set or file_set
     open_breakers: set[str] = set()
-    for event in store.read(limit=None):
-        if event["type"] == "HaltSet":
-            halt_active = True
-            halt_reason = str(event["payload"].get("reason", "halted"))
-        elif event["type"] == "HaltCleared":
-            halt_active = False
-            halt_reason = None
-        elif event["type"] == "KillSwitchSet":
+    for event in events:
+        if event["type"] == "KillSwitchSet":
             kill_active = True
         elif event["type"] == "KillSwitchCleared":
             kill_active = env_set or file_set

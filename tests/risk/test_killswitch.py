@@ -335,7 +335,9 @@ def test_halt_latches_and_clears_only_via_human(tmp_path: Path) -> None:
                 raw_message="forged",
                 at=datetime.fromtimestamp(clock.now(), UTC),
             )
-        clock.advance_to(START + 86400.0)
+        # Same day the halt is latched and only the human clear releases
+        # it. (A daily_loss halt now self-clears at the UTC day rollover;
+        # that release is pinned in tests/risk/test_halts.py.)
         assert engine.check(_buy(clock, ids), seat="bot-04-sniper").reason == "halted"
         engine.request_halt_clear(_human_approval(clock, ids, "halt_clear"), "reviewed")
         assert engine.check(_buy(clock, ids), seat="bot-04-sniper").passed is True
