@@ -42,7 +42,7 @@ PRE_V4_FIELDS: tuple[str, ...] = (
 
 PINNED_SECTION_DIGESTS: dict[str, str] = {
     "execution": "717144ed733a9c81a960bc445d94f19a79e7677cdc6b0070847d659e51f5fb2c",
-    "risk": "7b73f8ebece3612a00b973f1f402c9174c6b43bcaa4cb367bf6acf0eb3ee723e",
+    "risk": "48f355d9a2f8302a161ace53b491f0a60d770b11d776dbdce746017775705ec8",
     "limits": "005a5d70a24265958cef1441c5aa0d0ced919986defa941091361598e51c5557",
     "replay": "4e949265d09c7f086f0568a752a46ffc91eafba9541f0cdf453eb53db5d230ba",
     "live": "19ad25745a13cf4419eb9ece2cbcbaf8b6f0e64023f9ce3f8962b73f7d92f8a3",

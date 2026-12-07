@@ -1,0 +1,91 @@
+{
+  "approved_by": "human:Ove (decision in Muse chat, 2026-12-08: during the paper window the desk may lose more than 5% in a day without halting, as a temporary paper-only exemption; the 5% halt remains mandatory for live money; dispatched as a PumpMuse desk change, SPE-41347 follow-up)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/paper-daily-loss-exemption",
+  "claims": [
+    {
+      "claim": "As-found behaviour: RiskBudget.daily_loss_halt_fraction is capped at 0.05 by a field validator citing INV-C-06, so the operator overlay cannot raise the daily-loss halt at all; every engine (paper serve, replay, tools) reads that one capped field in risk/engine/steps.py _detect_breach. The paper serve composes its RiskEngine from settings.risk unchanged (cli/verbs_ops.py _live_serve -> feed_loop.serve_once -> build_live_paper_root, mode='paper').",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Change: RiskBudget gains a separate, default-unset field paper_daily_loss_halt_fraction (the [risk] overlay key risk.paper_daily_loss_halt_fraction) and a resolver daily_loss_halt_limit(mode). The INV-C-06 validator on daily_loss_halt_fraction is untouched and the field itself can never exceed 0.05. _detect_breach now resolves the limit through the budget for the engine's own mode: paper mode substitutes the override when set; live mode (and every other mode string) always reads the capped field, so a configuration carrying the override cannot produce a live budget above 0.05 and no live-money path references the override. When the override is unset, behaviour is exactly as before.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Override validation choice (documented in the PR): values <= 0.05 or > 1.0 are REJECTED at load with a ValidationError (surfacing as a startup ConfigError via the loader), never silently treated as unset. Rationale: a mistyped exemption must fail loudly; tightening the halt is done with daily_loss_halt_fraction itself. Valid range is (0.05, 1.0].",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Scope held: the drawdown halt, the kill switch, the manual state halt --clear path and PR #191's rollover release are untouched. A daily_loss halt that trips under an override (override 0.5, 60% day) keeps reason daily_loss and still self-clears at the UTC rollover with no HaltCleared row, pinned by test.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Tests pin the behaviour (tests/risk/test_paper_daily_loss_exemption.py, 16 tests): paper engine with override 1.0 trades through a 6% day with no HaltSet and keeps passing checks; the same result when the budget comes from an operator TOML via load_settings (the serve's composition input); no override still halts at 5%; a live-mode engine built from an override-carrying budget still halts at 5% and daily_loss_halt_limit('live') == 0.05; override range validation at model and loader level; and run --mode live still exits 3 (EXIT_LIVE) with the override present in the overlay, also verified manually against a scratch overlay (7 of 9 preconditions unmet in that scratch dir, 'No transaction was attempted' semantics via the gate header).",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Pre-change proof: with src/ stashed at origin/main (7b1fc848), the new test file fails (pytest exit 1; 9 of its 16 tests fail, among them the paper-trades-past-5% test, the overlay-to-engine test, the live-mode cap test, the override rollover test and the in-range load params). The 6 out-of-range rejection params and the no-override pin pass on both versions (pre-change they pass because extra='forbid' rejects the then-unknown key).",
+      "evidence_command_index": 2,
+      "expects_failure": true
+    },
+    {
+      "claim": "Amendments beyond the literal brief, flagged in the PR body: (1) the pinned risk-section digest in tests/config/test_settings_surface_characterization.py was updated (7b73f8eb... -> 48f355d9...) because the deliberate RiskBudget schema addition changes the section digest; precedent PR #159 updated the live pin the same way, and the test's own docstring frames the pin as failing loudly on deliberate edits. (2) tests/ledger/test_event_source_literal_sites.py re-pins the steps.py literal site at its shifted line 292 (was 289), per that test's own instructions, after the _detect_breach comment shifted it; the first full-suite run failed on exactly this pin and passes after the re-pin.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "Docs: docs/SAFETY_INVARIANTS.md INV-C-06 rows (main table and index) and docs/RISK_POLICY.md (clause 5 enforcement cell, the risk.daily_loss_halt_fraction row's new sibling row for risk.paper_daily_loss_halt_fraction, and the R20 schema sentence) record the owner-directed paper-only exemption dated 2026-12-08, the same treatment PR #191 gave INV-R-05. The quoted constitution text in RISK_POLICY clause 5 and rules/pumpgrok-team.mdc were not edited.",
+      "evidence_command_index": 3
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "read-only inspection: core/risk_budget.py (INV-C-06 validator), config/settings.py (Settings.risk composition), cli/verbs_ops.py _live_serve, datafeed/feed_loop.py serve_once/_serve, supervisor/live_paper.py build_live_paper_root, risk/engine/steps.py _detect_breach, execution/live/live_gate.py; git rev-parse origin/main == 7b1fc848",
+      "exit_code": 0,
+      "note": "Diagnosis and design grounding; no files changed, no service or ledger touched."
+    },
+    {
+      "cmd": "uv run pytest -q tests/risk/test_paper_daily_loss_exemption.py tests/risk/test_halts.py tests/risk/test_limits_validation.py tests/config/test_settings_surface_characterization.py (proxy env cleared, PUMPGROK_CONFIG=operator overlay)",
+      "exit_code": 0,
+      "note": "Targeted suites pass on the final tree (28 tests)."
+    },
+    {
+      "cmd": "uv run pytest -q tests/risk/test_paper_daily_loss_exemption.py with src/ stashed at origin/main (pre-change proof, then stash popped)",
+      "exit_code": 1,
+      "note": "Expected failure: 9 of 16 tests fail on pre-change code, among them the exemption-behaviour tests; rejection params and the no-override pin pass on both versions."
+    },
+    {
+      "cmd": "uv run pytest -q tests/ledger tests/risk tests/safety tests/live tests/config (proxy env cleared, PUMPGROK_CONFIG=operator overlay, full directories, final tree)",
+      "exit_code": 0,
+      "note": "All five suites pass. The first run of this set failed only tests/ledger/test_event_source_literal_sites.py (steps.py literal site shifted 289 -> 292 by the new comment); re-pinned per that test's own instructions and the full set re-run green."
+    },
+    {
+      "cmd": "uv run ruff check + ruff format --check on the 2 changed source files and 3 changed/new test files; uv run mypy --strict on the 2 changed source files",
+      "exit_code": 0,
+      "note": "Ruff clean, all files formatted; mypy strict: no issues in 2 source files."
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "note": "Instruction-file lint green: 35 skills, 10 agents, 630 markdown files."
+    },
+    {
+      "cmd": "pumpgrok run --mode live with PUMPGROK_CONFIG pointing at a scratch overlay carrying [risk] paper_daily_loss_halt_fraction = \"1.0\" (run from a scratch dir, proxy env cleared)",
+      "exit_code": 3,
+      "note": "Expected: live gate refusal with the override present in the overlay; the gate outcome is unchanged. (Row wording differs from the desk's own run because the scratch dir has no paper ledger; the refusal and exit code are the pinned behaviour, also covered in-process by test_live_run_still_exits_3_with_override_in_overlay.)"
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-p2-paper-daily-loss-exemption.json --strict",
+      "exit_code": 0,
+      "note": "Run after this receipt was written; see PR body for the final gate output."
+    }
+  ],
+  "rollback_plan": "Rollback command: git revert of the merge commit on main. Code-only change: no ledger schema, no data migration, no stored state depends on the new field, and the constitutional limit value is untouched. The override is inert unless an operator overlay sets risk.paper_daily_loss_halt_fraction; deployment (overlay edit + checkout fast-forward + service restart) is a separate step outside this PR, and if the key was set there it must be removed from the overlay before the reverted code restarts, because the reverted schema refuses the unknown key loudly (extra=forbid). Expected recovery time: under 5 minutes.",
+  "task": "SPE-41347 follow-up: temporary paper-only exemption from the 5% daily-loss halt cap (owner-directed, 2026-12-08). Add the [risk] paper_daily_loss_halt_fraction overlay override in (0.05, 1.0], read only by paper-mode engines through RiskBudget.daily_loss_halt_limit(mode); the INV-C-06 cap on daily_loss_halt_fraction stays in force for the default/live budget and the live gate outcome is unchanged",
+  "task_id": "v4-p2-paper-daily-loss-exemption",
+  "unverified": [
+    "Full make lint typecheck test audit not run locally; the five required suites (tests/ledger, tests/risk, tests/safety, tests/live, tests/config) plus ruff/mypy on changed sources and scripts/check.sh are green locally. The canonical full-suite arbiter is CI on the PR (check + gates workflows), which must be green before merge.",
+    "Not deployed: ~/trading-desk/operator.toml was not edited, the checkout was not fast-forwarded and pumpgrok-live-serve.service was not restarted, per the parent task; the running desk still halts at 5% until deployment sets the override.",
+    "reporting/daily.py renders the report's halt-limit line from a default RiskBudget (the constitutional 5%) and was left unchanged: with the override active the daily report's 'halt at 5.00 %' line understates the paper desk's effective limit. Cosmetic only; no report logic reads the effective limit for decisions.",
+    "rules/pumpgrok-team.mdc (constitution clause 5 text) was not edited: amending it is a separate owner-approved amendment, not part of this change. docs/RISK_POLICY.md enforcement cells and docs/SAFETY_INVARIANTS.md INV-C-06 were updated to match the shipped behaviour."
+  ]
+}

@@ -202,9 +202,12 @@ class _EngineSteps:
                 "refusing to treat it as zero loss"
             )
         # Integer cross-multiplication: the loss in lamports over the day-start
-        # baseline meets the halt fraction without any float ratio.
+        # baseline meets the halt fraction without any float ratio. The
+        # fraction is mode-resolved on the budget: the paper-only exemption
+        # (paper_daily_loss_halt_fraction) applies in paper mode only, and
+        # live mode always reads the INV-C-06 capped field.
         loss_lamports = day_start - equity
-        limit = Fraction(str(self._budget.daily_loss_halt_fraction))
+        limit = Fraction(str(self._budget.daily_loss_halt_limit(self._mode)))
         drawdown_limit = float(self._budget.drawdown_halt_fraction)
         if loss_lamports * limit.denominator >= day_start * limit.numerator:
             with _suppress_integrity():
