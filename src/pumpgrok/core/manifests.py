@@ -16,6 +16,7 @@ string replace, since names contain underscores).
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -72,9 +73,42 @@ def _grants(entries: list[dict[str, Any]], path: Path) -> list[ToolGrant]:
     return grants
 
 
+#: Parsed manifests by roster content: (file name, sha256 of its bytes) for
+#: the core file and every bot-*.yaml, in load order. Roster files are
+#: configuration read on every replay runtime build; re-parsing the same
+#: bytes on every call is pure repetition, and the content key means a
+#: changed roster is always re-read and re-validated in full.
+_MANIFEST_CACHE: dict[tuple[tuple[str, str], ...], dict[str, BotManifest]] = {}
+
+
+def _roster_key(contracts_dir: Path) -> tuple[tuple[str, str], ...]:
+    """Content key of one roster directory: names plus per-file digests."""
+    paths = [contracts_dir / _CORE_FILE, *sorted(contracts_dir.glob("bot-*.yaml"))]
+    return tuple((path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in paths)
+
+
 def load_bot_manifests(contracts_dir: Path) -> dict[str, BotManifest]:
-    """Load exactly the ten seat manifests, merging _core into allowed_tools."""
+    """Load exactly the ten seat manifests, merging _core into allowed_tools.
+
+    Results are cached in-process by roster content (see _MANIFEST_CACHE);
+    the returned dict is a fresh copy each call, so a caller sorting or
+    filtering it cannot disturb the cache or another caller.
+    """
     contracts_dir = Path(contracts_dir)
+    try:
+        key = _roster_key(contracts_dir)
+    except OSError:
+        key = None
+    if key is not None and key in _MANIFEST_CACHE:
+        return dict(_MANIFEST_CACHE[key])
+    manifests = _load_bot_manifests(contracts_dir)
+    if key is not None:
+        _MANIFEST_CACHE[key] = manifests
+    return dict(manifests)
+
+
+def _load_bot_manifests(contracts_dir: Path) -> dict[str, BotManifest]:
+    """The uncached load: parse and validate every roster file in full."""
     core_doc = _read_doc(contracts_dir / _CORE_FILE)
     core_entries = _tool_entries(core_doc, contracts_dir / _CORE_FILE)
 
