@@ -8,7 +8,8 @@
 # (diffs, receipts, paths); the gate implementations and the suite that checks them never come
 # from the PR.
 #
-# Runners are GitHub-hosted (ubuntu-latest). Pull requests from forks are skipped on every job.
+# Runners are the org self-hosted pool, [self-hosted, muse-vm] (owner-directed
+# migration, 2026-12-08). Pull requests from forks are skipped on every job.
 
 name: Quality Gates
 
@@ -26,7 +27,7 @@ jobs:
     # Pull requests only. A push to main has no head ref, so the acting bot would resolve to
     # "main" and fail attribution before any gate ran.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -182,7 +183,7 @@ jobs:
   gate-self-test:
     # The gates are only trustworthy if they still block what they claim to block.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     steps:
       - uses: actions/checkout@v4
       - name: Use trusted gate code, tests and config from base ref
