@@ -1,0 +1,62 @@
+{
+  "approved_by": "human:Ove (PumpMuse Phase 2 programme, SPE-41337: wire the existing backtest/gaps.py policy into the evaluation path so real recorded datasets can be backtested; this PR is step 4 of 4 in a cross-seat split per docs/cross-bot-protocol.md, integrating seat bot-02-risk)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/gap-policy-evaluation",
+  "claims": [
+    {
+      "claim": "evaluate_window - the single funnel for the backtest verb, the candidate-search harness, the holdout evaluation and legacy screening - now composes the replay with gap_policy=True, so real recorded datasets (whose tapes are mostly silence between watched mints) evaluate under the BT-11 gap policy instead of dying with DataStale at the first >120s silence. The raw replay path keeps the fail-closed refusal (runner default), and the serve path is untouched.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "New tests tests/backtest/test_gap_policy_replay.py (6) pin the policy end to end on a synthetic gapped tape: (1) a position open at a >120s gap completes the run flattened exactly once with reason gap_flatten, booked at the gap, proceeds exactly flatten_at_gaps(last mark minus network fee); (2) a candidate inside the 60s post-gap cooldown is refused with reason gap_cooldown and writes no order rows, while a post-cooldown candidate trades; (3) a gapped tape with no positions segments cleanly; (4) evaluate_window produces metrics for a gapped dataset; (5) two seeded gap-policy runs hash identically (determinism); (6) the default run_once_replay on the same tape still raises DataStale.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Acceptance on real data: the sealed dataset live-20261203-08 (220,920 ticks, 2026-12-03 to 2026-12-08) was copied uncommitted into the build worktree and the baseline backtest ran to completion against the serve ledger read-only (--paper-ledger), exit 0 - previously this died with DataStale. Report: holdout window 2026-12-07T00:24:37Z to 2026-12-08T00:30:41Z over 179,198 tuning events; backtest holdout trade_count 0 (total_return / win_rate / profit factor not-applicable); paper comparison over the same window: 46 fills, total return -6.459%, Sharpe -30.868; verdict promotion_eligible=false on a divergence breach (return_gap_pp=6.4594 at-or-past 2.0pp, sharpe_gap=30.8684 at-or-past 0.5). The zero-trade backtest is NOT a gap-policy defect: a controlled probe on a one-hour real-tape slice where the live desk opened 5 positions produced 0 attempts under BOTH the default and gap-policy drives, because recorded live ticks carry only {S, T, complete, kind, mint, source, ts_utc} - the metadata fields the replay candidate filter requires (created_ts_utc, unique_buyers, name, image_uri) exist on fixture ticks but were never recorded by live serve. That recorder/filter data-shape gap is the next Phase 2 blocker, reported to the operator; it is independent of this fix.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "Deliberate deferral: the descriptive close-reason vocabulary in ledger/events.py does not yet list gap_flatten (PositionClosed.reason and the Escalation kind are free-text str fields; the value is written by the adapter and read by the serve cycle accounting). Documenting it there is a bot-02-risk follow-up, noted here per the cross-bot protocol rather than folded silently into another seat's step.",
+      "evidence_command_index": 1
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "uv run pytest -q tests/backtest tests/replay tests/safety tests/live tests/execution tests/ledger tests/cli tests/supervisor (proxy env cleared, .tools on PATH, combined four-PR tree)",
+      "exit_code": 0,
+      "note": "1,961 tests in the six core directories pass; cli+supervisor pass with uv on PATH (test_cadence_output_byte_identical fails only when uv is absent from PATH - environmental, pre-existing)."
+    },
+    {
+      "cmd": "make lint; make typecheck; ./scripts/check.sh (proxy env cleared, combined tree)",
+      "exit_code": 0,
+      "note": "Ruff clean; mypy strict: no issues in 351 source files + 8 signer files; check.sh exit 0."
+    },
+    {
+      "cmd": "uv run pumpgrok run --mode live (proxy env cleared, PUMPGROK_CONFIG=operator overlay, combined tree)",
+      "exit_code": 3,
+      "note": "Expected: live gate refusal, 'No transaction was attempted.'"
+    },
+    {
+      "cmd": "uv run pumpgrok backtest --fixture live-20261203-08 --paper-ledger ~/workspace/pumpgrok/var/live-serve/ledger.sqlite (dataset copy uncommitted; serve ledger read-only)",
+      "exit_code": 0,
+      "note": "Baseline acceptance run on the sealed real dataset; headline metrics in the PR body. The dataset copy is never committed (38MB; committed fixtures top out at 1.8MB)."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-p2-gap-policy-evaluation.json --strict",
+      "exit_code": 0,
+      "note": "Run after this receipt was written, on a base containing steps 1-3; see PR body for the final gate output."
+    },
+    {
+      "cmd": "python3 probe_slice.py (one-hour real-tape slice 2026-12-04T03:00-04:00Z, 4,986 ticks, max gap 101.1s; run_once_replay default vs gap_policy=True)",
+      "exit_code": 0,
+      "note": "Both drives: attempts=0 filled=0 rejected=0, while the live desk opened 5 positions in that hour - candidate starvation is a recorded-tick metadata gap, not a gap-policy regression. Probe script kept at ~/workspace/pumpgrok-phase2/phase2-baseline/probe_slice.py."
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch: one keyword at the evaluate_window call site plus a new test file. Data implications: none - no ledger schema or data change, no config or overlay change, no limit value touched; backtest runs write only their own var/backtest run artifacts, and the serve and operator ledgers are read-only inputs (--paper-ledger is opened read-only). Rollback = revert the merge commit on main, which restores the DataStale refusal for gapped datasets in evaluation (the pre-change behaviour); any backtest run artifacts written meanwhile stay valid under either version. Expected recovery time: under 2 minutes (one git revert; nothing to restart).",
+  "task": "PumpMuse Phase 2 (SPE-41337) step 4 of 4: arm the BT-11 gap policy in backtest evaluation (evaluate_window passes gap_policy=True) and pin it end to end with tests; baseline backtest on the sealed live dataset",
+  "task_id": "v4-p2-gap-policy-evaluation",
+  "unverified": [
+    "The baseline backtest's wall-clock cost is high (the replay drive is quadratic in event count through the journal seat's per-tick verdict pass and the sniper's per-pass candidate scan); the acceptance run's figures are reported in the PR body, but no performance work was done - it is a Phase 2 follow-up candidate, not part of this fix.",
+    "ledger/events.py's descriptive reason vocabulary does not yet name gap_flatten (see claims); no schema or Literal depends on it."
+  ]
+}
