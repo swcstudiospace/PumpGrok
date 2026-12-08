@@ -1,11 +1,11 @@
 ---
 gsd_state_version: "1.0"
 milestone: v4
-status: Reconciled 2026-11-30 - phases 11-17 complete; phases 18/19 partially landed; remainder owned by PumpMuse v5
-last_updated: "2026-11-30T00:00:00.000Z"
-last_activity: 2026-11-30
-last_activity_desc: Reconciliation against git/GitHub reality: origin/main 053fd57b; Phase 17 closed (PRs #98-#100 merged 2026-11-27); phases 18/19 partially landed via PRs #156-#172; PumpMuse v5 program (Linear SPE-41335) owns the remainder
-state_head: 053fd57bd92cac17b6971d4d1dbd2c06eb3a9e88
+status: Reconciled 2026-12-08 - phases 11-17 complete; Phase 19 complete (19-08 closed by PR #169, Phase 18 changelog by PR #165); Phase 18 remainder owned by PumpMuse v5 Phase 3; v5 audit at .planning/milestones/v5-MILESTONE-AUDIT.md
+last_updated: "2026-12-08T00:00:00.000Z"
+last_activity: 2026-12-08
+last_activity_desc: v5 milestone audit (SPE-41359) against main 1de4e556: PRs #173-#201 landed (OD-04 series, serve resilience, halt fixes, Phase 2 gap policy and recorder metadata); paper run in progress to about 2026-12-30; see .planning/milestones/v5-MILESTONE-AUDIT.md
+state_head: 1de4e556 (merge of PR #201)
 progress:
   total_phases: 14
   completed_phases: 12
@@ -28,10 +28,10 @@ See: .planning/PROJECT.md (v3 section). Core value unchanged: the desk runs auto
 
 ## Current Position
 
-Phase: 18/19 (partially landed; remainder under PumpMuse v5)
-Plan: PumpMuse v5 Phase 0 reconciliation + live-adapter slices (Linear SPE-41341, SPE-41342)
-Status: Phases 11-17 complete on origin/main; phases 18/19 partially landed
-Last activity: 2026-11-30 - Reconciliation of STATE.md, state.json and the ROADMAP progress table against git/GitHub reality (Linear SPE-41341)
+Phase: PumpMuse v5 Phase 5 audit (Phase 19 complete; Phase 18 remainder under v5 Phase 3)
+Plan: v5 milestone audit & cleanup (Linear SPE-41359); observability SPE-41358
+Status: Phases 11-17 complete on origin/main; Phase 19 complete; paper run (v5 Phase 1) in progress; Phase 2 in progress; Phases 3/4 pending gates
+Last activity: 2026-12-08 - v5 milestone audit against main 1de4e556 (PRs #173-#201); full record in .planning/milestones/v5-MILESTONE-AUDIT.md
 
 ## Reconciliation (2026-11-30)
 
