@@ -96,6 +96,45 @@ class _MarksMixin:
             correlation_id=correlation_id,
         )
 
+    async def flatten_at_gap(
+        self,
+        mint: str,
+        *,
+        source: str | None = None,
+        correlation_id: str = "desk",
+    ) -> dict[str, Any] | None:
+        """Force-close the open position at a dataset gap (BT-11 gap policy).
+
+        The value is the last-good value only — the last ledger mark, else the
+        last observed reserves or fill observation — never a price from after
+        the gap and never an invented one. The policy haircut
+        (``backtest.gaps.flatten_at_gaps``, 500 bps) is applied to the exit
+        proceeds, so the close books exactly what the policy says the desk
+        keeps. Returns the PositionClosed row, or None when no position is
+        open or no last-good value exists.
+        """
+        state = self._fold_state()
+        pos = state.positions.get(mint)
+        if pos is None or pos.token_units <= 0:
+            return None
+        valued = self._last_good_value(mint, pos)
+        if valued is None:
+            return None
+        # Deferred: the backtest package imports the supervisor, which imports
+        # this adapter; a module-level import would close the cycle.
+        from pumpgrok.backtest.gaps import flatten_at_gaps  # noqa: PLC0415
+
+        valued = _ExitValue(
+            flatten_at_gaps(valued.proceeds), valued.venue_fee, valued.network_cost, valued.refund
+        )
+        return await self._force_close(
+            mint,
+            reason="gap_flatten",
+            valued=valued,
+            source=source,
+            correlation_id=correlation_id,
+        )
+
     async def check_blind(
         self,
         mint: str,
@@ -573,7 +612,7 @@ class _MarksMixin:
         self,
         mint: str,
         *,
-        reason: Literal["graduated", "blind_flatten", "kill_flatten", "rug_alert"],
+        reason: Literal["graduated", "blind_flatten", "kill_flatten", "rug_alert", "gap_flatten"],
         valued: _ExitValue,
         source: str | None,
         correlation_id: str,
