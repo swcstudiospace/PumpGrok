@@ -1,0 +1,43 @@
+{
+  "task_id": "self-hosted-migration-b-workflows",
+  "task": "Migration phase 2, step B of 3 (owner-directed self-hosted migration, 2026-12-08): move PumpGrok's three CI workflows (ci.yml, gates.yml, security-pr.yml) from ubuntu-latest to the org self-hosted label set [self-hosted, muse-vm], and give the security-pr.yml exceptions job the actions/setup-python step it previously got from the hosted image's ambient python3. Step A (PR #198) admitted the new pin in the guard tests; step C tightens the pin afterwards.",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/self-hosted-ci-migration",
+  "approved_by": "human:Ove (owner-directed self-hosted migration, 2026-12-08; PumpGrok added to the migration list by name)",
+  "commands": [
+    {
+      "cmd": "gh api orgs/swcstudiospace/actions/runners (via the admin gh path on the VPS)",
+      "exit_code": 0,
+      "note": "muse-vm-1 online with labels self-hosted, Linux, X64, muse-vm at migration time."
+    },
+    {
+      "cmd": "python3 yaml.safe_load over the three edited workflow files, printing each job's runs-on and setup-python steps, plus an assertion that the string ubuntu-latest appears in none of them",
+      "exit_code": 0,
+      "note": "10 jobs report runs-on [self-hosted, muse-vm]; setup-python present in check, soak, gates, gate-self-test, semgrep, bandit, dependencies, sbom and exceptions; the secrets job has no setup-python because it runs no Python (gitleaks is a downloaded binary)."
+    }
+  ],
+  "claims": [
+    {
+      "claim": "ci.yml, gates.yml and security-pr.yml declare runs-on [self-hosted, muse-vm] for the ten jobs counted in the step A inventory, and the edited files parse as YAML with no ubuntu-latest string remaining in them.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The exceptions job in security-pr.yml gains an actions/setup-python step pinned to Python 3.12 ahead of its python3 gate step; on the hosted image that python3 came from the image itself.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Scanner and tool pins are untouched by this change: the gitleaks sha256 check, semgrep and bandit pip pins, the trivy action SHA and the cyclonedx-bom uvx pin sit in steps this change does not edit.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Runner choice recorded: muse-vm rather than vps for these jobs, because the desk's Python CI is light and the vps label is reserved for the muse-review gate in the org template; this repo has no muse-review caller.",
+      "evidence_command_index": 0
+    }
+  ],
+  "unverified": [
+    "At receipt-writing time the branch had not yet run; this PR's own workflow runs on muse-vm-1 are the execution proof and are reported in the migration runlog entry.",
+    "The nightly soak job keeps its schedule trigger; its first self-hosted execution is the next scheduled run (cron 17 3 * * *), not this PR.",
+    "The secrets job's gitleaks download assumes outbound network access from the muse-vm runner; the job's run on this PR verifies it."
+  ],
+  "rollback_plan": "git revert of this change's merge commit restores ubuntu-latest in the three workflows and removes the added setup-python step. Workflow-only change: no source, ledger, service or operator configuration depends on it. Expected recovery time: under 5 minutes."
+}
