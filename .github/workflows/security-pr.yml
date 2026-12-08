@@ -19,7 +19,8 @@
 # the gate never runs on main itself. The dependency job audits the uv.lock export,
 # so pyproject.toml and uv.lock changes are covered on every run.
 #
-# Runners are GitHub-hosted (ubuntu-latest). Pull requests from forks are skipped on every job.
+# Runners are the org self-hosted pool, [self-hosted, muse-vm] (owner-directed
+# migration, 2026-12-08). Pull requests from forks are skipped on every job.
 
 name: Security PR Gate
 
@@ -36,7 +37,7 @@ jobs:
   secrets:
     name: Gitleaks (secrets)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     # security-events: write is declared per job, not at the workflow root. It is needed only
     # by the optional code-scanning upload below.
     permissions:
@@ -122,7 +123,7 @@ jobs:
   semgrep:
     name: Semgrep (SAST)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     permissions:
       contents: read
       security-events: write
@@ -200,7 +201,7 @@ jobs:
   bandit:
     name: Bandit (Python SAST)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     permissions:
       contents: read
       security-events: write
@@ -306,7 +307,7 @@ jobs:
   dependencies:
     name: pip-audit / Trivy (SCA)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     permissions:
       contents: read
       security-events: write
@@ -362,7 +363,7 @@ jobs:
   sbom:
     name: CycloneDX SBOM
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     permissions:
       contents: read
     steps:
@@ -394,7 +395,7 @@ jobs:
     # check the table's shape; expiry is checked only by this job, against the runner's real clock.
     name: SEC-005 exceptions gate
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     steps:
       - uses: actions/checkout@v4
 
@@ -407,6 +408,10 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
           git checkout "origin/$BASE_REF" -- ci/security/check_exceptions.py
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: SEC-005 exceptions gate (real clock)
         run: python3 ci/security/check_exceptions.py
