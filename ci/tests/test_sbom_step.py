@@ -37,8 +37,14 @@ def sbom_run(sbom_job: dict) -> str:
     return "\n".join(runs)
 
 
-def test_sbom_job_runs_on_a_github_hosted_runner(sbom_job: dict):
-    assert sbom_job["runs-on"] == "ubuntu-latest"
+# Runner pin, transitional for the owner-directed self-hosted migration (2026-12-08):
+# ubuntu-latest is admitted until the workflow change lands, then the pin tightens to the
+# self-hosted label set alone. Mirrors ALLOWED_RUNNERS in test_security_workflows.py.
+ADMITTED_RUNNERS = ("ubuntu-latest", ["self-hosted", "muse-vm"])
+
+
+def test_sbom_job_runs_on_an_admitted_runner(sbom_job: dict):
+    assert sbom_job["runs-on"] in ADMITTED_RUNNERS
 
 
 def test_sbom_job_skips_fork_pull_requests(sbom_job: dict):
