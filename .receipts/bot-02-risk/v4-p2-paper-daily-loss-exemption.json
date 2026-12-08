@@ -29,7 +29,7 @@
       "expects_failure": true
     },
     {
-      "claim": "Amendments beyond the literal brief, flagged in the PR body: (1) the pinned risk-section digest in tests/config/test_settings_surface_characterization.py was updated (7b73f8eb... -> 48f355d9...) because the deliberate RiskBudget schema addition changes the section digest; precedent PR #159 updated the live pin the same way, and the test's own docstring frames the pin as failing loudly on deliberate edits. (2) tests/ledger/test_event_source_literal_sites.py re-pins the steps.py literal site at its shifted line 292 (was 289), per that test's own instructions, after the _detect_breach comment shifted it; the first full-suite run failed on exactly this pin and passes after the re-pin.",
+      "claim": "Amendments beyond the literal brief, flagged in the PR body: (1) the pinned risk-section digest in tests/config/test_settings_surface_characterization.py was updated (7b73f8eb... -> 48f355d9...) because the deliberate RiskBudget schema addition changes the section digest; precedent PR #159 updated the live pin the same way, and the test's own docstring frames the pin as failing loudly on deliberate edits. (2) tests/ledger/test_event_source_literal_sites.py re-pins the steps.py literal site at its shifted line 292 (was 289), per that test's own instructions, after the _detect_breach comment shifted it; the first full-suite run failed on exactly this pin and passes after the re-pin. (3) tests/cli/test_backtest_verb_characterization.py re-pins filter_settings_hash (ad44f6c3... -> f421c873...) and the derived run_id: the hash covers the risk budget, whose schema gained the field, and a diff of the verb output against the old pin shows the two hash lines are the only lines that moved - the computed report is otherwise byte-identical. The PR's first CI check run failed on this one test only.",
       "evidence_command_index": 3
     },
     {
@@ -77,6 +77,11 @@
       "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-p2-paper-daily-loss-exemption.json --strict",
       "exit_code": 0,
       "note": "Run after this receipt was written; see PR body for the final gate output."
+    },
+    {
+      "cmd": "gh pr checks 192 (CI on PR #192, first run: check job)",
+      "exit_code": 1,
+      "note": "Expected-then-fixed: the check job failed on exactly one test, tests/cli/test_backtest_verb_characterization.py::test_backtest_smoke_10m_report_is_pinned_verbatim (the filter_settings_hash / run_id re-pin, claim 6 item 3); gates, gate-self-test and the security jobs passed. Pin updated and CI re-run; see PR for the final green run."
     }
   ],
   "rollback_plan": "Rollback command: git revert of the merge commit on main. Code-only change: no ledger schema, no data migration, no stored state depends on the new field, and the constitutional limit value is untouched. The override is inert unless an operator overlay sets risk.paper_daily_loss_halt_fraction; deployment (overlay edit + checkout fast-forward + service restart) is a separate step outside this PR, and if the key was set there it must be removed from the overlay before the reverted code restarts, because the reverted schema refuses the unknown key loudly (extra=forbid). Expected recovery time: under 5 minutes.",
