@@ -101,6 +101,13 @@ class _ReplayTrading:
     candidates: Sequence[CandidateVerdict]
     attempts: list[ReplayTrade] = field(default_factory=list)
     attempted: set[int] = field(default_factory=set)
+    #: Sniper scan position: the first candidate not yet reached, and the
+    #: candidates list it indexes. Candidates are in recorded order with
+    #: non-decreasing stamps (the dataset loader enforces it) and the replay
+    #: clock never moves backwards, so a candidate the scan has passed can
+    #: never become due later; a replaced candidates list restarts the scan.
+    scan_cursor: int = 0
+    scan_candidates: Sequence[CandidateVerdict] | None = None
     exit_place: Tool | None = None
     exits: ExitRules | None = None
     refresh_marks: Callable[[], Awaitable[None]] | None = None

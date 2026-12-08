@@ -102,7 +102,7 @@ async def _replay_exit(
     ctx: SeatContext, *, store: LedgerStore, trading: _ReplayTrading | None
 ) -> dict[str, Any]:
     """Exit seat: count opens, then run one rule pass with a trading wiring."""
-    opened = [e for e in store.read(limit=None) if e.get("type") == "PositionOpened"]
+    opened = store.read(types=["PositionOpened"], limit=None)
     if trading is None or ctx.observe_only:
         return {"open": len(opened), "rule_sells": 0}
     sold = await _run_exit_rules(trading)
@@ -139,10 +139,21 @@ async def _replay_journal(
     trading: _ReplayTrading | None,
     dataset_events: list[dict[str, Any]],
     filter_cfg: Any,
+    decision_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Journal seat: refresh marks, then fold the replay decision (read-only)."""
+    """Journal seat: refresh marks, then fold the replay decision (read-only).
+
+    The decision is a pure function of the dataset events and the filter
+    settings, both fixed for one cycles wiring, so a supplied cache folds
+    it once and every later pass reuses the identical verdict.
+    """
     await _replay_mark_open(trading)
-    decision = decide_replay(list(dataset_events), filter_cfg)
+    if decision_cache is None:
+        decision = decide_replay(list(dataset_events), filter_cfg)
+    else:
+        if "decision" not in decision_cache:
+            decision_cache["decision"] = decide_replay(list(dataset_events), filter_cfg)
+        decision = decision_cache["decision"]
     return {"decision": decision.decision, "reason": decision.reason}
 
 
@@ -195,5 +206,6 @@ def _replay_cycles(
             trading=trading,
             dataset_events=dataset_events,
             filter_cfg=filter_cfg,
+            decision_cache={},
         ),
     }

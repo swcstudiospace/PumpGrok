@@ -44,7 +44,7 @@ from pumpgrok.engine.models import PRICE_SCALE, ExitPosition
 from pumpgrok.engine.watcher import PositionWatcher
 from pumpgrok.execution.curve_math import spot
 from pumpgrok.execution.deposits import position_deposits_by_seq
-from pumpgrok.ledger.reducer import initial_state, reduce
+from pumpgrok.ledger.reducer import LedgerState, initial_state, reduce
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.ledger.ticket_refs import load_refs
 from pumpgrok.replay.clock import Clock, parse_ts_utc
@@ -118,6 +118,17 @@ class LedgerExitBook:
     _sold_tickets: set[str] = field(default_factory=set)
     #: Tickets whose strategy sell is pending: placed, with no fill or rejection yet.
     _strategy_pending: set[str] = field(default_factory=set)
+    #: Incremental fold cache for ``sync``: the store folded, the folded
+    #: state, the seq it is folded through, and the sell tracking folded
+    #: alongside it. The ledger is append-only and the fold is sequential,
+    #: so folding only the rows appended since the last sync rebuilds the
+    #: identical book; a different store or a shrunken ledger restarts it.
+    _fold_store: LedgerStore | None = None
+    _fold_state: LedgerState | None = None
+    _fold_seq: int = 0
+    _fold_opened_seq: dict[str, int] = field(default_factory=dict)
+    _fold_sells: dict[str, str] = field(default_factory=dict)
+    _fold_settled: set[str] = field(default_factory=set)
 
     @property
     def positions(self) -> dict[str, ExitPosition]:
@@ -180,16 +191,28 @@ class LedgerExitBook:
         exit check runs. Entry, amount, opening time and ticket are refreshed
         from the ledger on every pass.
         """
-        deposits = position_deposits_by_seq(store)
-        state = initial_state(source="replay", initial_equity_lamports=0, day_utc="")
-        opened_seq: dict[str, int] = {}
-        sells: dict[str, str] = {}
-        settled: set[str] = set()
-        for event in store.read(limit=None):
-            if event["type"] == "PositionOpened":
-                opened_seq[str(event["payload"]["mint"])] = int(event["seq"])
-            state = reduce(state, event, deposits)
-            _track_sell(event, sells, settled)
+        count = store.count()
+        if self._fold_store is not store or self._fold_state is None or count < self._fold_seq:
+            self._fold_store = store
+            self._fold_state = initial_state(source="replay", initial_equity_lamports=0, day_utc="")
+            self._fold_seq = 0
+            self._fold_opened_seq = {}
+            self._fold_sells = {}
+            self._fold_settled = set()
+        if count > self._fold_seq:
+            deposits = position_deposits_by_seq(store)
+            state = self._fold_state
+            for event in store.read(since_seq=self._fold_seq + 1, limit=None):
+                if event["type"] == "PositionOpened":
+                    self._fold_opened_seq[str(event["payload"]["mint"])] = int(event["seq"])
+                state = reduce(state, event, deposits)
+                _track_sell(event, self._fold_sells, self._fold_settled)
+                self._fold_seq = int(event["seq"])
+            self._fold_state = state
+        state = self._fold_state
+        opened_seq = self._fold_opened_seq
+        sells = self._fold_sells
+        settled = self._fold_settled
         refs = load_refs(store)
         self._strategy_pending = {
             ticket for order, ticket in sells.items() if order not in settled and ticket in refs
