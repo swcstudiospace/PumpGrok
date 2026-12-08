@@ -20,7 +20,7 @@
       "evidence_command_index": 1
     },
     {
-      "claim": "The drive carries its own tests in this PR: tests/supervisor/test_gap_policy_drive.py (4 tests) pins the flatten-at-gap booking with the exact haircut amount, the cooldown refusal and post-cooldown placement, clean segmentation of a quiet tape, and the default drive's DataStale refusal - all through run_once_replay at the supervisor layer. (First CI run of this PR failed only the coverage floor, total 89 < 90, because the armed drive was exercised by no test on this branch; these tests are the fix.)",
+      "claim": "The drive carries its own tests in this PR: tests/desk/test_gap_policy_drive.py (4 tests) pins the flatten-at-gap booking with the exact haircut amount, the cooldown refusal and post-cooldown placement, clean segmentation of a quiet tape, and the default drive's DataStale refusal - all through run_once_replay at the supervisor layer. (First CI run of this PR failed only the coverage floor, total 89 < 90, because the armed drive was exercised by no test on this branch; these tests are the fix.)",
       "evidence_command_index": 1
     }
   ],
@@ -41,7 +41,7 @@
       "note": "Run after this receipt was written, on a base that already contains steps 1-2 of the split; see PR body for the final gate output."
     },
     {
-      "cmd": "uv run pytest -q tests/supervisor/test_gap_policy_drive.py (proxy env cleared)",
+      "cmd": "uv run pytest -q tests/desk/test_gap_policy_drive.py (proxy env cleared)",
       "exit_code": 0,
       "note": "4 tests pass on this branch's tree."
     }
