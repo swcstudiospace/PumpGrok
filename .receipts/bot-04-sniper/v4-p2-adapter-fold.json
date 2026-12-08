@@ -1,0 +1,53 @@
+{
+  "approved_by": "bot-02-risk (integrating seat, PumpMuse Phase 2 evaluation-performance programme)",
+  "bot": "bot-04-sniper",
+  "branch": "bot-04-sniper/phase2-adapter-fold",
+  "claims": [
+    {
+      "claim": "PaperAdapter ledger reads (_fold_state and every caller: marks, buy, sell, positions) return states identical to the from-genesis full fold, including across a genesis-day rollover, because the incremental fold is keyed by the exact genesis inputs (source, initial equity, genesis day).",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The adapter no longer re-folds the whole ledger on every read: each _fold_state call folds only rows appended since the previous call on that adapter instance.",
+      "evidence_command_index": 0
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "python -m pytest -q tests/execution tests/ledger/test_fold_cache.py -p no:cacheprovider",
+      "exit_code": 0,
+      "note": "Run on this branch (stacked on bot-02-risk/phase2-fold-cache, which supplies ledger/fold_cache.py) with proxy env cleared and uv on PATH."
+    },
+    {
+      "cmd": "python -m ruff check src/pumpgrok/execution/paper_adapter/adapter.py",
+      "exit_code": 0,
+      "note": "ruff check and ruff format --check clean on the changed file."
+    },
+    {
+      "cmd": "python -m mypy --strict src/pumpgrok/execution/paper_adapter/adapter.py",
+      "exit_code": 0,
+      "note": "mypy --strict: no issues."
+    },
+    {
+      "cmd": "evaluate_window over tests/fixtures/replay/live-20261203-08 slices and pumpgrok backtest --fixture soak-3d, before (origin/main) vs after (combined three-part tree)",
+      "exit_code": 0,
+      "note": "Byte-identical outputs: slice ledger_events_hash abce721e230e5689e49b6931b41ef9a0c967d5859e86b79841b919f767a61757 (ticks 0-3000) and e1628a85ea25727dba2fbb268b81811dabcdcea33d12310cc8f7666c80833144 (ticks 10000-20000); soak-3d report sha256 a9c515d9720aa04853da8fe94691bb04c85a639124c9584e7a0a9a3ad89c4317 both sides."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-04-sniper --base bot-02-risk/phase2-fold-cache --receipt .receipts/bot-04-sniper/v4-p2-adapter-fold.json",
+      "exit_code": 0,
+      "note": "Gates G-1..G-8 green locally on this branch (base is the stacked fold-cache branch)."
+    }
+  ],
+  "rollback_plan": {
+    "command": "git revert of this PR's merge commit on main",
+    "data_implications": "none: no schema, ledger format or fixture change; outputs are byte-identical, so reverting restores only the slower code path",
+    "recovery_time": "minutes (single merge-commit revert; no data migration)"
+  },
+  "task": "Phase 2 evaluation performance, part 3 of 3 (SNIPER-owned execution paths): PaperAdapter._fold_state re-folded the whole ledger on every read (marks refresh before every risk check and order, position/cash reads, buy and sell paths). It now folds through ledger.fold_cache.IncrementalFold (part 1, bot-02-risk) with the identical genesis - source, initial equity from the ledger meta or budget, and the current day - and the genesis key makes a day rollover refold from genesis exactly as a fresh full fold would. No semantic change.",
+  "task_id": "v4-p2-adapter-fold",
+  "unverified": [
+    "This branch is stacked on bot-02-risk/phase2-fold-cache and must merge after it; its PR base is that branch until part 1 lands, then it retargets to main.",
+    "CI on the pull request itself is the remaining verification; local runs used the phase2 clone venv with PYTHONPATH pointed at this branch."
+  ]
+}
