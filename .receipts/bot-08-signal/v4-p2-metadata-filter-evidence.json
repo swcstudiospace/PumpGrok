@@ -1,0 +1,81 @@
+{
+  "approved_by": "human:Ove (PumpMuse Phase 2 programme, SPE-41337: recorder metadata fix, step 1 of 2)",
+  "bot": "bot-08-signal",
+  "branch": "bot-08-signal/metadata-filter-evidence",
+  "claims": [
+    {
+      "claim": "Token.has_metadata credits a name plus either metadata pointer (image_uri or metadata_uri); a name with no pointer, or a pointer with no name, still fails closed with no_metadata.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The two new behaviour tests fail on origin/main sources, proving this change (not test drift) is what makes PumpPortal-shaped evidence pass the filter.",
+      "evidence_command_index": 1,
+      "expects_failure": true
+    },
+    {
+      "claim": "Vendor-shaped ticks carrying image_uri and historical metadata-less ticks behave exactly as before; the characterization pins are untouched and green.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The affected suites (engine, characterization, backtest, replay, desk, safety, live) pass with no regression.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Ruff lint/format and mypy --strict over the whole src tree are clean.",
+      "evidence_command_index": 4
+    },
+    {
+      "claim": "Live mode still refuses with exit 3; no live behaviour changed.",
+      "evidence_command_index": 6,
+      "expects_failure": true
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "uv run python -m pytest -q tests/engine/test_pipeline_metadata.py tests/characterization/test_pipeline.py",
+      "exit_code": 0,
+      "note": "19 passed: the 5 new metadata-evidence tests plus the 14 historical characterization pins (bare tick still no_metadata, fixture-shaped tick still passes)."
+    },
+    {
+      "cmd": "git stash push -- src/ && uv run python -m pytest -q tests/engine/test_pipeline_metadata.py; git stash pop",
+      "exit_code": 1,
+      "note": "Pre-change proof: with src/ at origin/main the two behaviour tests fail (portal-shaped tick dies no_metadata) while the three fail-closed pins pass on both versions; stash popped, tree restored."
+    },
+    {
+      "cmd": "uv run python -m pytest -q tests/engine tests/characterization tests/backtest tests/replay tests/desk tests/safety tests/live -p no:cacheprovider",
+      "exit_code": 0,
+      "note": "Full affected-directory suites pass (pytest exit 0) in a clean environment: no PUMPGROK_CONFIG overlay, uv on PATH. Under the operator overlay (PUMPGROK_CONFIG=$HOME/trading-desk/operator.toml) two replay tests fail identically on origin/main and on this branch, for environment reasons proven individually: test_negative_control_budget_too_small shells out to uv (passes with uv on PATH) and test_zero_daily_loss_fraction_halts_and_the_run_exits_0 cannot fire while the overlay sets the paper daily-loss halt fraction to 1.0 (passes without the overlay). Neither is affected by this change."
+    },
+    {
+      "cmd": "make lint",
+      "exit_code": 0,
+      "note": "ruff check . and ruff format --check . clean (1599 files already formatted), service lint clean."
+    },
+    {
+      "cmd": "make typecheck",
+      "exit_code": 0,
+      "note": "mypy --strict: no issues in 351 src files and 8 service files."
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "note": "Repository structure healthy: 35 skills, 10 agents, 630 markdown files checked."
+    },
+    {
+      "cmd": "PUMPGROK_CONFIG=$HOME/trading-desk/operator.toml uv run pumpgrok run --mode live",
+      "exit_code": 3,
+      "note": "Live refusal intact; no transaction attempted. The live trading path does not consult this gate and is behaviourally unchanged."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-08-signal --base origin/main --receipt .receipts/bot-08-signal/v4-p2-metadata-filter-evidence.json --strict",
+      "exit_code": 0
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch: one property in engine/models.py, one field mapping in engine/pipeline.py, plus a new test file. Data implications: none - no ledger schema or data change, no config or overlay change, no limit value touched; recordings and datasets are neither written nor migrated by this change (the recorder seam that persists metadata_uri is the companion bot-02-risk change). Rollback = revert the merge commit on main (git revert <merge-commit>), which restores the pre-change filter that required image_uri, so portal-shaped recordings fail closed with no_metadata exactly as before. Expected recovery time: under 2 minutes (one git revert; nothing to restart, no service is touched by this change).",
+  "task": "PumpMuse Phase 2, step 1 of 2: the replay candidate filter required name + image_uri, but the desk's own PumpPortal stream never delivers an image URL (46,020 recorded frames scanned: zero image/image_uri keys; create payloads carry name, symbol and uri). tick_to_candidate now maps a tick's metadata_uri onto Token, and Token.has_metadata credits a name plus either pointer, fail-closed in both directions. The recorder seam that persists metadata_uri is step 2 (bot-02-risk).",
+  "task_id": "v4-p2-metadata-filter-evidence",
+  "unverified": [
+    "The full-repo pytest suite was not run locally; CI runs the complete suite on the PR and all checks must be green before merge.",
+    "The end-to-end path (recording through the fixed recorder -> gap-policy replay -> candidate attempts) is proven by the companion bot-02-risk PR's tests, not by this PR alone."
+  ]
+}

@@ -9,11 +9,14 @@ Approval and placement happen downstream: the risk engine and PaperAdapter
 decide each BUY candidate in the supervisor's sniper seat.
 
 Tick-to-candidate adapter: a tick carries only the evidence it records.
-``name`` and ``image_uri`` give metadata, ``created_ts_utc`` gives the age,
-``unique_buyers`` gives buyer evidence, and ``S`` (curve reserves, lamports)
-gives curve progress. An absent field stays absent and fails closed at the
-matching gate: no name is invented, no buyer count is assumed. Nothing is
-bypassed, so the note text never has to say which gates were skipped.
+``name`` plus a metadata pointer (``image_uri`` on vendor-shaped ticks,
+``metadata_uri`` on ticks recorded from the desk's PumpPortal stream, which
+delivers the metadata document's URI and never an image URL) give metadata,
+``created_ts_utc`` gives the age, ``unique_buyers`` gives buyer evidence, and
+``S`` (curve reserves, lamports) gives curve progress. An absent field stays
+absent and fails closed at the matching gate: no name is invented, no buyer
+count is assumed. Nothing is bypassed, so the note text never has to say
+which gates were skipped.
 """
 
 from __future__ import annotations
@@ -108,6 +111,7 @@ def tick_to_candidate(event: Mapping[str, Any]) -> Token:
         mint=mint,
         name=_text(event.get("name")),
         image_uri=_text(event.get("image_uri")),
+        metadata_uri=_text(event.get("metadata_uri")),
         created_timestamp=_created_epoch(event.get("created_ts_utc")),
         unique_buyers=_count(event.get("unique_buyers")),
         curve_progress=curve_progress,
