@@ -1,7 +1,8 @@
 # CI: the canonical commands from the Makefile (make check: lint, typecheck, test, audit, drift).
 #
 # uv is installed through pip at the version that wrote uv.lock (0.13.4), so the lockfile is
-# honoured exactly. Runners are GitHub-hosted (ubuntu-latest). Pull requests from forks are
+# honoured exactly. Runners are the org self-hosted pool, [self-hosted, muse-vm] (owner-directed
+# migration, 2026-12-08). Pull requests from forks are
 # skipped on every job.
 #
 # The nightly schedule runs the slow soak suite only. PUMPGROK_REQUIRE_SOAK=1 makes
@@ -29,7 +30,7 @@ concurrency:
 jobs:
   check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     steps:
       - uses: actions/checkout@v4
 
@@ -65,7 +66,7 @@ jobs:
 
   soak:
     name: Nightly slow soak
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, muse-vm]
     if: github.event_name == 'schedule'
     steps:
       - uses: actions/checkout@v4
