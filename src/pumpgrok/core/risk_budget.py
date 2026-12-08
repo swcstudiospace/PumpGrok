@@ -26,6 +26,14 @@ class RiskBudget(BaseModel):
     and when set it must lie in (0.05, 1.0]. It never widens
     `daily_loss_halt_fraction` itself; :meth:`daily_loss_halt_limit` reads
     it only for paper-mode engines.
+
+    `paper_drawdown_halt_fraction` is the matching exemption for the
+    drawdown halt (owner-directed, 2026-12-08): unset by default, and when
+    set it must lie in (0.15, 1.0], so it can only widen the standard 0.15
+    halt, never tighten it. `drawdown_halt_fraction` itself carries no
+    invariant cap (INV-R-06 states the trip rule, not a config floor);
+    :meth:`drawdown_halt_limit` reads the override only for paper-mode
+    engines.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -35,6 +43,7 @@ class RiskBudget(BaseModel):
     daily_loss_halt_fraction: Decimal = Field(default=Decimal("0.05"), ge=0, le=1)
     paper_daily_loss_halt_fraction: Decimal | None = Field(default=None)
     drawdown_halt_fraction: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
+    paper_drawdown_halt_fraction: Decimal | None = Field(default=None)
     max_open_positions: int = Field(default=3, ge=0)
     max_trades_per_day: int = Field(default=20, ge=0)
     liquidity_floor_multiple: int = Field(default=10, ge=1)
@@ -63,6 +72,22 @@ class RiskBudget(BaseModel):
             )
         return v
 
+    @field_validator("paper_drawdown_halt_fraction")
+    @classmethod
+    def _validate_paper_drawdown_override(cls, v: Decimal | None) -> Decimal | None:
+        # Same shape as the daily-loss exemption: the override exists only
+        # to widen the paper halt, never to tighten it by accident. The
+        # standard drawdown halt is 0.15 (INV-R-06); a value at or below it
+        # belongs in drawdown_halt_fraction itself, and anything above 1.0
+        # is meaningless. Out-of-range values are refused at load (fail
+        # fast) rather than silently ignored.
+        if v is not None and not Decimal("0.15") < v <= Decimal("1.0"):
+            raise ValueError(
+                f"paper_drawdown_halt_fraction {v} is outside the paper exemption "
+                "range (0.15, 1.0]; use drawdown_halt_fraction to lower the halt"
+            )
+        return v
+
     def daily_loss_halt_limit(self, mode: str) -> Decimal:
         """Effective daily-loss halt fraction for an engine running in ``mode``.
 
@@ -77,6 +102,22 @@ class RiskBudget(BaseModel):
         if mode == "paper" and self.paper_daily_loss_halt_fraction is not None:
             return self.paper_daily_loss_halt_fraction
         return self.daily_loss_halt_fraction
+
+    def drawdown_halt_limit(self, mode: str) -> Decimal:
+        """Effective drawdown halt fraction for an engine running in ``mode``.
+
+        ``drawdown_halt_fraction`` carries no invariant cap (INV-R-06 states
+        the trip rule, not a config floor), and this resolver never widens
+        it for live: the owner-directed paper exemption (2026-12-08,
+        temporary, for the paper window only) substitutes
+        ``paper_drawdown_halt_fraction`` when it is set AND ``mode`` is
+        ``"paper"``. Any other mode reads the configured field, so a
+        configuration carrying the override cannot change a live engine's
+        drawdown halt.
+        """
+        if mode == "paper" and self.paper_drawdown_halt_fraction is not None:
+            return self.paper_drawdown_halt_fraction
+        return self.drawdown_halt_fraction
 
     @property
     def paper_equity_lamports(self) -> int:
