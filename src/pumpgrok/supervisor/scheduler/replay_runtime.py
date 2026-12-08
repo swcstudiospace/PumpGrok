@@ -38,6 +38,7 @@ from pumpgrok.tools.exec.place import build_place_tool
 from pumpgrok.tools.risk.kill_switch import build_kill_switch_tool
 
 if TYPE_CHECKING:
+    from pumpgrok.supervisor.exit_rules import RuleSell
     from pumpgrok.upgrade.params import ParamSet
 
 log = logging.getLogger("pumpgrok.supervisor.scheduler")
@@ -104,6 +105,13 @@ class _ReplayTrading:
     exits: ExitRules | None = None
     refresh_marks: Callable[[], Awaitable[None]] | None = None
     store: LedgerStore | None = None
+    #: Dataset gap windows ``(last pre-gap stamp, first post-gap stamp)`` from
+    #: ``backtest.gaps.segment_dataset``: entries inside a window or its
+    #: cooldown are refused, and open positions are flattened at the window.
+    gap_windows: tuple[tuple[float, float], ...] = ()
+    #: Flatten every open position at a gap crossing (BT-11); None off the
+    #: gap-policy composition, where gaps fail the run instead.
+    gap_flatten: Callable[[], Awaitable[list[RuleSell]]] | None = None
 
 
 def _fill_payload_for(

@@ -6,6 +6,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from pumpgrok.backtest.gaps import entries_allowed, segment_dataset
 from pumpgrok.core.ids import CorrelationId, bind_correlation
 from pumpgrok.core.side_effect import SideEffect
 from pumpgrok.engine.pipeline import BUY
@@ -22,6 +23,7 @@ from pumpgrok.supervisor.scheduler.replay_runtime import (
     _await_order,
     _replay_trade,
     _ReplayTrading,
+    dataset_stamps,
 )
 from pumpgrok.supervisor.scheduler.supervisor import rollover_key
 
@@ -41,6 +43,21 @@ async def _place_candidates(trading: _ReplayTrading) -> dict[str, Any]:
         if candidate.ts > trading.clock.now():
             continue  # the recording has not reached this candidate yet
         trading.attempted.add(index)
+        if trading.gap_windows and not entries_allowed(candidate.ts, trading.gap_windows):
+            # BT-11 gap policy: no entries during a gap or its cooldown. The
+            # attempt is recorded as refused and never reaches the place tool,
+            # so no order rows are written for it.
+            trading.attempts.append(
+                _replay_trade(
+                    trading.store,
+                    side="buy",
+                    mint=candidate.token.mint,
+                    outcome="rejected",
+                    reason="gap_cooldown",
+                    decision_id=trading.ids.ulid(),
+                )
+            )
+            continue
         if trading.refresh_marks is not None:
             await trading.refresh_marks()
         mint = candidate.token.mint
@@ -84,8 +101,11 @@ def _check_cycle_rows(rows: Sequence[Mapping[str, Any]]) -> None:
                 raise RuntimeError("replay seat cycles wrote an unkeyed DailyRollover")
         elif row_type in TRADE_ROW_TYPES or row_type in RISK_ROW_TYPES:
             continue
-        elif row_type == "Escalation" and (row.get("payload") or {}).get("kind") == "graduated":
-            continue  # the exit seat closed a graduated position (exit_rules._close_graduated)
+        elif row_type == "Escalation" and (row.get("payload") or {}).get("kind") in (
+            "graduated",
+            "gap_flatten",
+        ):
+            continue  # the exit seat closed a graduated or gap-flattened position
         else:
             raise RuntimeError(f"replay seat cycles wrote an unexpected {row_type} row")
 
@@ -194,6 +214,23 @@ def _replay_trading(runtime: ReplayRuntime) -> _ReplayTrading:
             )
         return row
 
+    async def flatten_gap(mint: str) -> dict[str, Any] | None:
+        """Flatten one position at a dataset gap (BT-11); book it as a trade."""
+        with bind_seat(EXIT_SEAT):
+            row = await runtime.adapter.flatten_at_gap(mint, source="replay")
+        if row is not None:
+            trading.attempts.append(
+                _replay_trade(
+                    trading.store,
+                    side="sell",
+                    mint=mint,
+                    outcome="filled",
+                    reason="ok",
+                    rule="gap_flatten",
+                )
+            )
+        return row
+
     trading.exits = ExitRules(
         store=runtime.store,
         curves=runtime.curves,
@@ -201,5 +238,29 @@ def _replay_trading(runtime: ReplayRuntime) -> _ReplayTrading:
         clock=runtime.clock,
         place_sell=place_sell,
         graduate=close_graduated,
+        gap_flatten=flatten_gap,
     )
     return trading
+
+
+def _apply_gap_policy(trading: _ReplayTrading, dataset: Any) -> None:
+    """Arm the BT-11 gap policy on one replay trading wiring (evaluation only).
+
+    Sets the gap windows the sniper's entry cooldown reads and the flatten the
+    segmented timeline drive calls at each gap crossing. Called only by
+    ``run_once_replay(gap_policy=True)``: the default replay keeps the
+    mark-staleness model (a silent held mint goes stale, it is not silently
+    flattened), and the serve path never arms it.
+    """
+    segments = segment_dataset(dataset_stamps(dataset))
+    trading.gap_windows = tuple(
+        (segments[index].end_ts, segments[index + 1].start_ts) for index in range(len(segments) - 1)
+    )
+
+    async def flatten_open_at_gap() -> list[RuleSell]:
+        """Flatten every open position at a gap crossing, through the exit book."""
+        if trading.exits is None:
+            return []
+        return await trading.exits.flatten_at_gap()
+
+    trading.gap_flatten = flatten_open_at_gap

@@ -11,6 +11,10 @@ A sell that raises is recorded with status ``error``; the pass goes on to the la
 A position whose curve has completed (graduated) cannot take an ordinary order, so
 it is closed first, at its last pre-graduation reserves, with reason ``graduated``.
 
+A position open when the recorded timeline crosses a dataset gap is never carried
+across it: ``flatten_at_gap`` force-closes it through the adapter's gap flatten
+(last observed value, policy haircut), with reason ``gap_flatten`` (BT-11).
+
 A position is identified by its opening ``PositionOpened`` sequence, not only its
 mint. A re-entry in the same mint therefore starts a new position with a fresh entry
 and peak; it never inherits the peak of the trade it replaced.
@@ -46,7 +50,7 @@ from pumpgrok.ledger.ticket_refs import load_refs
 from pumpgrok.replay.clock import Clock, parse_ts_utc
 from pumpgrok.replay.sources import FixtureCurveSource
 
-__all__ = ["ExitRules", "GraduateClose", "LedgerExitBook", "PlaceSell", "RuleSell"]
+__all__ = ["ExitRules", "GapFlatten", "GraduateClose", "LedgerExitBook", "PlaceSell", "RuleSell"]
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +59,9 @@ PlaceSell = Callable[[str, str, int, str], Awaitable[dict[str, Any]]]
 
 #: ``(mint, last_s, last_t)`` -> the PositionClosed row, or None when no position is open.
 GraduateClose = Callable[[str, int, int], Awaitable[dict[str, Any] | None]]
+
+#: ``(mint)`` -> the PositionClosed row, or None when no position is open.
+GapFlatten = Callable[[str], Awaitable[dict[str, Any] | None]]
 
 
 def _scaled_price(lamports_per_token: Decimal) -> int:
@@ -228,11 +235,13 @@ class ExitRules:
         clock: Clock,
         place_sell: PlaceSell,
         graduate: GraduateClose | None = None,
+        gap_flatten: GapFlatten | None = None,
     ) -> None:
         self._store = store
         self._curves = curves
         self._place_sell = place_sell
         self._graduate = graduate
+        self._gap_flatten = gap_flatten
         self._book = LedgerExitBook(exits)
         self._sold: list[RuleSell] = []
         self._watcher = PositionWatcher(self._book, self._price, self._sell, clock)
@@ -324,6 +333,42 @@ class ExitRules:
         """Whether any open paper position is held right now (reads the ledger, no sells)."""
         self._book.sync(self._store)
         return bool(self._book.positions)
+
+    async def flatten_at_gap(self) -> list[RuleSell]:
+        """Force-close every open position at the gap (BT-11 gap policy).
+
+        Called by the replay composition when the recorded timeline crosses a
+        silence beyond the gap threshold: no position is carried across a gap.
+        Each close goes through the injected adapter flatten, which values the
+        position at its last observed price with the policy haircut. Without
+        an injected flatten this is a no-op, so non-replay callers are
+        unchanged. Returns the closes it booked.
+        """
+        if self._gap_flatten is None:
+            return []
+        self._book.sync(self._store)
+        sold: list[RuleSell] = []
+        try:
+            for mint in list(self._book.positions):
+                ticket = self._book.ticket(mint)
+                if not self._book.claim_ticket(ticket):
+                    continue
+                try:
+                    row = await self._gap_flatten(mint)
+                except Exception as exc:
+                    # One failing close must not end the pass: later positions are still closed.
+                    name = type(exc).__name__
+                    log.warning("gap flatten of %s failed: %s", mint[:8], name)
+                    self._book.release_ticket(ticket)
+                    sold.append(
+                        RuleSell(mint=mint, rule="gap_flatten", status="error", reason=name)
+                    )
+                    continue
+                if row is not None:
+                    sold.append(RuleSell(mint=mint, rule="gap_flatten", status="filled", reason=""))
+        finally:
+            self._book.sync(self._store)
+        return sold
 
     async def check(self, now: float) -> list[RuleSell]:
         """One pass over the open positions at ``now``; returns the sells it placed."""
