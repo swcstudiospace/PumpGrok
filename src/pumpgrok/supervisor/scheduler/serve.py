@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pumpgrok.backtest.gaps import segment_dataset
 from pumpgrok.config.settings import ExitsSettings
 from pumpgrok.core.ids import Clock
 from pumpgrok.core.risk_budget import RiskBudget
@@ -28,7 +29,11 @@ from pumpgrok.supervisor.health import HealthServer
 from pumpgrok.supervisor.lifecycle import install_signal_handlers, shutdown
 from pumpgrok.supervisor.metrics import Metrics
 from pumpgrok.supervisor.scheduler.degraded import DegradedState, fold_latches, kill_switch_engaged
-from pumpgrok.supervisor.scheduler.orders import _check_cycle_rows, _replay_trading
+from pumpgrok.supervisor.scheduler.orders import (
+    _apply_gap_policy,
+    _check_cycle_rows,
+    _replay_trading,
+)
 from pumpgrok.supervisor.scheduler.replay_cycles import _replay_cycles
 from pumpgrok.supervisor.scheduler.replay_runtime import (
     FIXTURE_SEAT_CADENCES,
@@ -58,6 +63,7 @@ def run_once_replay(
     limits: EngineLimits | None = None,
     active_set: ParamSet | None = None,
     wake_mode: str = "cadence",
+    gap_policy: bool = False,
 ) -> ReplayResult:
     """AUTO-006: replay verdict, then one full recorded timeline, offline.
 
@@ -68,9 +74,24 @@ def run_once_replay(
     exit seat sells through their granted ``exec.place``, so risk and PaperAdapter approve
     or veto each order. The result lists each attempt, the final ledger sequence, and the
     hash of the completed, verified chain.
+
+    With ``gap_policy`` (the backtest/evaluation composition), the timeline is
+    driven segment by segment under the BT-11 gap policy (``backtest.gaps``):
+    a silence longer than the gap threshold splits the recording, open
+    positions are flattened at the gap (last observed value, 500 bps haircut)
+    before the next segment starts, and entries stay refused through the
+    post-gap cooldown; the verdict stage waives its silence-budget refusal.
+    The default keeps the raw behaviour: gaps beyond the silence budget fail
+    the run, and a shorter silence is handled by the mark-staleness model,
+    never by flattening a held position.
     """
     result = run_replay(
-        dataset_dir, filter_cfg, seed=seed, ledger_path=ledger_path, active_set=active_set
+        dataset_dir,
+        filter_cfg,
+        seed=seed,
+        ledger_path=ledger_path,
+        active_set=active_set,
+        gap_policy=gap_policy,
     )
     runtime = open_replay_runtime(
         dataset_dir,
@@ -85,6 +106,8 @@ def run_once_replay(
     )
     try:
         trading = _replay_trading(runtime)
+        if gap_policy:
+            _apply_gap_policy(trading, runtime.dataset)
         rng = make_rng(seed)
         degraded = DegradedState()
         seat_filter = filter_cfg
@@ -120,8 +143,11 @@ def run_once_replay(
         )
         before = runtime.store.count()
         ticks = asyncio.run(
-            serve_fixture_timeline(
-                supervisor, dataset_stamps(runtime.dataset), hold=False, heartbeats=False
+            _drive_replay_timeline(
+                supervisor,
+                dataset_stamps(runtime.dataset),
+                gap_policy=gap_policy,
+                trading=trading,
             )
         )
         for outcome in ticks:
@@ -143,6 +169,34 @@ def run_once_replay(
         events_hash=events_hash,
         trades=tuple(trading.attempts),
     )
+
+
+async def _drive_replay_timeline(
+    supervisor: Supervisor,
+    stamps: list[float],
+    *,
+    gap_policy: bool,
+    trading: _ReplayTrading,
+) -> list[dict[str, str]]:
+    """Tick the supervisor along the recording, flattening at gaps when armed.
+
+    Without the gap policy the timeline runs in one pass, exactly as before.
+    With it, the recording is driven segment by segment (``backtest.gaps``)
+    and every open position is flattened at each gap crossing before the
+    next segment starts, so no position is carried across a silence.
+    """
+    if not gap_policy:
+        return await serve_fixture_timeline(supervisor, stamps, hold=False, heartbeats=False)
+    driven: list[dict[str, str]] = []
+    segments = segment_dataset(stamps)
+    for index, segment in enumerate(segments):
+        segment_stamps = [stamp for stamp in stamps if segment.start_ts <= stamp <= segment.end_ts]
+        driven.extend(
+            await serve_fixture_timeline(supervisor, segment_stamps, hold=False, heartbeats=False)
+        )
+        if index < len(segments) - 1 and trading.gap_flatten is not None:
+            await trading.gap_flatten()
+    return driven
 
 
 async def serve_fixture_timeline(
