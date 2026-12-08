@@ -1,0 +1,79 @@
+{
+  "task_id": "v4-p2-recorder-metadata",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/recorder-metadata",
+  "approved_by": "human:Ove (PumpMuse Phase 2 programme, SPE-41337: recorder metadata fix, step 2 of 2)",
+  "task": "PumpMuse Phase 2, step 2 of 2: live-serve recordings persisted only {S, T, complete, kind, mint, source, ts_utc}, so every candidate in a replay of real tape died at the filter's metadata gate. A shared MetadataBook now collects the evidence the feeds genuinely observe (create name/uri/observed creation instant from PortalFeed; distinct buy-side users from LogsFeed TradeEvents) and CurveObservation stamps it onto recorded ticks, each field emitted only when present. Step 1 (PR #200, bot-08-signal) taught the filter to credit metadata_uri, since the portal stream never carries an image URL (46,020 recorded frames scanned: zero image/image_uri keys). Historical datasets are untouched; the fix is forward-looking.",
+  "commands": [
+    {
+      "cmd": "uv run python -m pytest -q tests/datafeed -p no:cacheprovider",
+      "exit_code": 0,
+      "note": "Whole datafeed suite green on the rebased tree (base = origin/main with PR #200 merged), including the 4 new recorder-metadata tests."
+    },
+    {
+      "cmd": "uv run python -m pytest -q tests/engine tests/characterization tests/backtest tests/replay tests/desk tests/safety tests/live -p no:cacheprovider",
+      "exit_code": 0,
+      "note": "Remaining affected-directory suites pass (pytest exit 0) in a clean environment: no PUMPGROK_CONFIG overlay, uv on PATH. The two overlay-only replay failures documented in the step-1 receipt are environment artifacts, proven individually on origin/main; neither is touched by this change."
+    },
+    {
+      "cmd": "make lint",
+      "exit_code": 0,
+      "note": "ruff check . and ruff format --check . clean (1600 files), service lint clean."
+    },
+    {
+      "cmd": "make typecheck",
+      "exit_code": 0,
+      "note": "mypy --strict: no issues in 352 src files and 8 service files."
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "note": "Repository structure healthy: 35 skills, 10 agents, 630 markdown files checked."
+    },
+    {
+      "cmd": "PUMPGROK_CONFIG=$HOME/trading-desk/operator.toml uv run pumpgrok run --mode live",
+      "exit_code": 3,
+      "note": "Live refusal intact; no transaction attempted. The change adds persistence at the recording seam only; no live decision path is altered."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-p2-recorder-metadata.json --strict",
+      "exit_code": 0
+    }
+  ],
+  "claims": [
+    {
+      "claim": "Recorded ticks from a portal create + trade sequence carry name, metadata_uri and created_ts_utc from the create frame and desk-observed creation instant, with distinct-buyer counts [1, 1, 2, 2] across repeat-buyer and sell trades; no image_uri key is invented, and a watched mint with no create records buyer evidence only.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Unwired feeds record exactly the historical tick key set, and an evidence-less observation's replay_tick is byte-identical to the pre-change shape; the live trading path's inputs and decisions are unchanged.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Acceptance: a recording made through the fixed recorder (create + 6 distinct buyers, token aged past the filter minimum) seals and replays through run_once_replay(gap_policy=True) into real candidate attempts - verdict buy/ok, at least one attempt, no no_metadata.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "A hand-sealed historical (metadata-less) dataset still replays without crashing: verdict skip/no_metadata, zero trades.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The affected suites (datafeed, engine, characterization, backtest, replay, desk, safety, live) pass with no regression.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Ruff lint/format and mypy --strict over the whole src tree are clean.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "Live mode still refuses with exit 3; no live behaviour changed.",
+      "evidence_command_index": 5,
+      "expects_failure": true
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch: one new module (datafeed/metadata.py), optional evidence fields on CurveObservation, optional metadata wiring in the two feeds, and one shared book at the three recording compositions. Data implications: recordings made after deployment carry up to four extra fields per tick; historical datasets are untouched and remain readable - the replay normalizer already drops fields the curve model does not carry, so post-change recordings also stay readable by pre-change code. No ledger schema or data change, no config or overlay change. Rollback = revert the merge commit on main (git revert <merge-commit>), which restores evidence-less recording exactly as before. Expected recovery time: under 2 minutes (one git revert). This change does not restart the live service; the running desk picks up new code only at the operator's next restart, before and after rollback alike.",
+  "unverified": [
+    "The full-repo pytest suite was not run locally; CI runs the complete suite on the PR and all checks must be green before merge.",
+    "No live capture was recorded: the desk's running service was not restarted or disturbed, so the first metadata-carrying production recording will occur only after the operator deploys this change and the desk next restarts. The acceptance path is proven on faithful synthetic portal/log frames through the real recorder and replay code (test 3 of tests/datafeed/test_recorder_metadata.py)."
+  ]
+}

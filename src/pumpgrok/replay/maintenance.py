@@ -27,6 +27,7 @@ from pydantic import ValidationError
 from pumpgrok.core.errors import PumpgrokError
 from pumpgrok.datafeed.bridge import build_observation_bridge
 from pumpgrok.datafeed.logs import LogsFeed
+from pumpgrok.datafeed.metadata import MetadataBook
 from pumpgrok.datafeed.mintbook import MintBook
 from pumpgrok.datafeed.portal import PortalFeed
 from pumpgrok.datafeed.readonly import ReadOnlyBoundary
@@ -352,6 +353,10 @@ async def _replay(
     limiter = RollingWindowLimiter(clock, limit=len(frames) + 1, window_s=_RATE_WINDOW_S)
     watch = WatchSet(max_watched_mints=capacity)
     mintbook = MintBook(watch=watch)
+    # The same shared metadata book the live feeds write: a rebuild stamps
+    # each observation with its frame's ts and folds the same evidence, so a
+    # rebuilt dataset reproduces the recorded ticks' metadata fields.
+    metadata = MetadataBook()
     portal_frames, logs_frames = _StreamFrames(), _StreamFrames()
     with closing(SourceSupervisor(clock, make_rng(), path=scratch / "cursor.sqlite")) as supervisor:
         portal = PortalFeed(
@@ -362,6 +367,7 @@ async def _replay(
             mintbook=mintbook,
             bridge=bridge,
             limiter=limiter,
+            metadata=metadata,
         )
         logs = LogsFeed(
             boundary=boundary,
@@ -371,6 +377,7 @@ async def _replay(
             watch=watch,
             bridge=bridge,
             limiter=limiter,
+            metadata=metadata,
         )
         for frame in frames:
             clock.advance_to(frame.ts)

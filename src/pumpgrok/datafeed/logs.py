@@ -5,7 +5,9 @@ lines are attributed to the pump program by the invoke stack, so a payload emitt
 another program in the same transaction is never decoded as a pump event. Event identity
 is ``(signature, log position)``, which keeps distinct events in one transaction apart and
 collapses a repeated notification. Failed transactions are ignored. ``getTransaction`` is
-read only when a notification's logs were truncated by the node.
+read only when a notification's logs were truncated by the node. When a metadata book is
+wired, a buy's user joins the mint's buyer evidence before its curve observation is
+built, and the observation carries the book's evidence snapshot for the recorder.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from typing import TypeGuard
 
 from pumpgrok.datafeed.bridge import ObservationBridge
 from pumpgrok.datafeed.events import CurveObservation
+from pumpgrok.datafeed.metadata import MetadataBook
 from pumpgrok.datafeed.readonly import ReadOnlyBoundary
 from pumpgrok.datafeed.resync import (
     TRANSPORT_FAILURES,
@@ -94,12 +97,14 @@ class LogsFeed:
         bridge: ObservationBridge,
         limiter: RollingWindowLimiter,
         dedup_capacity: int = 4096,
+        metadata: MetadataBook | None = None,
     ) -> None:
         self._boundary = boundary
         self._clock = clock
         self._watch = watch
         self._bridge = bridge
         self._limiter = limiter
+        self._metadata = metadata
         self._dedup = DedupWindow(capacity=dedup_capacity)
         self._stats = FeedStats()
         self._gaps = GapLedger(clock, sink=bridge.recorder.record_gap)
@@ -197,6 +202,12 @@ class LogsFeed:
             return
         occurred_at = self._clock.utc_iso()
         if isinstance(event, TradeEvent):
+            if self._metadata is not None and event.is_buy:
+                # Buyer evidence is folded in before the observation is
+                # built, so the tick this trade produces counts its own
+                # buyer — the count a fixture tick carries at its instant.
+                self._metadata.note_buy(event.mint, event.user)
+            evidence = self._metadata.evidence(event.mint) if self._metadata is not None else None
             observation = CurveObservation(
                 mint=event.mint,
                 ts_utc=occurred_at,
@@ -204,6 +215,10 @@ class LogsFeed:
                 t_units=event.virtual_token_reserves,
                 complete=False,
                 source="rpc",
+                name=evidence.name if evidence is not None else None,
+                metadata_uri=evidence.metadata_uri if evidence is not None else None,
+                created_ts_utc=evidence.created_ts_utc if evidence is not None else None,
+                unique_buyers=evidence.unique_buyers if evidence is not None else None,
             )
             try:
                 observation.validate()
