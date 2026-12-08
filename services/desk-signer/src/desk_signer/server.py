@@ -27,6 +27,7 @@ from desk_signer.attest import Attestation, build_attestation, fresh_nonce
 from desk_signer.nonce import NonceRejected, NonceWindow
 from desk_signer.policy import Frame, FrameRejected, Policy, allowlist_digest
 from desk_signer.store import FrameAlreadySettled, SignedStore
+from desk_signer.transport import SendTransport
 from pumpgrok.core.errors import PumpgrokError
 from pumpgrok.core.signer_protocol import SEND_ORDER, SendOutcome, SendResult
 
@@ -134,9 +135,16 @@ class SignerServer:
         policy: Policy,
         nonces: NonceWindow,
         store: SignedStore,
-        send: SendFn,
+        send: SendFn | None = None,
         timeout: float = 5.0,
+        transport: SendTransport | None = None,
     ) -> None:
+        if transport is not None:
+            if send is not None:
+                raise SignerConfigError("pass either a send callable or a transport, not both")
+            send = transport.send
+        if send is None:
+            raise SignerConfigError("a send callable or a send transport is required")
         validate_bind_host(host)
         if not 0 <= port <= MAX_PORT:
             raise SignerConfigError(f"port {port} is outside 0..{MAX_PORT}")

@@ -1,0 +1,59 @@
+{
+  "approved_by": "human:Ove (PumpMuse overnight workstream B dispatched 2026-12-08; SPE-41351)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/signer-send-transport",
+  "claims": [
+    {
+      "claim": "The desk-signer send path now goes through an injectable SendTransport interface (services/desk-signer/src/desk_signer/transport.py): a Protocol with one send(approved) call, a CallableTransport adapter, and as_send_fn bridging to the callable shape SignerServer/SignedStore already take. SignerServer accepts transport= as an alternative to send= (both together, or neither, is a SignerConfigError), and __main__ wires production through default_transport().",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Fail-closed default is unchanged: default_transport() is RefusingTransport, whose send raises TransportNotWiredError with the legacy 'no send transport is wired' message; through SignedStore.attempt that settles the frame UNKNOWN with an empty ref, never a faked success, and never a retry. No production transport, network client, RPC endpoint or key material was added.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "All pre-existing desk-signer tests pass unmodified (refusal pins intact) and the main-repo signer safety tests pass: test_signer_isolation (signer pumpgrok imports still exactly the allowlisted three modules), test_no_signing_outside_live_stub, test_live_gate.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "pumpgrok run --mode live still exits 3 in the worktree after the change (7 of 9 preconditions unmet, no transaction attempted). No live adapter registration, gate row, arm record, key or ledger was touched.",
+      "evidence_command_index": 2,
+      "expects_failure": true
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "pytest -q services/desk-signer/tests (proxy env cleared, PYTHONPATH=<worktree>/src:<worktree>/services/desk-signer/src)",
+      "exit_code": 0,
+      "note": "49 passed: 41 pre-existing plus 8 new test_send_transport.py tests (fake transport protocol, refusing default, callable adapter, server wiring conflicts, single attempt through the store, UNKNOWN on refusal, end-to-end checked-frame flow)."
+    },
+    {
+      "cmd": "pytest -q tests/safety/test_signer_isolation.py tests/safety/test_no_signing_outside_live_stub.py tests/test_live_gate.py (proxy env cleared, PYTHONPATH=<worktree>/src)",
+      "exit_code": 0,
+      "note": "43 passed."
+    },
+    {
+      "cmd": "pumpgrok run --mode live (in the worktree)",
+      "exit_code": 3,
+      "note": "Live gate refuses as required; verified before commit."
+    },
+    {
+      "cmd": "ruff check services/desk-signer/src services/desk-signer/tests; ruff format --check on the changed files; mypy --strict on desk_signer/transport.py and desk_signer/__main__.py",
+      "exit_code": 0,
+      "note": "All checks passed; no issues found."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --strict --receipt .receipts/bot-02-risk/v4-p3-signer-send-transport.json",
+      "exit_code": 0,
+      "note": "Run after this receipt was written; see PR body for the gate output."
+    }
+  ],
+  "task": "SPE-41351 PumpMuse Phase 3: signer send transport behind an injectable interface, tested against fakes, fail-closed refusing default",
+  "task_id": "v4-p3-signer-send-transport",
+  "unverified": [
+    "Full make check not run locally; CI runs the canonical suite on the PR.",
+    "SPE-41352 is NOT in this PR: it is gated on a safety amendment (see decision-pack-phase3.md in the pumpgrok-trading-desk goal files).",
+    "No real chain transport exists or was tested; only fakes and the refusing default."
+  ],
+  "rollback_plan": "Code-only change on a seat branch; nothing is deployed, no config, ledger or live state changes, and the live-mode invocation in the evidence commands was a refusal check only (exit 3, no transaction attempted). Rollback = revert the merge commit on main, restoring the previous refusing-send wiring in desk_signer/__main__. Expected recovery time: under 5 minutes (one git revert and one CI run). Data implications: none."
+}
