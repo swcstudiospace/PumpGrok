@@ -1,0 +1,58 @@
+{
+  "approved_by": "bot-02-risk (integrating seat, PumpMuse Phase 2 evaluation-performance programme)",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/phase2-replay-cycle-perf",
+  "claims": [
+    {
+      "claim": "Exit-book sync, sniper placement, journal verdict and exit counts produce identical results to the full-rescan implementations they replace; pinned by the new equivalence test and the byte-identical evaluation ledgers and backtest report in the commands below.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "The per-tick O(events) and O(ledger) rescans in the CHIEF-owned replay cycle paths are gone: sync is O(new rows), the sniper scan is O(newly due candidates), the journal decision is folded once per wiring.",
+      "evidence_command_index": 0
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "python -m pytest -q tests/desk tests/supervisor tests/replay tests/integrity tests/backtest -p no:cacheprovider",
+      "exit_code": 0,
+      "note": "Run on this branch (base origin/main 1de4e556) with proxy env cleared and uv on PATH; includes the new tests/desk/test_exit_book_sync_incremental.py equivalence test. The same suites also pass on the combined three-part tree."
+    },
+    {
+      "cmd": "python -m ruff check src/pumpgrok/supervisor/exit_rules.py src/pumpgrok/supervisor/scheduler/orders.py src/pumpgrok/supervisor/scheduler/replay_cycles.py src/pumpgrok/supervisor/scheduler/replay_runtime.py tests/desk/test_exit_book_sync_incremental.py",
+      "exit_code": 0,
+      "note": "ruff check and ruff format --check clean on every changed file."
+    },
+    {
+      "cmd": "python -m mypy --strict src/pumpgrok/supervisor/exit_rules.py src/pumpgrok/supervisor/scheduler/orders.py src/pumpgrok/supervisor/scheduler/replay_cycles.py src/pumpgrok/supervisor/scheduler/replay_runtime.py",
+      "exit_code": 0,
+      "note": "mypy --strict: no issues in the 4 changed source files."
+    },
+    {
+      "cmd": "evaluate_window over tests/fixtures/replay/live-20261203-08 slices (seed 7, desk-default CandidateParams), before (origin/main) vs after (combined tree)",
+      "exit_code": 0,
+      "note": "Identity proof: ticks 0-3000 net 0, ledger_events_hash abce721e230e5689e49b6931b41ef9a0c967d5859e86b79841b919f767a61757 both sides; ticks 10000-20000 net 0, hash e1628a85ea25727dba2fbb268b81811dabcdcea33d12310cc8f7666c80833144 both sides. The ledger hash chains every row, so equality is byte-identity of the full evaluation output, not a metric sample."
+    },
+    {
+      "cmd": "pumpgrok backtest --fixture soak-3d, before (origin/main worktree) vs after (combined tree)",
+      "exit_code": 0,
+      "note": "Full backtest report byte-identical: sha256 a9c515d9720aa04853da8fe94691bb04c85a639124c9584e7a0a9a3ad89c4317 on both sides (all report fields: trial metrics, holdout metrics, fees, verdict). Wall time 256s before vs 63s after on a contended host."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-00-chief --base github/main --receipt .receipts/bot-00-chief/v4-p2-replay-cycle-perf.json",
+      "exit_code": 0,
+      "note": "Gates G-1..G-7 green locally on this branch."
+    }
+  ],
+  "task": "Phase 2 evaluation performance, part 2 of 3 (CHIEF-owned supervisor paths): the replay seat cycles were the quadratic core of backtest evaluation. LedgerExitBook.sync re-folded the whole ledger three times per exit pass; _place_candidates rescanned every candidate on every sniper tick; the journal seat re-judged every dataset event on every journal pass; the exit seat read the whole ledger per tick just to count PositionOpened rows. Now: sync folds only rows appended since the last sync, the sniper resumes from a scan cursor over the ordered candidate list, the journal folds its (pure, fixed-input) decision once per cycles wiring, and the exit count uses a type-filtered read. No semantic change to any evaluation outcome.",
+  "task_id": "v4-p2-replay-cycle-perf",
+  "unverified": [
+    "Full 220,920-tick live-20261203-08 backtest timing/identity for the combined tree is recorded in the integrating seat's receipt (bot-02-risk/phase2-fold-cache), not re-run on this branch alone.",
+    "CI on the pull request itself (the gates workflow and canonical suite) is the remaining verification; local runs used the phase2 clone venv with PYTHONPATH pointed at this branch."
+  ],
+  "rollback_plan": {
+    "command": "git revert of this PR's merge commit on main",
+    "recovery_time": "minutes (single merge-commit revert; no data migration, ledgers are runtime artifacts)",
+    "data_implications": "none: no schema, ledger format or fixture change; replay/backtest outputs are byte-identical, so reverting restores only the slower code path"
+  }
+}

@@ -37,12 +37,19 @@ async def _place_candidates(trading: _ReplayTrading) -> dict[str, Any]:
     from a later one. The tool resolves through the sniper's roster grant, so risk and
     PaperAdapter approve or veto each order, and the attempt with its outcome is recorded.
     """
-    for index, candidate in enumerate(trading.candidates):
-        if candidate.verdict.decision != BUY or index in trading.attempted:
-            continue
+    if trading.scan_candidates is not trading.candidates:
+        trading.scan_candidates = trading.candidates
+        trading.scan_cursor = 0
+    index = trading.scan_cursor
+    while index < len(trading.candidates):
+        candidate = trading.candidates[index]
         if candidate.ts > trading.clock.now():
-            continue  # the recording has not reached this candidate yet
-        trading.attempted.add(index)
+            break  # the recording has not reached this candidate yet
+        index += 1
+        trading.scan_cursor = index
+        if candidate.verdict.decision != BUY or (index - 1) in trading.attempted:
+            continue
+        trading.attempted.add(index - 1)
         if trading.gap_windows and not entries_allowed(candidate.ts, trading.gap_windows):
             # BT-11 gap policy: no entries during a gap or its cooldown. The
             # attempt is recorded as refused and never reaches the place tool,
