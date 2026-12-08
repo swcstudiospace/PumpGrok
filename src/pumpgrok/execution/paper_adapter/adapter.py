@@ -11,7 +11,6 @@ from typing import Any, Literal
 from pumpgrok.core.adapter import ExecutionAdapter, ExecutionMode, OrderRequest, Position
 from pumpgrok.core.ids import Clock, IdFactory
 from pumpgrok.core.risk_budget import RiskBudget
-from pumpgrok.execution.deposits import position_deposits_by_seq
 from pumpgrok.execution.entry_hook import EntryDenied, EntryPolicy
 from pumpgrok.execution.fees import PAPER_DEFAULT_FEE_MODEL, FeeModel
 from pumpgrok.execution.latency import P_DROP
@@ -22,7 +21,8 @@ from pumpgrok.execution.paper_adapter.marks import _MarksMixin
 from pumpgrok.execution.paper_adapter.models import CurveSnapshot, PriceSource, _InflightOrders
 from pumpgrok.execution.paper_adapter.quote import _QuoteMixin
 from pumpgrok.execution.paper_adapter.sell import _SellMixin
-from pumpgrok.ledger.reducer import initial_state, position_value_lamports, reduce
+from pumpgrok.ledger.fold_cache import IncrementalFold
+from pumpgrok.ledger.reducer import initial_state, position_value_lamports
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.replay.clock import format_ts_utc
 from pumpgrok.risk.engine import RiskEngine
@@ -83,6 +83,7 @@ class PaperAdapter(
         self._active_places: set[str] = set()
         # Per-call owner token -> the order that call registered in the barrier.
         self._owned_order: dict[object, str] = {}
+        self._fold_cache = IncrementalFold()
 
     @property
     def inflight_barrier(self) -> InflightBarrier:
@@ -99,15 +100,26 @@ class PaperAdapter(
         initial = (
             int(meta_equity) if meta_equity is not None else self._budget.paper_equity_lamports
         )
-        state = initial_state(
-            source=self._source,
-            initial_equity_lamports=initial,
-            day_utc=format_ts_utc(self._clock.now())[:10],
+        genesis_day = format_ts_utc(self._clock.now())[:10]
+
+        def genesis() -> Any:
+            return initial_state(
+                source=self._source,
+                initial_equity_lamports=initial,
+                day_utc=genesis_day,
+            )
+
+        # The ledger is append-only and the fold is sequential, so folding
+        # only the rows appended since the last call gives the identical
+        # state (ledger.fold_cache); the genesis key covers the source,
+        # initial equity and genesis day the genesis above is built from,
+        # so a day rollover refolds from genesis exactly as a fresh
+        # full fold would.
+        return self._fold_cache.fold(
+            self._store,
+            genesis_key=(self._source, initial, genesis_day),
+            genesis=genesis,
         )
-        deposits = position_deposits_by_seq(self._store)
-        for event in self._store.read(limit=None):
-            state = reduce(state, event, deposits=deposits)
-        return state
 
     def _fill_cap(self, s_lamports: int) -> int:
         return int(Decimal(s_lamports) * self._budget.partial_fill_fraction)
