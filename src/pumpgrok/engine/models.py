@@ -61,7 +61,13 @@ class Token(BaseModel):
 
     @property
     def has_metadata(self) -> bool:
-        return bool(self.name) and bool(self.image_uri)
+        # Metadata evidence is a name plus a pointer at the token's metadata.
+        # Which pointer exists depends on the stream: the vendor launch stream
+        # delivered an image URL, while the desk's own PumpPortal stream
+        # delivers the metadata URI (the document that carries the image) and
+        # never an image URL. Either pointer is the same evidence; a token
+        # with a name but no pointer at all has none and fails closed.
+        return bool(self.name) and bool(self.image_uri or self.metadata_uri)
 
     @property
     def has_socials(self) -> bool:
