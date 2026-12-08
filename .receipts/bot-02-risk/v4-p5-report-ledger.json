@@ -1,0 +1,63 @@
+{
+  "approved_by": "human:Ove (PumpMuse Phase 5 programme, SPE-41340: SPE-41358 desk observability)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/report-ledger-option",
+  "claims": [
+    {
+      "claim": "report --ledger PATH renders daily and weekly reports from the selected ledger; without it the canonical ledger is used exactly as before.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The accumulated live-serve paper record (12,490 events, 2026-12-02 to 2026-12-08) is now reportable from the repo CLI, read-only.",
+      "evidence_command_index": 4
+    },
+    {
+      "claim": "Live trading remains refused with exit 3; no live path behaviour was touched.",
+      "evidence_command_index": 5,
+      "expects_failure": true
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "uv run pytest -q tests/cli/test_report_ledger_option.py tests/cli/test_expiry_and_day_validation.py tests/reporting/ tests/test_tools_cli.py",
+      "exit_code": 0,
+      "note": "All selected suites pass, including the 3 new --ledger tests (daily reads the selected ledger, default unchanged, weekly reads the selected ledger, no var/ tree created in cwd)."
+    },
+    {
+      "cmd": "make lint",
+      "exit_code": 0,
+      "note": "ruff check + format clean."
+    },
+    {
+      "cmd": "make typecheck",
+      "exit_code": 0,
+      "note": "mypy --strict: no issues in 352 src files and 8 service files."
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "note": "Repository structure healthy: 35 skills, 10 agents, 630 markdown files."
+    },
+    {
+      "cmd": "PUMPGROK_CONFIG=$HOME/trading-desk/operator.toml uv run pumpgrok report --daily --day 2026-12-08 --ledger /home/hatch/workspace/pumpgrok/var/live-serve/ledger.sqlite",
+      "exit_code": 0,
+      "note": "Real paper record, read-only: seq 12490, 2026-12-08 daily 61 trades / 31 closed, realised PnL -0.300826753 SOL, equity 9.683787380 SOL. Weekly --week 2026-12-07 also exit 0 (106 trades / 53 closed, realised -0.918135710 SOL)."
+    },
+    {
+      "cmd": "PUMPGROK_CONFIG=$HOME/trading-desk/operator.toml uv run pumpgrok run --mode live",
+      "exit_code": 3,
+      "note": "Live refusal intact (7 of 9 preconditions unmet); no transaction attempted. No live code path behaviour changed."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-p5-report-ledger.json --strict",
+      "exit_code": 0
+    }
+  ],
+  "task": "SPE-41358: the live-data paper desk writes var/live-serve/ledger.sqlite, but `pumpgrok report` read only the canonical var/ledger.sqlite (3 events, operator config only), so the accumulated paper record could not be reported on. Add `report --ledger PATH` (default unchanged); the selected ledger is still opened read-only (mode=ro).",
+  "task_id": "v4-p5-report-ledger",
+  "unverified": [
+    "Full `make test` not run locally; CI runs the canonical suite on the PR.",
+    "Phase 19 OBS-01..OBS-06 artefacts (doctor v4, health.json sections, alert rules, nightly soak) were mapped to existing code/summaries, not re-run end to end in this change."
+  ],
+  "rollback_plan": "Code-only change on a seat branch: one new CLI option on the report verb, one branch in _report_verb, and one new test file. The live-mode command in this receipt is a refusal check only (exit 3, no transaction attempted, nothing deployed). Data implications: none - reporting opens ledgers read-only (mode=ro) and no ledger, schema, config or overlay changes. Rollback = revert the merge commit on main (git revert <merge-commit>), restoring the previous report behaviour exactly. Expected recovery time: under 2 minutes (one git revert). The running paper desk is not restarted by this change or by its rollback."
+}
