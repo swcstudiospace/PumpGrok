@@ -29,6 +29,7 @@ from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.datafeed import transport as feed_transport
 from pumpgrok.datafeed.bridge import build_observation_bridge
 from pumpgrok.datafeed.logs import PUMP_PROGRAM_ID, LogsFeed
+from pumpgrok.datafeed.metadata import MetadataBook
 from pumpgrok.datafeed.mintbook import MintBook
 from pumpgrok.datafeed.portal import PortalFeed
 from pumpgrok.datafeed.price import LivePriceSource
@@ -624,6 +625,10 @@ async def _record_session(
             portal_frames, logs_frames = _PushFrames(), _PushFrames()
             cursor = scratch_path / "feed-cursor.sqlite"
             with closing(SourceSupervisor(pinned, make_rng(rng_seed), path=cursor)) as supervisor:
+                # One metadata book per session, shared by both feeds: the
+                # portal feed deposits creation evidence, the logs feed
+                # deposits buyer evidence and stamps it onto recorded ticks.
+                metadata = MetadataBook()
                 portal = PortalFeed(
                     boundary=boundary,
                     frames=portal_frames,
@@ -632,6 +637,7 @@ async def _record_session(
                     mintbook=mintbook,
                     bridge=bridge,
                     limiter=limiter,
+                    metadata=metadata,
                 )
                 logs = LogsFeed(
                     boundary=boundary,
@@ -641,6 +647,7 @@ async def _record_session(
                     watch=watch,
                     bridge=bridge,
                     limiter=limiter,
+                    metadata=metadata,
                 )
                 await _pump(
                     clock=pinned,
@@ -958,6 +965,10 @@ async def _serve(
         pinned = PinnedClock(clock)
         watch = WatchSet(max_watched_mints=WATCH_CAPACITY)
         mintbook = MintBook(watch=watch)
+        # One metadata book for the serve, shared by both feeds: the portal
+        # feed deposits creation evidence, the logs feed deposits buyer
+        # evidence and stamps it onto the ticks the recorder writes.
+        metadata = MetadataBook()
         limiter = RollingWindowLimiter(pinned, limit=_RATE_LIMIT, window_s=_RATE_WINDOW_S)
         portal_frames, logs_frames = _PushFrames(), _PushFrames()
         # One supervisor per feed: the pump pins the shared clock to each
@@ -984,6 +995,7 @@ async def _serve(
                 mintbook=mintbook,
                 bridge=root.bridge,
                 limiter=limiter,
+                metadata=metadata,
             )
             logs = LogsFeed(
                 boundary=root.boundary,
@@ -993,6 +1005,7 @@ async def _serve(
                 watch=watch,
                 bridge=root.bridge,
                 limiter=limiter,
+                metadata=metadata,
             )
             window = _ONCE_PUMP_WINDOW_S if pump_window_s is None else pump_window_s
             await _subscribe_with_retry(

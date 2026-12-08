@@ -89,6 +89,33 @@ class MarkMade(BaseModel):
 DatafeedEvent = CurveTick | GapEvent | TokenCreated | Migrated | TradeSeen | MarkMade
 
 
+def _validate_evidence(
+    *,
+    name: str | None,
+    metadata_uri: str | None,
+    created_ts_utc: str | None,
+    unique_buyers: int | None,
+) -> None:
+    """Validate an observation's optional metadata evidence, when present."""
+    for label, value in (
+        ("name", name),
+        ("metadata_uri", metadata_uri),
+        ("created_ts_utc", created_ts_utc),
+    ):
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError(f"{label} must be a nonempty string when present")
+    if created_ts_utc is not None:
+        try:
+            created = datetime.fromisoformat(created_ts_utc)
+            if created.utcoffset() != timedelta(0):
+                raise ValueError("created_ts_utc must use UTC")
+            parse_ts_utc(created_ts_utc)
+        except (ValueError, OverflowError, OSError) as exc:
+            raise ValueError("created_ts_utc must be a valid UTC timestamp") from exc
+    if unique_buyers is not None and (type(unique_buyers) is not int or unique_buyers < 0):
+        raise ValueError("unique_buyers must be a nonnegative integer when present")
+
+
 @dataclass(frozen=True)
 class CurveObservation:
     mint: str
@@ -97,6 +124,15 @@ class CurveObservation:
     t_units: int
     complete: bool
     source: str
+    # Metadata evidence the producing feed had observed for this mint (the
+    # MetadataBook snapshot): the create frame's name and metadata URI, the
+    # creation instant the desk observed, and the distinct-buyer count from
+    # the trade stream. All optional — an observation with no evidence in
+    # hand records exactly the tick it always did.
+    name: str | None = None
+    metadata_uri: str | None = None
+    created_ts_utc: str | None = None
+    unique_buyers: int | None = None
 
     def validate(self) -> float:
         """Validate without coercion and return the UTC observation time."""
@@ -119,11 +155,22 @@ class CurveObservation:
             raise ValueError("token reserves must be a positive integer")
         if type(self.complete) is not bool:
             raise ValueError("complete must be a boolean")
+        _validate_evidence(
+            name=self.name,
+            metadata_uri=self.metadata_uri,
+            created_ts_utc=self.created_ts_utc,
+            unique_buyers=self.unique_buyers,
+        )
         return epoch
 
     def replay_tick(self) -> dict[str, str | int | bool]:
-        """Map base-unit observation fields to the existing replay tick format."""
-        return {
+        """Map base-unit observation fields to the existing replay tick format.
+
+        The metadata evidence rides along only when the observation carries
+        it, so an evidence-less observation's tick is byte-identical to the
+        shape recorded before the evidence existed.
+        """
+        tick: dict[str, str | int | bool] = {
             "kind": "tick",
             "mint": self.mint,
             "ts_utc": self.ts_utc,
@@ -132,3 +179,12 @@ class CurveObservation:
             "complete": self.complete,
             "source": self.source,
         }
+        if self.name is not None:
+            tick["name"] = self.name
+        if self.metadata_uri is not None:
+            tick["metadata_uri"] = self.metadata_uri
+        if self.created_ts_utc is not None:
+            tick["created_ts_utc"] = self.created_ts_utc
+        if self.unique_buyers is not None:
+            tick["unique_buyers"] = self.unique_buyers
+        return tick
