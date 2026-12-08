@@ -223,6 +223,10 @@ def evaluate_window(
     and the shape is enforced by FixtureManifest validation on load), then
     replayed with run_once_replay under the candidate overrides and the
     explicit caller-supplied ledger path, never the default replay path.
+    The replay runs under the BT-11 gap policy (``gap_policy=True``): real
+    recordings are mostly silence, so gaps segment the window, flatten open
+    positions at the last observed value with the policy haircut, and hold
+    entries through the post-gap cooldown, instead of failing the evaluation.
     risk_budget and limits go to run_once_replay unchanged; omitted means the replay default.
     Returns the net realized lamports of the eval ledger (see _net_lamports);
     partial fills count at their recorded filled amount; zero trades score 0.
@@ -279,6 +283,7 @@ def evaluate_window(
             exits=params.exits_settings(),
             budget=_effective_budget(risk_budget),
             limits=_effective_limits(limits),
+            gap_policy=True,
         )
     finally:
         shutil.rmtree(stage, ignore_errors=True)
