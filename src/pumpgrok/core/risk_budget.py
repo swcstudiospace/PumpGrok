@@ -20,6 +20,12 @@ class RiskBudget(BaseModel):
     Fractions are of equity in 0..1 (never percent). Money is `int`; prices are
     `Decimal`. `paper_equity_sol` is the one SOL-denominated config value; it is
     converted to lamports once at load (R28).
+
+    `paper_daily_loss_halt_fraction` is the temporary paper-only exemption
+    from the INV-C-06 floor (owner-directed, 2026-12-08): unset by default,
+    and when set it must lie in (0.05, 1.0]. It never widens
+    `daily_loss_halt_fraction` itself; :meth:`daily_loss_halt_limit` reads
+    it only for paper-mode engines.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -27,6 +33,7 @@ class RiskBudget(BaseModel):
     max_trade_fraction: Decimal = Field(default=Decimal("0.02"), ge=0, le=1)
     max_token_fraction: Decimal = Field(default=Decimal("0.05"), ge=0, le=1)
     daily_loss_halt_fraction: Decimal = Field(default=Decimal("0.05"), ge=0, le=1)
+    paper_daily_loss_halt_fraction: Decimal | None = Field(default=None)
     drawdown_halt_fraction: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
     max_open_positions: int = Field(default=3, ge=0)
     max_trades_per_day: int = Field(default=20, ge=0)
@@ -40,6 +47,36 @@ class RiskBudget(BaseModel):
         if v > Decimal("0.05"):
             raise ValueError(f"daily_loss_halt_fraction {v} exceeds the 0.05 cap (INV-C-06)")
         return v
+
+    @field_validator("paper_daily_loss_halt_fraction")
+    @classmethod
+    def _validate_paper_daily_loss_override(cls, v: Decimal | None) -> Decimal | None:
+        # The paper exemption exists only to widen the paper halt, never to
+        # tighten or disable it by accident: a value at or below the 0.05
+        # floor belongs in daily_loss_halt_fraction itself, and anything
+        # above 1.0 is meaningless. Out-of-range values are refused at load
+        # (fail fast) rather than silently ignored.
+        if v is not None and not Decimal("0.05") < v <= Decimal("1.0"):
+            raise ValueError(
+                f"paper_daily_loss_halt_fraction {v} is outside the paper exemption "
+                "range (0.05, 1.0]; use daily_loss_halt_fraction to lower the halt"
+            )
+        return v
+
+    def daily_loss_halt_limit(self, mode: str) -> Decimal:
+        """Effective daily-loss halt fraction for an engine running in ``mode``.
+
+        INV-C-06 caps ``daily_loss_halt_fraction`` at 0.05 in every mode, and
+        that field is never widened. The owner-directed paper exemption
+        (2026-12-08, temporary, for the paper window only) substitutes
+        ``paper_daily_loss_halt_fraction`` when it is set AND ``mode`` is
+        ``"paper"``. Any other mode reads the capped field, so a
+        configuration carrying the override cannot produce a live budget
+        above 0.05.
+        """
+        if mode == "paper" and self.paper_daily_loss_halt_fraction is not None:
+            return self.paper_daily_loss_halt_fraction
+        return self.daily_loss_halt_fraction
 
     @property
     def paper_equity_lamports(self) -> int:
