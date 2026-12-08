@@ -1,0 +1,29 @@
+{
+  "approved_by": "human:Ove (PumpMuse Phase 5 programme, SPE-41340: SPE-41359 docs + v5 milestone audit)",
+  "bot": "bot-09-journal",
+  "branch": "bot-09-journal/v5-changelog",
+  "claims": [
+    {
+      "claim": "CHANGELOG.md carries an [Unreleased] PumpMuse v5 section inventorying PRs #173-#201 plus the SPE-41358 reporting change and the SPE-41359 audit, with the paper-only halt exemptions (PRs #192/#196) flagged for removal before live trading.",
+      "evidence_command_index": 1
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "note": "Repository structure healthy: 35 skills, 10 agents, 630 markdown files."
+    },
+    {
+      "cmd": "grep -q 'PumpMuse v5: live-data paper desk' CHANGELOG.md",
+      "exit_code": 0,
+      "note": "The v5 section is present at the top of CHANGELOG.md, above the v4 Phase 19 section."
+    }
+  ],
+  "task": "SPE-41359 (journal-owned part): CHANGELOG had no entry for any v5 work (PRs #173-#201, OD-04 series, gap policy, recorder metadata, halt exemptions). Add the [Unreleased] PumpMuse v5 section following the repo's Keep-a-Changelog convention. No replay hash pairs move in v5 to date, so none are recorded.",
+  "task_id": "v4-p5-changelog",
+  "unverified": [
+    "Merges after the sibling SPE-41358 (bot-02-risk/report-ledger-option) and SPE-41359 audit (bot-00-chief/v5-milestone-audit) PRs, which the new section references.",
+    "Full test suite not run: docs-only change; CI runs the canonical suite."
+  ]
+}
