@@ -7,7 +7,10 @@ candidate, summarise the verdicts as one engine decision, append one
 ``LedgerStore.append_batch``, then verify the chain. Same dataset plus same
 seed yields identical ULIDs, timestamps and hashes; any silent gap longer than
 :data:`STALE_GAP_S` fails the run with :class:`DataStale` instead of replaying
-stale prices as fresh.
+stale prices as fresh. A caller that composes the gap policy
+(``backtest.gaps``: flatten at the gap, haircut, cooldown) over the trading
+timeline passes ``gap_policy=True`` and the refusal is waived here; the
+policy itself is applied by that composition, never by this verdict stage.
 """
 
 from __future__ import annotations
@@ -145,6 +148,18 @@ def ledger_events_hash(ledger_path: str | Path) -> str:
     return digest.hexdigest()
 
 
+def _refuse_silence(stamps: Sequence[float], dataset_name: str) -> None:
+    """Fail the run when any silent gap exceeds the silence budget (fail-closed)."""
+    for previous, current in pairwise(stamps):
+        if current - previous > STALE_GAP_S:
+            gap = current - previous
+            raise DataStale(
+                f"replay gap of {gap:.1f}s exceeds {STALE_GAP_S:.0f}s silence budget",
+                dataset=dataset_name,
+                gap_s=gap,
+            )
+
+
 def run_replay(
     dataset_dir: str | Path,
     filter_cfg: FilterSettings,
@@ -153,6 +168,7 @@ def run_replay(
     ledger_path: str | Path | None = None,
     active_set: ParamSet | None = None,
     resume_existing: bool = False,
+    gap_policy: bool = False,
 ) -> ReplayResult:
     """Replay one fixture dataset into a fresh hash-chained ledger.
 
@@ -163,6 +179,11 @@ def run_replay(
 
     ``resume_existing`` keeps an existing ledger at the target path instead of wiping it,
     so a serve restart keeps the peak rows already in it. A missing ledger is built fresh.
+
+    ``gap_policy`` waives the silence-budget refusal: the caller composes the
+    ``backtest.gaps`` policy (flatten at the gap with haircut, entry cooldown)
+    over the trading timeline, so a gap is handled there instead of failing
+    this verdict stage. The default keeps the raw replay fail-closed.
     """
     if active_set is not None:
         filter_cfg = active_set.candidate().filter_settings()
@@ -173,14 +194,8 @@ def run_replay(
     source = FixtureEventSource(dataset)
 
     stamps = source.timestamps()
-    for previous, current in pairwise(stamps):
-        if current - previous > STALE_GAP_S:
-            gap = current - previous
-            raise DataStale(
-                f"replay gap of {gap:.1f}s exceeds {STALE_GAP_S:.0f}s silence budget",
-                dataset=source.name,
-                gap_s=gap,
-            )
+    if not gap_policy:
+        _refuse_silence(stamps, source.name)
 
     clock = FixtureClock(start=stamps[0])
     ids = IdFactory(clock, make_rng(seed))
