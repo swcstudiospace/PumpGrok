@@ -1,0 +1,44 @@
+{
+  "approved_by": "human:Ove (PumpMuse Phase 5 programme, SPE-41340: SPE-41359 docs + v5 milestone audit)",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/v5-milestone-audit",
+  "claims": [
+    {
+      "claim": "Phase 19 is complete on main: 19-08/PRC-08 closed by PR #169 and the Phase 18 CHANGELOG lines by PR #165; ROADMAP and state.json now say so.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": ".planning status files are reconciled to main 1de4e556 and the v5 audit inventories PRs #173-#201 with Phase 0-5 status and pending Phase 3/4 gates.",
+      "evidence_command_index": 3
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "note": "Repository structure healthy: 35 skills, 10 agents, 631 markdown files (one more than main: the new v5 audit)."
+    },
+    {
+      "cmd": "./scripts/verify_doc_commands.sh",
+      "exit_code": 0,
+      "note": "pass=2 skip=9 fail=0 with uv on PATH (the .tools/uv used throughout this programme)."
+    },
+    {
+      "cmd": "python3 -m json.tool .planning/state.json",
+      "exit_code": 0,
+      "note": "state.json parses; Phase 19 status set to complete, updated_at 2026-12-08, next reason points at the v5 audit."
+    },
+    {
+      "cmd": "grep -q 'v5-MILESTONE-AUDIT' .planning/STATE.md .planning/ROADMAP.md .planning/state.json",
+      "exit_code": 0,
+      "note": "All three status files point at the new audit record."
+    }
+  ],
+  "task": "SPE-41359 (chief-owned .planning part): bring the milestone audit and .planning status current with everything landed since the 2026-11-30 reconciliation (PRs #173-#201): new .planning/milestones/v5-MILESTONE-AUDIT.md, STATE.md / state.json / ROADMAP progress reconciled (Phase 19 complete; Phase 18 remainder to v5 Phase 3; Phase 2 in progress; Phases 3/4 pending gates). Archived v2/v3/v4 milestone files are not rewritten.",
+  "task_id": "v4-p5-milestone-audit",
+  "unverified": [
+    "Linear/Notion status updates are the coordinator's job, not done here.",
+    "The CHANGELOG v5 section ships on the separate journal-seat PR (bot-09-journal/v5-changelog).",
+    "Full test suite not run: this change touches .planning markdown/JSON only; CI runs the canonical suite."
+  ]
+}
