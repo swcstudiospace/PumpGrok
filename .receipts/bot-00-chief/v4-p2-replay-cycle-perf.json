@@ -39,13 +39,13 @@
       "note": "Full backtest report byte-identical: sha256 a9c515d9720aa04853da8fe94691bb04c85a639124c9584e7a0a9a3ad89c4317 on both sides (all report fields: trial metrics, holdout metrics, fees, verdict). Wall time 256s before vs 63s after on a contended host."
     },
     {
-      "cmd": "python3 ci/gates/run_all.py --bot bot-00-chief --base github/main --receipt .receipts/bot-00-chief/phase2-replay-cycle-perf.json",
+      "cmd": "python3 ci/gates/run_all.py --bot bot-00-chief --base github/main --receipt .receipts/bot-00-chief/v4-p2-replay-cycle-perf.json",
       "exit_code": 0,
       "note": "Gates G-1..G-7 green locally on this branch."
     }
   ],
   "task": "Phase 2 evaluation performance, part 2 of 3 (CHIEF-owned supervisor paths): the replay seat cycles were the quadratic core of backtest evaluation. LedgerExitBook.sync re-folded the whole ledger three times per exit pass; _place_candidates rescanned every candidate on every sniper tick; the journal seat re-judged every dataset event on every journal pass; the exit seat read the whole ledger per tick just to count PositionOpened rows. Now: sync folds only rows appended since the last sync, the sniper resumes from a scan cursor over the ordered candidate list, the journal folds its (pure, fixed-input) decision once per cycles wiring, and the exit count uses a type-filtered read. No semantic change to any evaluation outcome.",
-  "task_id": "phase2-replay-cycle-perf",
+  "task_id": "v4-p2-replay-cycle-perf",
   "unverified": [
     "Full 220,920-tick live-20261203-08 backtest timing/identity for the combined tree is recorded in the integrating seat's receipt (bot-02-risk/phase2-fold-cache), not re-run on this branch alone.",
     "CI on the pull request itself (the gates workflow and canonical suite) is the remaining verification; local runs used the phase2 clone venv with PYTHONPATH pointed at this branch."
