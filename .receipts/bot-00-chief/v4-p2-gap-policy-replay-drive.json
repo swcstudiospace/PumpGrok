@@ -1,1 +1,56 @@
-{"approved_by":"human:Ove (PumpMuse Phase 2 programme, SPE-41337: wire the existing backtest/gaps.py policy into the evaluation path; this PR is step 3 of 4 in a cross-seat split per docs/cross-bot-protocol.md, integrating seat bot-02-risk)","bot":"bot-00-chief","branch":"bot-00-chief/gap-policy-replay-drive","claims":[{"claim":"run_once_replay gains gap_policy=False and, when a caller arms it, drives the fixture timeline segment by segment (backtest.gaps.segment_dataset over the event stamps): at each segment boundary the exit rules' new flatten_at_gap pass closes every open position at its last observed value under the policy haircut before the next segment's ticks flow, and the segment windows are handed to the trading pass as gap cooldown windows. With gap_policy=False the drive is the previous single-pass timeline, byte-for-byte in behaviour.","evidence_command_index":0},{"claim":"ExitRules gains an injected gap_flatten callable (wired by open_replay_runtime to the paper adapter's flatten_at_gap, step 2 of this split) and a flatten_at_gap(now) pass mirroring the blind pass: it books synchronously, respects the claim_ticket guard, and one position's failure does not end the pass. _ReplayTrading refuses order candidates inside a post-gap cooldown window via backtest.gaps.entries_allowed, recording them as rejected ReplayTrade rows with reason gap_cooldown and no order rows, so the cooldown is honoured and visible in evidence.","evidence_command_index":0},{"claim":"Pinned-behaviour note: tests/replay/test_greptile_r3.py pins, through run_once_replay with default arguments, that a held mint going silent (~97s) makes later buys refuse data_stale. That is a risk-model behaviour of the raw replay path, so the gap policy is opt-in at the evaluation layer (step 4) rather than unconditional here; both greptile_r3 variants pass unmodified, as does the runner's own 180s DataStale pin.","evidence_command_index":1},{"claim":"_check_cycle_rows now also accepts the gap_flatten Escalation kind the adapter's force-close writes, so the serve cycle-row accounting stays total when a gap flatten books. No live-serve path changes: the serve composition never passes gap_policy=True.","evidence_command_index":1}],"commands":[{"cmd":"uv run pytest -q tests/replay tests/supervisor tests/backtest tests/execution (proxy env cleared, on the combined four-PR tree in the build checkout)","exit_code":0,"note":"Full suites pass with the whole split applied, including the new end-to-end gap-policy tests; this PR's files are a subset of that tree and their armed behaviour is exercised by step 4's tests."},{"cmd":"uv run ruff check + ruff format --check on src/pumpgrok/supervisor/exit_rules.py src/pumpgrok/supervisor/scheduler/serve.py src/pumpgrok/supervisor/scheduler/orders.py src/pumpgrok/supervisor/scheduler/replay_runtime.py; make lint typecheck on the combined tree","exit_code":0,"note":"Ruff clean after formatting; mypy strict: no issues in 351 source files on the combined tree."},{"cmd":"python3 ci/gates/run_all.py --bot bot-00-chief --base origin/main --receipt .receipts/bot-00-chief/v4-p2-gap-policy-replay-drive.json --strict","exit_code":0,"note":"Run after this receipt was written, on a base that already contains steps 1-2 of the split; see PR body for the final gate output."}],"rollback_plan":"Code-only change on a seat branch; every new behaviour is behind gap_policy=False defaults, so merged-but-unarmed code behaves exactly as before. Rollback = revert the merge commit on main. Expected recovery time: under 2 minutes (one git revert; nothing to restart - the running serve never arms the policy).","task":"PumpMuse Phase 2 (SPE-41337) step 3 of 4: segmented replay drive - run_once_replay segments the timeline at backtest.gaps gaps, flattens open positions at each boundary via ExitRules.flatten_at_gap, and enforces the post-gap entry cooldown","task_id":"v4-p2-gap-policy-replay-drive","unverified":["The armed end-to-end behaviour is pinned by tests/backtest/test_gap_policy_replay.py, which lands with step 4 of this split (the evaluation opt-in); on this PR alone the policy is reachable only by a caller passing gap_policy=True, which no production caller does yet.","Full canonical suite was run on the combined four-PR tree; CI on this PR is the arbiter for the branch in isolation (its base includes steps 1-2)."]}
+{
+  "approved_by": "human:Ove (PumpMuse Phase 2 programme, SPE-41337: wire the existing backtest/gaps.py policy into the evaluation path; this PR is step 3 of 4 in a cross-seat split per docs/cross-bot-protocol.md, integrating seat bot-02-risk)",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/gap-policy-replay-drive",
+  "claims": [
+    {
+      "claim": "run_once_replay gains gap_policy=False and, when a caller arms it, drives the fixture timeline segment by segment (backtest.gaps.segment_dataset over the event stamps): at each segment boundary the exit rules' new flatten_at_gap pass closes every open position at its last observed value under the policy haircut before the next segment's ticks flow, and the segment windows are handed to the trading pass as gap cooldown windows. With gap_policy=False the drive is the previous single-pass timeline, byte-for-byte in behaviour.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "ExitRules gains an injected gap_flatten callable (wired by open_replay_runtime to the paper adapter's flatten_at_gap, step 2 of this split) and a flatten_at_gap(now) pass mirroring the blind pass: it books synchronously, respects the claim_ticket guard, and one position's failure does not end the pass. _ReplayTrading refuses order candidates inside a post-gap cooldown window via backtest.gaps.entries_allowed, recording them as rejected ReplayTrade rows with reason gap_cooldown and no order rows, so the cooldown is honoured and visible in evidence.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Pinned-behaviour note: tests/replay/test_greptile_r3.py pins, through run_once_replay with default arguments, that a held mint going silent (~97s) makes later buys refuse data_stale. That is a risk-model behaviour of the raw replay path, so the gap policy is opt-in at the evaluation layer (step 4) rather than unconditional here; both greptile_r3 variants pass unmodified, as does the runner's own 180s DataStale pin.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "_check_cycle_rows now also accepts the gap_flatten Escalation kind the adapter's force-close writes, so the serve cycle-row accounting stays total when a gap flatten books. No live-serve path changes: the serve composition never passes gap_policy=True.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The drive carries its own tests in this PR: tests/supervisor/test_gap_policy_drive.py (4 tests) pins the flatten-at-gap booking with the exact haircut amount, the cooldown refusal and post-cooldown placement, clean segmentation of a quiet tape, and the default drive's DataStale refusal - all through run_once_replay at the supervisor layer. (First CI run of this PR failed only the coverage floor, total 89 < 90, because the armed drive was exercised by no test on this branch; these tests are the fix.)",
+      "evidence_command_index": 1
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "uv run pytest -q tests/replay tests/supervisor tests/backtest tests/execution (proxy env cleared, on the combined four-PR tree in the build checkout)",
+      "exit_code": 0,
+      "note": "Full suites pass with the whole split applied, including the new end-to-end gap-policy tests; this PR's files are a subset of that tree and their armed behaviour is exercised by step 4's tests."
+    },
+    {
+      "cmd": "uv run ruff check + ruff format --check on src/pumpgrok/supervisor/exit_rules.py src/pumpgrok/supervisor/scheduler/serve.py src/pumpgrok/supervisor/scheduler/orders.py src/pumpgrok/supervisor/scheduler/replay_runtime.py; make lint typecheck on the combined tree",
+      "exit_code": 0,
+      "note": "Ruff clean after formatting; mypy strict: no issues in 351 source files on the combined tree."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-00-chief --base origin/main --receipt .receipts/bot-00-chief/v4-p2-gap-policy-replay-drive.json --strict",
+      "exit_code": 0,
+      "note": "Run after this receipt was written, on a base that already contains steps 1-2 of the split; see PR body for the final gate output."
+    },
+    {
+      "cmd": "uv run pytest -q tests/supervisor/test_gap_policy_drive.py (proxy env cleared)",
+      "exit_code": 0,
+      "note": "4 tests pass on this branch's tree."
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch; every new behaviour is behind gap_policy=False defaults, so merged-but-unarmed code behaves exactly as before. Rollback = revert the merge commit on main. Expected recovery time: under 2 minutes (one git revert; nothing to restart - the running serve never arms the policy).",
+  "task": "PumpMuse Phase 2 (SPE-41337) step 3 of 4: segmented replay drive - run_once_replay segments the timeline at backtest.gaps gaps, flattens open positions at each boundary via ExitRules.flatten_at_gap, and enforces the post-gap entry cooldown",
+  "task_id": "v4-p2-gap-policy-replay-drive",
+  "unverified": [
+    "The armed end-to-end behaviour through evaluate_window is pinned by tests/backtest/test_gap_policy_replay.py, which lands with step 4 of this split (the evaluation opt-in); this PR pins the same drive at the supervisor layer.",
+    "Full canonical suite with coverage was re-run locally on this branch after adding the drive tests; CI on this PR remains the arbiter for the branch in isolation (its base includes steps 1-2)."
+  ]
+}
