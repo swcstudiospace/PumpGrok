@@ -24,9 +24,9 @@ EXPECTED_REPORT = """# PumpGrok backtest report
 code_version: ffffffffffffffffffffffffffffffffffffffff
 dataset: smoke-10m
 dataset_digest: 2f192b9f3f134f2d92482f0445c32297d45fc54faa8695853abe5ee264da2df7
-filter_settings_hash: f421c8738b3c41ca4f334841df2eeca9e508e1b091f754d6963aee1c4a309366
+filter_settings_hash: 84a6e7bd80f37646bc3edca62820dfc137e4e89da4e13c7faea59d9656660582
 param_set_hash: d6c9cd2aa6bebb78a249d6fe42fc519d46ac85bcf4af10f96438b054a2990c93
-run_id: 5af6c5073a85505d41539c459a2c0d1601bb892e6aae3e92e37c3ce3fa7f100e
+run_id: b2fe0d56c940a5c0f4ba1c351700149936ad254de1ecebf84346a254d70cd736
 seed: 20260101
 note: filter_settings_hash identifies the full evaluated configuration: filter, exits, risk budget and limits
 ## Data window
