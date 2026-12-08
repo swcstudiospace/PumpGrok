@@ -32,9 +32,9 @@ from pathlib import Path
 from desk_signer.attest import AttestationError, load_attest_key
 from desk_signer.nonce import NonceWindow
 from desk_signer.policy import EnvBlockhashSource, FrameRejected, Policy
-from desk_signer.server import SendFn, SignerConfigError, SignerServer
+from desk_signer.server import SignerConfigError, SignerServer
 from desk_signer.store import SignedStore
-from pumpgrok.core.signer_protocol import SendOutcome
+from desk_signer.transport import SendTransport, default_transport
 
 EXIT_OK = 0
 EXIT_CONFIG = 1
@@ -65,15 +65,9 @@ def _wallet_atas(raw: str | None) -> frozenset[str]:
     return frozenset(part.strip() for part in (raw or "").split(",") if part.strip())
 
 
-def _refusing_send(canonical: bytes) -> tuple[SendOutcome, str]:
-    raise SignerConfigError(
-        f"no send transport is wired for {len(canonical)} approved bytes; "
-        "wire the chain sender per the signer runbook"
-    )
-
-
-def _send_fn() -> SendFn:
-    return _refusing_send
+def _transport() -> SendTransport:
+    """Production transport: none is configured, so the refusing default."""
+    return default_transport()
 
 
 def main() -> int:
@@ -99,7 +93,7 @@ def main() -> int:
             policy=policy,
             nonces=NonceWindow(data_dir / "nonce.high-water"),
             store=SignedStore(data_dir / "signed-rows.jsonl"),
-            send=_send_fn(),
+            transport=_transport(),
         )
     except (SignerConfigError, ValueError) as exc:
         _say(str(exc))
