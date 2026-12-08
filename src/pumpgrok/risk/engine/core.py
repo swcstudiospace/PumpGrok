@@ -12,13 +12,12 @@ from pumpgrok.core.approvals import ApprovalRecord
 from pumpgrok.core.ids import Clock, IdFactory
 from pumpgrok.core.risk_budget import RiskBudget, budget_equity_lamports
 from pumpgrok.engine.reputation import ReputationBook
-from pumpgrok.ledger.deposit_reader import position_deposits_by_seq
+from pumpgrok.ledger.fold_cache import IncrementalFold
 from pumpgrok.ledger.reducer import (
     CountersView,
     LedgerState,
     initial_state,
     position_value_lamports,
-    reduce,
     roll_halt,
 )
 from pumpgrok.ledger.store import LedgerStore
@@ -113,6 +112,7 @@ class RiskEngine(_EngineSteps):
         self._slice_config = slice_config
         self._feed_health = feed_health
         self._decisions: dict[str, RiskDecision] = {}
+        self._fold_cache = IncrementalFold()
         # Breaker name -> order_hash of the order holding its admitted probe.
         self._probe_owners: dict[str, str] = {}
 
@@ -137,7 +137,6 @@ class RiskEngine(_EngineSteps):
         return format_ts_utc(self._clock.now())
 
     def _fold(self) -> LedgerState:
-        events = self._store.read(since_seq=1, limit=None)
         meta_equity = self._store.get_meta("initial_equity_lamports")
         initial = (
             int(meta_equity) if meta_equity is not None else budget_equity_lamports(self._budget)
@@ -145,23 +144,32 @@ class RiskEngine(_EngineSteps):
         meta_source = self._store.get_meta("source")
         if meta_source:
             source = meta_source
-        elif events:
-            source = str(events[0]["source"])
+        elif self._store.count():
+            source = str(self._store.read(limit=1)[0]["source"])
         else:
             source = "paper"
-        # Genesis carries no day: the fold adopts the first event's UTC
-        # day and rolls the day counters forward at each later day the
-        # events cross (ledger.reducer), whether or not any path appended
-        # a DailyRollover row. Genesis dated "today" instead would make
-        # every historical fill count as today's.
-        state = initial_state(
-            source=source,
-            initial_equity_lamports=initial,
-            day_utc="",
+
+        def genesis() -> LedgerState:
+            # Genesis carries no day: the fold adopts the first event's UTC
+            # day and rolls the day counters forward at each later day the
+            # events cross (ledger.reducer), whether or not any path appended
+            # a DailyRollover row. Genesis dated "today" instead would make
+            # every historical fill count as today's.
+            return initial_state(
+                source=source,
+                initial_equity_lamports=initial,
+                day_utc="",
+            )
+
+        # The ledger is append-only and the fold is sequential, so folding
+        # only the rows appended since the last _fold gives the identical
+        # state (ledger.fold_cache); the genesis key covers the resolved
+        # source and initial equity the genesis above is built from.
+        state = self._fold_cache.fold(
+            self._store,
+            genesis_key=(source, initial),
+            genesis=genesis,
         )
-        deposits = position_deposits_by_seq(self._store)
-        for event in events:
-            state = reduce(state, event, deposits)
         today = utc_day(self._clock.now())
         if not state.day_utc or state.day_utc < today:
             # No event has landed today yet: the decision still belongs to

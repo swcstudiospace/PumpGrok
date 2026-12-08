@@ -1,0 +1,73 @@
+{
+  "approved_by": "bot-00-chief (companion seat, PumpMuse Phase 2 evaluation-performance programme)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/phase2-fold-cache",
+  "claims": [
+    {
+      "claim": "IncrementalFold returns exactly the from-genesis fold at every stage: staged folds interleaved with appends, a genesis-key change, and a reopened store handle all match full folds row for row (state JSON equality), pinned by tests/ledger/test_fold_cache.py.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Evaluation results are byte-identical before and after the whole three-part programme: evaluate_window ledgers over the sealed live dataset carry identical hash chains, and the full backtest report on soak-3d is byte-identical.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "Full-dataset evaluation time fell from ~52 minutes (programme baseline characterisation) to 184 seconds for pumpgrok backtest --fixture live-20261203-08 on the combined tree, a ~17x cut, with the identical zero-trade outcome (holdout metrics not-applicable, promotion ineligible: divergence not compared).",
+      "evidence_command_index": 4
+    },
+    {
+      "claim": "pumpgrok run --mode live still refuses with exit 3 on the combined tree; no live path is enabled or altered.",
+      "evidence_command_index": 5,
+      "expects_failure": true
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "python -m pytest -q tests/ledger tests/core tests/replay tests/risk tests/backtest -p no:cacheprovider",
+      "exit_code": 0,
+      "note": "Run on this branch (base origin/main 1de4e556) with proxy env cleared and uv on PATH, via the phase2 clone venv with PYTHONPATH at this branch. Includes the new tests/ledger/test_fold_cache.py (3 tests). The combined three-part tree additionally passes tests/execution tests/supervisor tests/desk tests/integrity; the only failures seen in one combined run were two tests needing uv on PATH (FileNotFoundError: 'uv'), both green once uv was on PATH - environment artifacts, not regressions."
+    },
+    {
+      "cmd": "python -m ruff check src/pumpgrok/ledger/fold_cache.py src/pumpgrok/core/manifests.py src/pumpgrok/replay/sources.py src/pumpgrok/risk/engine/core.py tests/ledger/test_fold_cache.py",
+      "exit_code": 0,
+      "note": "ruff check and ruff format --check clean on every changed file."
+    },
+    {
+      "cmd": "python -m mypy --strict src/pumpgrok/ledger/fold_cache.py src/pumpgrok/core/manifests.py src/pumpgrok/replay/sources.py src/pumpgrok/risk/engine/core.py",
+      "exit_code": 0,
+      "note": "mypy --strict: no issues in the 4 changed source files."
+    },
+    {
+      "cmd": "evaluate_window over tests/fixtures/replay/live-20261203-08 (seed 7, desk-default CandidateParams) + pumpgrok backtest --fixture soak-3d, before (origin/main worktree) vs after (combined tree)",
+      "exit_code": 0,
+      "note": "Identity: ticks 0-3000 ledger_events_hash abce721e230e5689e49b6931b41ef9a0c967d5859e86b79841b919f767a61757 both sides (net 0); ticks 10000-20000 hash e1628a85ea25727dba2fbb268b81811dabcdcea33d12310cc8f7666c80833144 both sides (net 0); soak-3d full report sha256 a9c515d9720aa04853da8fe94691bb04c85a639124c9584e7a0a9a3ad89c4317 both sides, 256s before vs 63s after on a contended host. The ledger hash chains every row, so equality is byte-identity of the full evaluation output."
+    },
+    {
+      "cmd": "pumpgrok backtest --fixture live-20261203-08 (combined tree, PUMPGROK_CONFIG=$HOME/trading-desk/operator.toml, proxy env cleared)",
+      "exit_code": 0,
+      "note": "Full sealed dataset (220,920 ticks, Dec 3-8 2026): rc 0 in 184s wall on a contended host, vs the ~52 min programme baseline. Outcome identical in kind to the baseline characterisation: zero fills, holdout sharpe/total_return not-applicable, promotion_eligible false (divergence not compared). A pristine-tree full run for a byte-exact report diff was still in flight when this receipt was written; slice and soak-3d byte-identity above is the identity evidence of record."
+    },
+    {
+      "cmd": "PUMPGROK_CONFIG=$HOME/trading-desk/operator.toml pumpgrok run --mode live",
+      "exit_code": 3,
+      "note": "Live gate refusal intact on the combined tree (7 of 9 preconditions unmet); no transaction attempted."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base github/main --receipt .receipts/bot-02-risk/v4-p2-fold-cache.json",
+      "exit_code": 0,
+      "note": "Gates G-1..G-8 green locally on this branch."
+    }
+  ],
+  "rollback_plan": {
+    "command": "git revert of this PR's merge commit on main",
+    "data_implications": "none: no schema, ledger format or fixture change; outputs are byte-identical, so reverting restores only the slower code path",
+    "recovery_time": "minutes (single merge-commit revert; no data migration)"
+  },
+  "task": "Phase 2 evaluation performance, part 1 of 3 and integrating seat (RISK-owned ledger/core/replay/risk paths). Profiling (cProfile over evaluate_window on the sealed live-20261203-08 dataset) showed the evaluation was quadratic: every seat cycle re-folded the whole ledger (ExitRules.sync alone was ~55s of a 105s profiled 3,000-tick slice), the roster YAML was re-parsed on every runtime build, and FixtureCurveSource scanned every tick per curve read. This part adds ledger/fold_cache.IncrementalFold (folds only rows appended since the last fold; identical state by append-only + sequential pure reduce), wires RiskEngine._fold through it, caches load_bot_manifests by roster content digest, and indexes FixtureCurveSource per mint with bisect. Companion parts: bot-00-chief replay-cycle perf, bot-04-sniper adapter fold. No semantic change to any evaluation outcome.",
+  "task_id": "v4-p2-fold-cache",
+  "unverified": [
+    "The pristine-tree (origin/main) full live-20261203-08 backtest report diff was still running when this receipt was written; identity of record is the slice ledger hashes and the soak-3d full-report diff, both byte-identical, plus the identical zero-trade outcome of the after-run.",
+    "CI on the pull request itself (gates workflow + canonical suite + Muse review) is the remaining verification; local runs used the phase2 clone venv with PYTHONPATH pointed at this branch.",
+    "The BotManifest objects returned from the content-keyed cache are shared between callers (the returned dict is a fresh copy; the manifests themselves are frozen models that all existing callers treat as read-only)."
+  ]
+}
