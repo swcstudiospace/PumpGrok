@@ -99,6 +99,13 @@ def _add_simple(verbs: _VerbsAction, mode_option: _Parser) -> None:
     report.add_argument("--day", default=None, help="report day YYYY-MM-DD (default today)")
     report.add_argument("--week", default=None, help="week Monday YYYY-MM-DD (default this week)")
     report.add_argument("--out", default=None, help="write markdown to this path as well")
+    report.add_argument(
+        "--ledger",
+        default=None,
+        metavar="PATH",
+        help="ledger sqlite to report on (default: the canonical paper ledger); "
+        "the live-data paper record is var/live-serve/ledger.sqlite",
+    )
     backtest = verbs.add_parser("backtest", parents=[mode_option], help="run a backtest")
     backtest.add_argument("--fixture", required=True, metavar="DATASET", help="dataset to backtest")
     backtest.add_argument("--params", default=None, metavar="PATH", help="parameter-set JSON file")

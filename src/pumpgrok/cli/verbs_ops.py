@@ -196,7 +196,8 @@ def _report_verb(args: argparse.Namespace, settings: Settings) -> int:
     Reads the ledger read-only: the path is guarded and sqlite opens it with
     ``mode=ro``, so reporting never creates ``var/`` files.
     """
-    ledger = Path.cwd() / PAPER_LEDGER_PATH
+    ledger_arg = getattr(args, "ledger", None)
+    ledger = Path(str(ledger_arg)) if ledger_arg else Path.cwd() / PAPER_LEDGER_PATH
     mode = settings.effective_mode
     if args.daily:
         day = _report_date(args.day, "--day")
