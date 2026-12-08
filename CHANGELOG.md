@@ -16,6 +16,46 @@ Phase 15: trading-smoke events.hash after: bdcbe2d321eea3e4ff814e91434f5ffb8ab84
 
 All notable changes to PumpGrok are recorded here. The format follows Keep a Changelog.
 
+## [Unreleased] - PumpMuse v5: live-data paper desk, Phase 2 loop, observability & audit
+
+### Added
+
+- Live-data paper desk (`live serve`) trading on live Solana data in paper mode:
+  live-adapter slices (PR #173), PumpMuse planning (PR #174), live feed and
+  websocket serve path (PRs #175, #176), paper entry admission and PaperAdapter
+  entries (PRs #177, #179, #180), the live paper trading root and serve trading
+  path (PRs #178, #181), canonical spot price (PR #182) and serve trading fixes
+  (PR #183). The 4-week paper window opened 2026-12-02/03.
+- Serve resilience and observability bounds: websocket recovery (PR #184), tick
+  ordering (PR #185), live-obs capacity bounds (PR #186), durable blind last-good
+  and blind flatten (PRs #187, #188), startup subscribe retry (PR #189).
+- Phase 2 backtest gap policy (BT-11, opt-in at the evaluation layer): replay
+  waiver (PR #193), PaperAdapter.flatten_at_gap (PR #194), segmented replay
+  drive (PR #195), evaluation arming (PR #197).
+- Phase 2 recorder metadata evidence: the candidate filter credits metadata_uri
+  (PR #200) and recordings persist token metadata evidence (name, metadata_uri,
+  created_ts_utc, distinct-buyer count) via a shared MetadataBook (PR #201).
+- Reporting: `pumpgrok report --ledger PATH` selects the ledger to report on
+  (default unchanged), so the accumulated live-serve paper record is reportable
+  read-only (SPE-41358).
+- v5 milestone audit: `.planning/milestones/v5-MILESTONE-AUDIT.md` reconciles
+  Phases 0-5, closes the Phase 19 gap record (PRC-08 via PR #169; Phase 18
+  changelog lines via PR #165) and inventories PRs #173-#201 (SPE-41359).
+
+### Changed
+
+- Daily trade cap and daily-loss halts scope to the UTC calendar day in the
+  ledger fold (PRs #190, #191).
+- Paper-only halt exemptions, paper overlay only (live budget unchanged):
+  5% daily-loss halt (PR #192) and 15% drawdown halt (PR #196). Both
+  exemptions MUST be removed before any live trading.
+- CI: self-hosted guard transition (PR #198).
+
+### Safety
+
+- Live trading remains refused: `pumpgrok run --mode live` exits 3 on every
+  PR above. No keys, no arm records, no live adapter enablement.
+
 ## [Unreleased] - v4 Phase 19: observability, docs, hardening and milestone audit
 
 ### Verification
