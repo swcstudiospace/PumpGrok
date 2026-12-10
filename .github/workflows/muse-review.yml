@@ -34,6 +34,14 @@ on:
         description: "PR head branch (resolved from the PR when empty)"
         required: false
         type: string
+      head_sha:
+        description: "PR head SHA (resolved from the PR when empty)"
+        required: false
+        type: string
+      head_author:
+        description: "PR author login (resolved from the PR when empty)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -48,6 +56,7 @@ concurrency:
 jobs:
   muse-review:
     name: Ultrathink Muse Review
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     # The driver's write grants, job-scoped: push fix-loop commits, post the
@@ -108,7 +117,10 @@ jobs:
         with:
           ref: ${{ steps.pr.outputs.sha }}
           fetch-depth: 0
-          persist-credentials: true
+          # PR-controlled ref: never persist the workflow token into it. The
+          # driver pushes fix commits with its own muse-code-review[bot] App
+          # token, so fix pushes keep working.
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -133,16 +145,19 @@ jobs:
           fi
 
       # Muse ships as a raw binary from the lookaside manifest (no npm/Brew/pip
-      # build); pin the verified 1.4.18-R8587.1 and verify sha256 from the manifest.
+      # build). Pin version AND artifact hash: the manifest entry must match
+      # MUSE_SHA256 before anything is downloaded (no trust-on-first-use).
+      # Bump both together, deliberately, like REVIEWER_REF.
       - name: Install Muse binary
         env:
           MUSE_VERSION: "1.4.18-R8587.1"
+          MUSE_SHA256: "57732db89e25a58196c923b3790aa3e2a85b8d1ad5094492384792260e65b538"
         run: |
           set -euo pipefail
           base="https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=${MUSE_VERSION}&file=manifest.json"
           curl -fsSL "$base" -o manifest.json
           python3 - <<'PY'
-          import json, sys, urllib.request
+          import json, os, sys, urllib.request
           from pathlib import Path
           manifest = json.loads(Path("manifest.json").read_text())
           def candidates(node):
@@ -166,7 +181,11 @@ jobs:
               print("::error::muse manifest has no linux x86 artifact with url+sha256", file=sys.stderr)
               print(f"manifest keys: {list(manifest) if isinstance(manifest, dict) else type(manifest)}", file=sys.stderr)
               sys.exit(1)
-          print(f"downloading muse artifact from manifest ({len(pick[0])} char url)", file=sys.stderr)
+          pinned = os.environ["MUSE_SHA256"]
+          if pick[1].lower() != pinned.lower():
+              print(f"::error::muse manifest sha256 {pick[1]} does not match pinned MUSE_SHA256", file=sys.stderr)
+              sys.exit(1)
+          print("muse manifest sha256 matches pin; downloading artifact", file=sys.stderr)
           Path("muse-download").write_bytes(urllib.request.urlopen(pick[0]).read())
           Path("muse-sha.txt").write_text(pick[1])
           PY
@@ -199,6 +218,30 @@ jobs:
         working-directory: .muse-reviewer
         run: bun install --frozen-lockfile
 
+      # Fallback review bots (three-bot hierarchy: Muse > Qwen > OpenRouter;
+      # docs/three-bot-review.md). This template inlines its installs, as the
+      # Muse binary step above does; the same logic ships as the composites
+      # actions/install-qwen-cli, actions/install-omp-cli and actions/qwen-auth
+      # for org workflows that check out ./.org-ci. Nothing these steps write
+      # lands in the workspace, so the exclude list above needs no additions.
+      - name: Install Qwen CLI
+        env:
+          QWEN_VERSION: "0.28.6"
+        run: |
+          set -euo pipefail
+          npm install -g "@qwen-code/qwen-code@${QWEN_VERSION}"
+          qwen --version
+
+      # Pinned binary install: the installer verifies the sha256 against
+      # the release signed manifest for v19.4.11 before installing.
+      - name: Install Omp CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.4.11
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          omp --version
+
       # Subscription auth for the headless CLI is its credentials FILE: the
       # muse CLI reads ~/.config/muse/auth.json and does not read
       # MUSE_OAUTH_TOKEN (verified against the CLI itself on 2026-12-08). The
@@ -227,30 +270,6 @@ jobs:
           else
             echo "No MUSE_AUTH_JSON secret: the review child will fail closed unless the runner already holds a Muse login."
           fi
-
-      # Fallback review bots (three-bot hierarchy: Muse > Qwen > OpenRouter;
-      # docs/three-bot-review.md). This template inlines its installs, as the
-      # Muse binary step above does; the same logic ships as the composites
-      # actions/install-qwen-cli, actions/install-omp-cli and actions/qwen-auth
-      # for org workflows that check out ./.org-ci. Nothing these steps write
-      # lands in the workspace, so the exclude list above needs no additions.
-      - name: Install Qwen CLI
-        env:
-          QWEN_VERSION: "0.28.6"
-        run: |
-          set -euo pipefail
-          npm install -g "@qwen-code/qwen-code@${QWEN_VERSION}"
-          qwen --version
-
-      # Pin tradeoff: the omp installer takes no version argument; it serves
-      # the current build to ~/.local/bin (see actions/install-omp-cli).
-      - name: Install Omp CLI
-        run: |
-          set -euo pipefail
-          curl -fsSL https://omp.sh/install | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$PATH"
-          omp --version
 
       # Soft-fail, unlike the Muse credentials step: an absent QWEN_AUTH_JSON
       # secret is a no-op note so Muse-only runs keep working. The bundle is
