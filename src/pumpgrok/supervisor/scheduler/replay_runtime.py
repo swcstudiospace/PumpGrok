@@ -320,17 +320,25 @@ async def _settle_on_virtual_time(clock: FixtureClock, awaitable: Awaitable[Any]
     The paper adapter sleeps its seeded confirmation latency on the fixture clock,
     which moves only when advanced. A call that never settles within the bound
     fails loudly instead of spinning.
+
+    The stepping runs under ``clock.pause_timeouts()``: settlement is
+    bookkeeping, so the virtual time it consumes must not count against the
+    seat cycle's timeout budget (owner ruling, 2026-12-11). The clock still
+    advances identically, so every fill and ledger timestamp is unchanged;
+    only the timeout accounting differs. A cycle that burns its budget on
+    non-settlement time still times out exactly as before.
     """
-    task = asyncio.ensure_future(awaitable)
-    steps = 0
-    while not task.done():
-        if steps >= _VIRTUAL_MAX_STEPS:
-            task.cancel()
-            raise RuntimeError("replay order did not settle on virtual time")
-        clock.advance_to(clock.now() + _VIRTUAL_STEP_S)
-        steps += 1
-        await clock.yield_to_loop()
-    return task.result()
+    async with clock.pause_timeouts():
+        task = asyncio.ensure_future(awaitable)
+        steps = 0
+        while not task.done():
+            if steps >= _VIRTUAL_MAX_STEPS:
+                task.cancel()
+                raise RuntimeError("replay order did not settle on virtual time")
+            clock.advance_to(clock.now() + _VIRTUAL_STEP_S)
+            steps += 1
+            await clock.yield_to_loop()
+        return task.result()
 
 
 async def _await_order(clock: Clock, awaitable: Awaitable[Any]) -> Any:
