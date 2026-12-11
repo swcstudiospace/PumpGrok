@@ -1,0 +1,74 @@
+{
+    "approved_by": "human:Ove (ruling 2026-12-11: exclude settlement from the cycle timeout; PumpMuse v5 Wave 1-B continuation, Core run run-20261211T043347Z-9ac17fef; SPE-41337)",
+    "bot": "bot-02-risk",
+    "branch": "bot-02-risk/fixture-clock-pause-timeouts",
+    "claims": [
+        {
+            "claim": "Root cause (Wave 1-B findings, phase2-cycle1/wave1-b-findings.md): in replay, a seat cycle runs under the fixture clock's 30 s virtual-time timeout, and order settlement steps virtual time (0.25 s per step) while the paper adapter's seeded confirmation latency elapses. In candidate-burst regions one sniper cycle's aggregate settlement latency exceeds 30 virtual seconds, the timeout counts the cycle as crashed, and run_once_replay aborts the whole evaluation - deterministically (two runs of the first-3,000-stamp window of live-20261208-10 aborted at a byte-identical ledger size of 9,900,032 B / 3,253 rows, reproduced again pre-fix for this change).",
+            "evidence_command_index": 0
+        },
+        {
+            "claim": "Fix, clock half: FixtureClock.timeout timers now record their owning task, and the new FixtureClock.pause_timeouts() context manager holds the calling task's live timeout timers out of the timer heap for the body's duration, re-arming each on exit with exactly the budget it had left on entry. Virtual time advances identically and sleep timers fire as before; only the held timeouts' accounting changes. Timeouts owned by other tasks, and timeouts entered inside the body (they run in the body's own child task, e.g. the registry tool timeout and the adapter confirm timeout), are untouched.",
+            "evidence_command_index": 1
+        },
+        {
+            "claim": "Five new pins in tests/replay/test_clock.py prove the semantics: paused advances spend none of the budget (a 120 s paused advance inside a 30 s timeout completes); unpaused advances are still charged (the same timeout fires at exactly 30 unpaused seconds); a peer task's timeout still fires during my paused advances; sleeps are not delayed by a pause; nested pauses hold once and release once.",
+            "evidence_command_index": 1
+        },
+        {
+            "claim": "The guard is intact and the affected suites pass: the pre-existing characterization pin tests/supervisor/test_seat_task_characterization.py::test_cycle_past_its_timeout_counts_as_a_crash (a cycle past its timeout on non-settlement time counts as a crash) passes unmodified on this branch, and tests/replay plus that characterization suite pass in full with the two environment-caveat tests deselected (next claim).",
+            "evidence_command_index": 2
+        },
+        {
+            "claim": "The two deselected tests are pre-existing environment caveats, not regressions: test_negative_control_budget_too_small shells out to uv and passes with uv on PATH; test_zero_daily_loss_fraction_halts_and_the_run_exits_0 cannot fire while the operator overlay sets the paper halt fraction to 1.0 and passes without the overlay. Both fail identically on origin/main in this environment (verified by a stash comparison on the same commands).",
+            "evidence_command_index": 3
+        },
+        {
+            "claim": "This PR is the clock half only. The engagement half (supervisor/scheduler/replay_runtime.py stepping settlement under pause_timeouts) is the companion bot-00-chief PR; until it lands, pause_timeouts has no production caller and replay behaviour is unchanged.",
+            "evidence_command_index": 2
+        },
+        {
+            "claim": "Code Review round 1 scored 3/5 with findings F-1..F-5; all five are addressed in the fix commit. F-1 (cancellation leak): a pause exiting through a cancellation - or with a cancellation pending on the task - now drops the held timers instead of re-arming them, and release skips timers whose owner task is done; pinned by a test that drives the context protocol with a CancelledError exit and asserts no held timer is live in the heap (the test fails against the pre-fix implementation, verified by a stash comparison). F-2 (already-due timer): the held budget is clamped at zero, so a deadline exactly at pause entry re-arms at the current instant and fires on the next advance, as it would have unpaused; pinned. F-3 (docstring precision): the docstring now scopes the hold exactly - only timeouts the calling task entered before the pause are held; timeouts entered inside the body are charged, including the settlement child task's registry and confirm timeouts, whose deadlines are settlement semantics; pinned by a test. F-4 (heap identity): the hold now mutates the timer list in place instead of replacing it. F-5 (coverage): four tests added for the cancelled exit, the inside-pause timeout, two tasks pausing concurrently, and the exactly-at-entry deadline.",
+            "evidence_command_index": 1
+        }
+    ],
+    "commands": [
+        {
+            "cmd": "Pre-fix reproduction on origin/main e74573fb (golden_slice.py harness, dataset live-20261208-10): GOLDEN_STAMPS=3000 aborted with RuntimeError 'seat bot-04-sniper cycle crashed', eval ledger exactly 9,900,032 bytes / 3,253 rows - byte-identical to the Wave 1-B findings; GOLDEN_STAMPS=200 window completed (net -652317 lamports, 336 rows, rows_sha256 64d9fd8acdb10999595daf89cc0d5d6bcf791a46e8561d097e426f41c6d24e0b, final hash 6dde241099bc9d867bb6069371b5a0c5a0a72556fe8de3a2d5bd6a6b341a317c) as the identity baseline for the companion PR",
+            "exit_code": 0,
+            "note": "Diagnosis/identity evidence gathered in phase2-cycle1/wave1b-fix-proofs/ (working files, not repo paths); no trading state touched."
+        },
+        {
+            "cmd": "pytest -q tests/replay/test_clock.py (proxy env cleared, PUMPGROK_CONFIG=operator overlay, worktree venv)",
+            "exit_code": 0,
+            "note": "19 passed: 10 pre-existing clock/RNG pins plus 9 pause_timeouts pins (5 semantic pins + 4 review-round pins for the cancelled exit, inside-pause timeout, concurrent pauses, and exactly-at-entry deadline)."
+        },
+        {
+            "cmd": "pytest -q tests/replay tests/supervisor/test_seat_task_characterization.py --deselect tests/replay/test_evidence50_fixture.py::test_negative_control_budget_too_small --deselect tests/replay/test_greptile_r2.py::test_zero_daily_loss_fraction_halts_and_the_run_exits_0 (proxy env cleared, operator overlay)",
+            "exit_code": 0,
+            "note": "Full affected suites pass, including the timeout-counts-as-crash characterization pin, unmodified."
+        },
+        {
+            "cmd": "pytest -q tests/replay/test_evidence50_fixture.py::test_negative_control_budget_too_small with uv on PATH; pytest -q tests/replay/test_greptile_r2.py::test_zero_daily_loss_fraction_halts_and_the_run_exits_0 without the operator overlay",
+            "exit_code": 0,
+            "note": "Both caveat tests pass in the environment they assume. In this shell (no uv on PATH, overlay active) both fail identically on origin/main - verified by git stash comparison runs."
+        },
+        {
+            "cmd": "ruff check + ruff format --check on src/pumpgrok/replay/clock.py and tests/replay/test_clock.py; mypy src/pumpgrok/replay/clock.py",
+            "exit_code": 0
+        },
+        {
+            "cmd": "pumpgrok run --mode live on this branch (PUMPGROK_CONFIG=operator overlay)",
+            "exit_code": 3,
+            "note": "Live gate refusal intact; no transaction attempted."
+        }
+    ],
+    "rollback_plan": "Code-only change on a seat branch; deploys nothing, changes no config, ledger schema or data. Rollback command: git revert of the merge commit on main. Expected recovery time: under 5 minutes. Until the companion bot-00-chief PR lands, pause_timeouts has no production caller, so reverting is behaviourally a no-op for the running desk and for replay.",
+    "task": "PumpMuse v5 Wave 1-B (SPE-41337): FixtureClock.pause_timeouts - hold the calling task's timeout deadlines while order settlement advances virtual time, so settlement bookkeeping stops consuming the seat cycle's 30 s timeout budget (owner ruling 2026-12-11: exclude settlement from the cycle timeout). Clock half of a two-PR change; the bot-00-chief companion engages it in _settle_on_virtual_time.",
+    "task_id": "pumpmuse-v5-wave1b-clock-pause-timeouts",
+    "unverified": [
+        "Full make check not run locally; CI runs the canonical suite on the PR.",
+        "End-to-end identity (golden-slice hash equality) and burst-window completability are proven by the companion bot-00-chief PR, which engages pause_timeouts in the settlement path; this PR alone changes no replay behaviour.",
+        "Not deployed: replay/evaluation code is not serve-loaded; the serving desk is untouched by this change."
+    ]
+}

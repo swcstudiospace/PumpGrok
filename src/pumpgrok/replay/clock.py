@@ -188,15 +188,24 @@ class FixtureClock:
         """Freeze the calling task's timeout deadlines while the body runs.
 
         Virtual time still advances (and sleep timers still fire) exactly as
-        usual; only the deadlines of timeouts the current task has entered
-        are held out of the timer heap, and each is re-armed on exit with
-        the budget it had left on entry. Order settlement steps virtual
-        time to elapse a seeded confirmation latency: that bookkeeping must
-        not consume the seat cycle's timeout budget (owner ruling,
-        2026-12-11). Timeouts owned by other tasks are untouched, and a
-        timeout entered inside the body runs in the body's own task, so it
-        is not held either. Nested pauses in one task hold once and
-        release once.
+        usual; only the deadlines of timeouts the current task entered
+        BEFORE the pause are held out of the timer heap, and each is
+        re-armed on exit with the budget it had left on entry. Order
+        settlement steps virtual time to elapse a seeded confirmation
+        latency: that bookkeeping must not consume the seat cycle's timeout
+        budget (owner ruling, 2026-12-11).
+
+        The hold is scoped by task identity, precisely: timeouts owned by
+        other tasks are untouched, and a timeout entered inside the body is
+        not held either - it is charged as usual. That includes the
+        timeouts the settlement child task runs under (the registry tool
+        timeout and the paper adapter's confirm timeout): their deadlines
+        are part of settlement semantics, not of the cycle budget, and they
+        keep running on virtual time while the cycle's own deadline is
+        held. Nested pauses in one task hold once and release once. If the
+        body exits through a cancellation, the held timers are dropped
+        instead of re-armed: their owning context is being torn down, and
+        a re-armed timer could otherwise fire into a finished task.
         """
         task = asyncio.current_task()
         if task is None:
@@ -205,15 +214,22 @@ class FixtureClock:
         self._timeout_hold_depth[task] = depth + 1
         if depth == 0:
             self._hold_timeouts(task)
+        cancelled = False
         try:
             yield
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
         finally:
             depth = self._timeout_hold_depth[task] - 1
             if depth > 0:
                 self._timeout_hold_depth[task] = depth
             else:
                 del self._timeout_hold_depth[task]
-                self._release_timeouts(task)
+                if cancelled or task.cancelling() or task.done():
+                    self._held_timeouts.pop(task, None)
+                else:
+                    self._release_timeouts(task)
 
     def _hold_timeouts(self, task: asyncio.Task[Any]) -> None:
         """Take the task's live timeout timers out of the heap, keeping each budget left."""
@@ -221,18 +237,25 @@ class FixtureClock:
         kept: list[_Timer] = []
         for timer in self._timers:
             if timer.active and timer.owner is task:
-                held.append((timer, timer.when - self._now))
+                # A timer already due at entry (deadline exactly now) is
+                # held with zero budget and fires on the first advance
+                # after release, exactly as it would have unpaused.
+                held.append((timer, max(0.0, timer.when - self._now)))
                 timer.active = False
             else:
                 kept.append(timer)
         if held:
-            self._timers = kept
+            # Mutate in place: the heap list keeps its identity, so no
+            # advance_to already holding a reference can be stranded.
+            self._timers[:] = kept
             heapq.heapify(self._timers)
             self._held_timeouts[task] = held
 
     def _release_timeouts(self, task: asyncio.Task[Any]) -> None:
         """Re-arm the task's held timeout timers with the budget each had when held."""
         for timer, remaining in self._held_timeouts.pop(task, []):
+            if task.done():
+                continue
             timer.when = self._now + remaining
             timer.active = True
             heapq.heappush(self._timers, timer)

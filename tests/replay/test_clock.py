@@ -179,6 +179,73 @@ async def test_pause_timeouts_nests_without_releasing_early() -> None:
     assert await task == "done"
 
 
+async def test_pause_timeouts_drops_held_timers_on_a_cancelled_exit() -> None:
+    clock = FixtureClock(start=0.0)
+    async with clock.timeout(30.0):
+        pause = clock.pause_timeouts()
+        await pause.__aenter__()
+        clock.advance_to(10.0)
+        await pause.__aexit__(asyncio.CancelledError, asyncio.CancelledError(), None)
+        # Dropped, not re-armed: the cycle timer is not live in the heap
+        # while its context is still open, so it can never fire into the
+        # torn-down task after the context exits either.
+        assert not any(timer.active for timer in clock._timers)
+    clock.advance_to(1_000.0)
+
+
+async def test_timeout_entered_inside_the_pause_is_still_charged() -> None:
+    clock = FixtureClock(start=0.0)
+
+    async def body() -> None:
+        async with clock.pause_timeouts(), clock.timeout(10.0):
+            await clock.sleep(60.0)
+
+    task = asyncio.create_task(body())
+    await asyncio.sleep(0)
+    clock.advance_to(10.0)
+    with pytest.raises(TimeoutError):
+        await task
+
+
+async def test_two_tasks_pause_concurrently_and_hold_only_their_own() -> None:
+    clock = FixtureClock(start=0.0)
+    done: list[str] = []
+
+    async def worker(name: str, settle_s: float) -> None:
+        async with clock.timeout(30.0):
+            async with clock.pause_timeouts():
+                clock.advance_to(clock.now() + settle_s)
+                await clock.yield_to_loop()
+            done.append(name)
+
+    first = asyncio.create_task(worker("a", 100.0))
+    await asyncio.sleep(0)
+    second = asyncio.create_task(worker("b", 100.0))
+    await asyncio.sleep(0)
+    await first
+    await second
+    assert done == ["a", "b"]
+    assert clock.now() == 200.0
+
+
+async def test_timeout_due_exactly_at_pause_entry_still_fires_after_release() -> None:
+    clock = FixtureClock(start=0.0)
+
+    async def body() -> None:
+        async with clock.timeout(0.0):
+            async with clock.pause_timeouts():
+                clock.advance_to(50.0)
+            await clock.yield_to_loop()
+
+    task = asyncio.create_task(body())
+    await asyncio.sleep(0)
+    # The deadline was exactly now at entry, so it was held with zero
+    # budget and re-armed at 50: the first advance to it fires it.
+    clock.advance_to(50.0)
+    with pytest.raises(TimeoutError):
+        await task
+
+
 async def test_fixture_timeout_does_not_fire_after_body_completes() -> None:
     clock = FixtureClock(start=0.0)
 
