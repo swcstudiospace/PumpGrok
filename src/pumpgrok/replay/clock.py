@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class Clock(Protocol):
@@ -74,6 +74,8 @@ class _Timer:
     seq: int
     fire: Callable[[], None] = field(compare=False)
     active: bool = field(default=True, compare=False)
+    owner: asyncio.Task[Any] | None = field(default=None, compare=False)
+    held: bool = field(default=False, compare=False)
 
 
 class FixtureClock:
@@ -88,6 +90,8 @@ class FixtureClock:
         self._now = start
         self._timers: list[_Timer] = []
         self._seq = itertools.count()
+        self._held_timeouts: dict[asyncio.Task[Any], list[tuple[_Timer, float]]] = {}
+        self._timeout_hold_depth: dict[asyncio.Task[Any], int] = {}
 
     def now(self) -> float:
         return self._now
@@ -166,6 +170,7 @@ class FixtureClock:
             task.cancel()
 
         timer = self._schedule(seconds, expire)
+        timer.owner = task
         try:
             yield
         except asyncio.CancelledError:
@@ -176,5 +181,96 @@ class FixtureClock:
             raise
         finally:
             timer.active = False
+            # If the timer is currently held by pause_timeouts, this clear
+            # is what release checks: a context that exited while held is
+            # never resurrected by the pause's exit.
+            timer.held = False
             if expired and not handled:
                 task.uncancel()
+
+    @asynccontextmanager
+    async def pause_timeouts(self) -> AsyncIterator[None]:
+        """Freeze the calling task's timeout deadlines while the body runs.
+
+        Virtual time still advances (and sleep timers still fire) exactly as
+        usual; only the deadlines of timeouts the current task entered
+        BEFORE the pause are held out of the timer heap, and each is
+        re-armed on exit with the budget it had left on entry. Order
+        settlement steps virtual time to elapse a seeded confirmation
+        latency: that bookkeeping must not consume the seat cycle's timeout
+        budget (owner ruling, 2026-12-11).
+
+        The hold is scoped by task identity, precisely: timeouts owned by
+        other tasks are untouched, and a timeout entered inside the body is
+        not held either - it is charged as usual. That includes the
+        timeouts the settlement child task runs under (the registry tool
+        timeout and the paper adapter's confirm timeout): their deadlines
+        are part of settlement semantics, not of the cycle budget, and they
+        keep running on virtual time while the cycle's own deadline is
+        held. Nested pauses in one task hold once and release once. If the
+        body exits through a cancellation, the held timers are dropped
+        instead of re-armed: their owning context is being torn down, and
+        a re-armed timer could otherwise fire into a finished task. A
+        cancellation the body caught and survived drops nothing — the
+        pause exited normally, so the held timeouts resume intact.
+        """
+        task = asyncio.current_task()
+        if task is None:
+            raise RuntimeError("pause_timeouts requires a running task")
+        depth = self._timeout_hold_depth.get(task, 0)
+        self._timeout_hold_depth[task] = depth + 1
+        if depth == 0:
+            self._hold_timeouts(task)
+        cancelled = False
+        try:
+            yield
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
+        finally:
+            depth = self._timeout_hold_depth.get(task, 1) - 1
+            if depth > 0:
+                self._timeout_hold_depth[task] = depth
+            else:
+                self._timeout_hold_depth.pop(task, None)
+                if cancelled or task.done():
+                    for timer, _remaining in self._held_timeouts.pop(task, []):
+                        timer.held = False
+                else:
+                    self._release_timeouts(task)
+
+    def _hold_timeouts(self, task: asyncio.Task[Any]) -> None:
+        """Take the task's live timeout timers out of the heap, keeping each budget left."""
+        held: list[tuple[_Timer, float]] = []
+        kept: list[_Timer] = []
+        for timer in self._timers:
+            if timer.active and timer.owner is task:
+                # A timer already due at entry (deadline exactly now) is
+                # held with zero budget and fires on the first advance
+                # after release, exactly as it would have unpaused.
+                held.append((timer, max(0.0, timer.when - self._now)))
+                timer.active = False
+                timer.held = True
+            else:
+                kept.append(timer)
+        if held:
+            # Mutate in place: the heap list keeps its identity, so no
+            # advance_to already holding a reference can be stranded.
+            self._timers[:] = kept
+            heapq.heapify(self._timers)
+            # Extend rather than overwrite: a second hold for the same
+            # task must never orphan timers an earlier hold recorded.
+            self._held_timeouts.setdefault(task, []).extend(held)
+
+    def _release_timeouts(self, task: asyncio.Task[Any]) -> None:
+        """Re-arm the task's held timeout timers with the budget each had when held."""
+        for timer, remaining in self._held_timeouts.pop(task, []):
+            was_held = timer.held
+            timer.held = False
+            if task.done() or not was_held:
+                # The timer's context exited while it was held (its own
+                # finally cleared the flag): never resurrect it.
+                continue
+            timer.when = self._now + remaining
+            timer.active = True
+            heapq.heappush(self._timers, timer)
