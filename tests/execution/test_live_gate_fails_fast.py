@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 import re
+import shutil
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -81,6 +82,27 @@ def _append(store: LedgerStore, seq: int, type: str, payload: dict, ts: str) -> 
         type=type,
         payload=payload,
     )
+
+
+def _mirror_to_serve_ledger(tmp_path: Path) -> None:
+    """Mirror the fixture paper record into the live-serve ledger location.
+
+    The gate's paper window (rows 3/4) is moving from the operator ledger
+    (``var/ledger.sqlite``) to the live-serve paper ledger
+    (``var/live-serve/ledger.sqlite``) with the bot-02-risk change
+    ``gate-serve-ledger``: the serve ledger is the desk's actual paper
+    record, the operator ledger is not trading evidence. Writing the same
+    record to both locations keeps the paper-window tests in this file
+    pinning the window's behaviour under either basis until that change
+    lands; the operator-ledger copy can be dropped once it has.
+    """
+    source = tmp_path / "var" / "ledger.sqlite"
+    target_dir = tmp_path / "var" / "live-serve"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    for suffix in ("", "-wal"):
+        sibling = Path(str(source) + suffix)
+        if sibling.exists():
+            shutil.copyfile(sibling, Path(str(target_dir / "ledger.sqlite") + suffix))
 
 
 def _ulid() -> str:
@@ -229,6 +251,7 @@ def test_mature_paper_window_meets_days_and_thresholds(tmp_path: Path) -> None:
         )
     finally:
         store.close()
+    _mirror_to_serve_ledger(tmp_path)
     gate = LiveGate(mode="live", environ={"PUMPGROK_LIVE_ENABLE": "1"}, root=tmp_path)
     by_id = {item.id: item for item in gate.evaluate(now=NOW)}
     assert by_id["min_paper_days"].met is True
@@ -257,6 +280,7 @@ def test_replay_ledger_is_refused_for_metrics(tmp_path: Path) -> None:
         )
     finally:
         store.close()
+    _mirror_to_serve_ledger(tmp_path)
     by_id = {
         item.id: item for item in LiveGate(mode="live", environ={}, root=tmp_path).evaluate(now=NOW)
     }
@@ -303,6 +327,7 @@ def test_paper_metrics_ignore_replay_rows(tmp_path: Path) -> None:
         )
     finally:
         store.close()
+    _mirror_to_serve_ledger(tmp_path)
     by_id = {
         item.id: item for item in LiveGate(mode="live", environ={}, root=tmp_path).evaluate(now=NOW)
     }
@@ -509,6 +534,7 @@ def test_live_gate_refuses_replay_source(tmp_path: Path) -> None:
         )
     finally:
         store.close()
+    _mirror_to_serve_ledger(tmp_path)
     gate = LiveGate(mode="live", environ={"PUMPGROK_LIVE_ENABLE": "1"}, root=tmp_path)
     by_id = {item.id: item for item in gate.evaluate(now=NOW)}
     assert by_id["min_paper_days"].met is False
