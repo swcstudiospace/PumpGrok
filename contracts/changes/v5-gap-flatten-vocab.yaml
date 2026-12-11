@@ -1,0 +1,41 @@
+change_id: v5-gap-flatten-vocab
+proposed_by: bot-02-risk
+surface: contracts/events/position_closed.schema.json
+surfaces: []
+breaking: false
+version: "1.4.0"
+previous_version: "1.3.0"
+summary: >-
+  Adds gap_flatten to the PositionClosed close-reason vocabulary in
+  ledger/events.py (and the regenerated position_closed schema): the BT-11
+  gap policy has booked real PositionClosed rows with reason gap_flatten
+  since PR #194, and PR #197 flagged that the ledger event vocabulary never
+  listed the value. Pure vocabulary completion, additive and non-breaking:
+  the reason field stays a free string, no event kind or field is added,
+  removed or renamed, and every row that validated before validates now.
+  Version 1.4.0 is the next minor after 1.3.0 of
+  contracts/changes/v4-live-source.yaml, the latest change document whose
+  surfaces include contracts/events/**.
+semantic_changes: []
+migration_note: ""
+acknowledgements:
+- bot: bot-00-chief
+  ack: true
+- bot: bot-01-scout
+  ack: true
+- bot: bot-02-risk
+  ack: true
+- bot: bot-03-whale
+  ack: true
+- bot: bot-04-sniper
+  ack: true
+- bot: bot-05-rug
+  ack: true
+- bot: bot-06-exit
+  ack: true
+- bot: bot-07-shill
+  ack: true
+- bot: bot-08-signal
+  ack: true
+- bot: bot-09-journal
+  ack: true
