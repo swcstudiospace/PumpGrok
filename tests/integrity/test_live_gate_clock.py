@@ -29,9 +29,11 @@ def _append(store: LedgerStore, seq: int, type: str, payload: dict, ts: str) -> 
 
 
 def _paper_root(tmp_path: Path) -> Path:
-    var = tmp_path / "var"
-    var.mkdir()
-    store = LedgerStore(var / "ledger.sqlite")
+    # The gate's paper window reads the live-serve paper ledger
+    # (var/live-serve/ledger.sqlite), so the fixture paper record lives there.
+    serve_dir = tmp_path / "var" / "live-serve"
+    serve_dir.mkdir(parents=True)
+    store = LedgerStore(serve_dir / "ledger.sqlite")
     try:
         for seq in range(3):
             _append(

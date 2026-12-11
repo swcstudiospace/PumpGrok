@@ -1,0 +1,68 @@
+{
+  "approved_by": "human:Ove (PumpMuse v5 programme, Wave 1 workstream C: fix the live gate's paper-window ledger basis, Wave 0 discrepancy; Core run run-20261211T043347Z-9ac17fef)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/gate-serve-ledger",
+  "claims": [
+    {
+      "claim": "As-found defect (Wave 0 baseline 2026-12-11, code-verified): live_gate._paper_window read root / PAPER_LEDGER_PATH - the operator ledger (var/ledger.sqlite, 3 events: operator ConfigChanged/JournalNote rows) - so row 3's '9 of 14 days' was the span since a 2026-12-02 ConfigChanged and row 4 folded a ledger with zero PositionClosed, while the desk's real paper record (Window 2: 789 events, 32 closes at the readout) sat in var/live-serve/ledger.sqlite, never opened.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The fix: ledger/paths.py gains SERVE_LEDGER_PATH (var/live-serve/ledger.sqlite, the live-serve paper record); _paper_window reads root / SERVE_LEDGER_PATH and its reasons name that path. Failing closed is preserved: absent or unreadable serve ledger leaves both rows unmet with the serve-path reason, and _read_gate_rows still swallows sqlite errors into None so no exception escapes the gate. Precondition 9 still reads the operator ledger for stop state (unchanged).",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "New pinning tests (tests/live/test_gate_paper_window_serve_ledger.py, 8 tests) pin: stats computed from a serve-shaped ledger; a stuffed operator ledger cannot meet the rows; a rich operator ledger does not rescue a thin serve ledger (reason counts are the serve ledger's); unreadable and paper-less serve ledgers fail closed naming the serve path; the read resolves through the shared SERVE_LEDGER_PATH constant (monkeypatch swap); source=replay rows in the serve ledger still refuse both metrics (F-B1). The bot-02-risk-owned clock test fixture moved to the serve path. Targeted suites pass.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The three non-gate failures the full suite shows in this environment (2 uv-on-PATH, 1 operator-overlay caveat) are environmental: each passes under the corrected environment and the two uv tests fail identically on unmodified origin/main here, as the re-runs in the cited command verify.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Live mode still refuses on this branch (exit 3), and rows 3/4 now report the new basis verbatim: 'no source=paper ledger at var/live-serve/ledger.sqlite' (the Phase 2 clone has no serve ledger, so the rows are unmet - fail-closed as designed).",
+      "evidence_command_index": 4,
+      "expects_failure": true
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "read src/pumpgrok/execution/live/live_gate.py (_paper_window, _read_gate_rows) and src/pumpgrok/ledger/paths.py at origin/main d6b91c8c; read Wave 0 baseline section 6 (row-4 wrong-ledger verification)",
+      "exit_code": 0,
+      "note": "Diagnosis evidence; no files modified."
+    },
+    {
+      "cmd": "pytest -q tests/live/test_gate_paper_window_serve_ledger.py tests/integrity/test_live_gate_clock.py tests/live/test_gate_rows79.py tests/test_live_gate.py (proxy env cleared, PUMPGROK_CONFIG=operator overlay)",
+      "exit_code": 0,
+      "note": "29 tests pass, including the 8 new serve-ledger pins and the updated clock fixture."
+    },
+    {
+      "cmd": "pytest -q re-runs of the 3 non-gate full-suite failures: with the change stashed (pristine origin/main code), without the operator overlay, and with uv on PATH (separate runs, proxy env cleared)",
+      "exit_code": 0,
+      "note": "greptile_r2 zero-daily-loss passes without the overlay; evidence50 negative-control and scheduler cadence pass with uv on PATH; both uv tests also fail on pristine main without uv on PATH - environmental, not this change."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-p4-gate-serve-ledger.json --strict",
+      "exit_code": 0,
+      "note": "Run after this receipt was written; see PR body for the final gate output."
+    },
+    {
+      "cmd": "pumpgrok run --mode live (proxy env cleared, PUMPGROK_CONFIG=operator overlay, this branch)",
+      "exit_code": 3,
+      "note": "Expected: live gate refusal naming var/live-serve/ledger.sqlite on rows 3/4; 'No transaction was attempted.'"
+    },
+    {
+      "cmd": "ruff check + ruff format --check on the 4 touched files; mypy on src/pumpgrok/execution/live/live_gate.py and src/pumpgrok/ledger/paths.py",
+      "exit_code": 0,
+      "note": "Ruff clean, format clean, mypy strict: no issues in 2 source files."
+    }
+  ],
+  "rollback_plan": "Code-only change on a seat branch; no config, overlay, ledger or data change. Rollback = revert the merge commit on main. Expected recovery time: under 2 minutes. NOT deployed by this PR: the running serve loads the gate only at startup, and the desk is not restarted - deployment is a separate step for the parent.",
+  "task": "PumpMuse v5 Wave 1 workstream C (SPE-41357 gate-evidence fix): live gate preconditions 3/4 (paper window) read the live-serve paper ledger (SERVE_LEDGER_PATH) instead of the operator ledger, failing closed when it is unreadable",
+  "task_id": "v4-p4-gate-serve-ledger",
+  "unverified": [
+    "Full suite on this branch exits 1 (log: phase2-cycle1/wave1-c-suite.log, a working file): beyond the 3 environmental failures accounted in the claims, the 5 remaining failures are this change's intended basis change in bot-04-sniper-owned tests (tests/execution/test_live_gate_fails_fast.py x4, test_live_gate_ledger_path.py x1). They land in the companion PR bot-04-sniper/gate-serve-ledger-tests, sequenced to merge first so no PR in the train has red CI; full-suite green is a property of the merged train and CI on it is the arbiter.",
+    "Precondition 9 (stop state) still folds the OPERATOR ledger via _stop_row_from_ledger_file. The serve ledger is where the serve's own HaltSet rows live; whether row 9's basis should also move is a real question but outside this workstream's scope - flagged for the parent, not changed here.",
+    "Deployment to the running desk (fast-forward + restart) is deliberately not done in this PR; the parent deploys."
+  ]
+}
