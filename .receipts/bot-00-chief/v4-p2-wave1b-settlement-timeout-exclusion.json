@@ -1,0 +1,64 @@
+{
+    "approved_by": "human:Ove (design ruling 2026-12-11: 'Exclude settlement from the cycle timeout', given in the PumpMuse chat via the options widget; implementation by bot-00-chief)",
+    "base": "bot-02-risk/fixture-clock-pause-timeouts (PR #214; this PR is stacked on it and rebases onto origin/main when #214 merges)",
+    "bot": "bot-00-chief",
+    "branch": "bot-00-chief/replay-settlement-timeout-exclusion",
+    "claims": [
+        {
+            "claim": "_settle_on_virtual_time wraps its virtual-time stepping loop in clock.pause_timeouts(), so settlement's time advancement no longer spends the seat cycle's timeout budget (owner ruling 2026-12-11: exclude settlement from the cycle timeout). The mechanism (FixtureClock.pause_timeouts, per-task hold of pre-pause timeout timers) is PR #214 (bot-02-risk); this PR is the only engagement of it.",
+            "evidence_command_index": 0
+        },
+        {
+            "claim": "Invariants hold: every settlement still happens, in the same order, with the same fills and the same ledger rows including timestamps - proven by the golden-slice identity check: the first-200-stamp window's ledger is byte-identical (rows hash, final row hash, net, row count) pre-fix and post-fix.",
+            "evidence_command_index": 1
+        },
+        {
+            "claim": "The burst-region evaluations that aborted the training cycle now complete: the 3,000-stamp window completes with 3 opens, and the 6,000-stamp window completes with 3 opens / 1 close / 4 fills - a plausible trade record on the exact windows the findings documented as aborting.",
+            "evidence_command_index": 2
+        },
+        {
+            "claim": "The timeout still guards genuine strategy computation: the pre-existing characterization pin (a cycle past its timeout counts as a crash) passes unmodified, and the new guard test - a cycle burning 31 virtual seconds outside settlement - still counts as crashed with the pause engaged.",
+            "evidence_command_index": 0
+        },
+        {
+            "claim": "Live trading remains refused on this branch (exit 3); no serve-loaded code changes (the serve never runs replay).",
+            "evidence_command_index": 3,
+            "expects_failure": true
+        }
+    ],
+    "commands": [
+        {
+            "cmd": "pytest -q tests/desk/test_replay_settlement_timeout.py tests/supervisor/test_seat_task_characterization.py tests/replay/test_clock.py (proxy env cleared, PUMPGROK_CONFIG=operator overlay)",
+            "exit_code": 0,
+            "note": "46 passed on the final stacked tree: 4 settlement-timeout tests, the seat-cycle characterization suite (incl. the pre-existing timeout pin), 21 clock tests."
+        },
+        {
+            "cmd": "phase2-cycle1/golden_slice.py over dataset live-20261208-10, fold-0 first-200-stamp window [1796739792.091933, 1796739844.37046], pre-fix vs post-fix",
+            "exit_code": 0,
+            "note": "IDENTITY: net -652317 lamports, 336 rows, rows_sha256 64d9fd8acdb10999595daf89cc0d5d6bcf791a46e8561d097e426f41c6d24e0b, final_row_hash 6dde241099bc9d867bb6069371b5a0c5a0a72556fe8de3a2d5bd6a6b341a317c - byte-identical pre/post fix, re-verified on the final rebased tree (artefacts phase2-cycle1/wave1b-fix-proofs/golden-{prefix,postfix,final}-golden200.json)."
+        },
+        {
+            "cmd": "phase2-cycle1/golden_slice.py burst windows post-fix: first-3000 stamps and first-6000 stamps of live-20261208-10",
+            "exit_code": 0,
+            "note": "Both windows ABORTED pre-fix (3000: RuntimeError seat bot-04-sniper cycle crashed at a byte-identical 9900032 B / 3253-row ledger, reproduced for the record; 6000: findings-documented abort at 6710 rows). Post-fix both COMPLETE: 3000 -> 3252 rows, 3 opens, net -429279; 6000 -> 6730 rows, 3 opens / 1 close / 4 fills, net -1001979 lamports (artefacts golden-postfix-burst3000.json, golden-final-burst6000.json)."
+        },
+        {
+            "cmd": "pumpgrok run --mode live (PUMPGROK_CONFIG=operator overlay) on this branch",
+            "exit_code": 3,
+            "note": "Live mode still refused by design; the change touches replay-only code paths."
+        },
+        {
+            "cmd": "negative control: the two settle tests in tests/desk/test_replay_settlement_timeout.py run against the same tree with the pause_timeouts engagement removed from _settle_on_virtual_time",
+            "exit_code": 0,
+            "note": "Both settle tests fail with the exact layer-1 warning 'seat bot-04-sniper cycle timed out after 30s' when the engagement is removed, and pass with it - the tests pin the mechanism, not the fixture."
+        }
+    ],
+    "rollback_plan": "Procedure: revert the single commit of this PR. Command: git revert --no-edit <this PR's squash-merge commit> on main, then re-run one golden_slice evaluation to confirm the pre-fix behaviour is restored. Expected recovery time: under 5 minutes (single-commit revert, no data migration, no ledger or state touched; _settle_on_virtual_time simply returns to stepping without the pause and burst-region evaluations abort again, as on origin/main).",
+    "task_id": "pumpmuse-v5-wave1b-settlement-timeout-exclusion",
+    "title": "Wave 1-B (chief half): settlement stepping runs under FixtureClock.pause_timeouts, excluding settlement latency from the seat cycle timeout (owner ruling 2026-12-11)",
+    "unverified": [
+        "The full replay+backtest+desk+supervisor suite run on the final stacked tree was still in progress when this receipt was written (background log phase2-cycle1/wave1b-fix-proofs/pr2-suites.log); the targeted suites in command 0 are green and CI's canonical check covers the full suite on the PR.",
+        "This PR's review gate is blocked by the same reviewer-infrastructure state as PR #214: the Muse leg is quota-exhausted until 2026-12-14 and the fallback leg has not retired any finding on #214 across five runs (0 addressed) despite in-tree fixes with pins. No merge is claimed here.",
+        "cycle1c has not been restarted yet: the restart is sequenced after this fix merges to origin/main."
+    ]
+}
