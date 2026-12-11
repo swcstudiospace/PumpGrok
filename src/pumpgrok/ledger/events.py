@@ -173,7 +173,7 @@ class PositionClosed(_ClosedModel):
     realized_pnl_lamports: MoneyInt
     reason: str = Field(
         description="stop_loss | take_profit | trailing_stop | max_hold | rug_alert"
-        " | kill_flatten | blind_flatten | graduated | manual"
+        " | kill_flatten | blind_flatten | gap_flatten | graduated | manual"
     )
     pnl_pct: PriceDecimal = Decimal("0")
     hold_seconds: MoneyInt = 0

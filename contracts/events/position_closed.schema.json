@@ -38,7 +38,7 @@
       "type": "integer"
     },
     "reason": {
-      "description": "stop_loss | take_profit | trailing_stop | max_hold | rug_alert | kill_flatten | blind_flatten | graduated | manual",
+      "description": "stop_loss | take_profit | trailing_stop | max_hold | rug_alert | kill_flatten | blind_flatten | gap_flatten | graduated | manual",
       "title": "Reason",
       "type": "string"
     },
