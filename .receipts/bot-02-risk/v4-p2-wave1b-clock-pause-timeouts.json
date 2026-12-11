@@ -34,6 +34,10 @@
         {
             "claim": "Code Review round 2 re-raised F-1..F-5 against the old head (stale anchoring; they were addressed in d2398f4a) and added F-6..F-9 against the new head; those four are addressed structurally in this commit. F-6: the hold now extends the task's held list instead of overwriting it, so a second hold can never orphan recorded timers. F-7/F-9: _Timer gains a held flag that timeout()'s own finally clears - a context that exits while its timer is held is therefore never resurrected by release, whatever the nesting order; pinned by a protocol-level test (inverted nesting: timeout exits while held, pause exits after, no timer is live). F-8: the depth bookkeeping in the pause finally now uses .get/.pop with defaults, so a torn-down or protocol-driven exit cannot KeyError over the original error.",
             "evidence_command_index": 1
+        },
+        {
+            "claim": "Review round on head 5b390596 added F-10..F-12 while re-raising F-1..F-9 verbatim at their original line numbers (stale anchoring; the fixes are in-tree with pins). F-10 is addressed precisely: the drop condition is now only a cancellation that propagates through the pause exit, or a done task - a cancellation the body caught and survived (task.cancelling() non-zero) no longer drops the held timeouts; pinned by test_pause_timeouts_survived_inner_cancellation_keeps_the_held_timeout, which fails against the previous condition (negative control). F-11: the drop path clears every held timer's flag and both exit paths pop the depth and held bookkeeping, leaving no reusable residue. F-12 describes a state this clock cannot be in at pause entry: advance_to pops and fires timers synchronously in one call with no await in between, so no timer is ever popped-but-unfired when task code runs; no code change, recorded here as the rebuttal.",
+            "evidence_command_index": 1
         }
     ],
     "commands": [
@@ -45,7 +49,7 @@
         {
             "cmd": "pytest -q tests/replay/test_clock.py (proxy env cleared, PUMPGROK_CONFIG=operator overlay, worktree venv)",
             "exit_code": 0,
-            "note": "20 passed: 10 pre-existing clock/RNG pins plus 10 pause_timeouts pins (5 semantic + 4 review-round-1 pins + the exited-while-held resurrection pin)."
+            "note": "21 passed: 10 pre-existing clock/RNG pins plus 11 pause_timeouts pins (5 semantic + 4 review-round-1 pins + the exited-while-held resurrection pin + the survived-inner-cancellation pin, the last two verified by negative controls against the pre-fix code)."
         },
         {
             "cmd": "pytest -q tests/replay tests/supervisor/test_seat_task_characterization.py --deselect tests/replay/test_evidence50_fixture.py::test_negative_control_budget_too_small --deselect tests/replay/test_greptile_r2.py::test_zero_daily_loss_fraction_halts_and_the_run_exits_0 (proxy env cleared, operator overlay)",

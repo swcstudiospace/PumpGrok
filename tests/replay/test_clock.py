@@ -193,6 +193,29 @@ async def test_pause_timeouts_drops_held_timers_on_a_cancelled_exit() -> None:
     clock.advance_to(1_000.0)
 
 
+async def test_pause_timeouts_survived_inner_cancellation_keeps_the_held_timeout() -> None:
+    clock = FixtureClock(start=0.0)
+
+    async def cycle() -> None:
+        async with clock.timeout(30.0):
+            async with clock.pause_timeouts():
+                task = asyncio.current_task()
+                assert task is not None
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.sleep(0)
+                clock.advance_to(120.0)
+            # The pause exited normally (the cancellation was caught and
+            # survived inside the body), so the held timeout is re-armed
+            # with its full remaining budget, not dropped.
+            clock.advance_to(149.0)
+            clock.advance_to(150.0)
+            await asyncio.sleep(0)
+
+    with pytest.raises(TimeoutError):
+        await cycle()
+
+
 async def test_pause_timeouts_never_resurrects_a_context_that_exited_while_held() -> None:
     clock = FixtureClock(start=0.0)
     timeout_cm = clock.timeout(30.0)

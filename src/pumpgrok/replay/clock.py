@@ -210,7 +210,9 @@ class FixtureClock:
         held. Nested pauses in one task hold once and release once. If the
         body exits through a cancellation, the held timers are dropped
         instead of re-armed: their owning context is being torn down, and
-        a re-armed timer could otherwise fire into a finished task.
+        a re-armed timer could otherwise fire into a finished task. A
+        cancellation the body caught and survived drops nothing — the
+        pause exited normally, so the held timeouts resume intact.
         """
         task = asyncio.current_task()
         if task is None:
@@ -231,7 +233,7 @@ class FixtureClock:
                 self._timeout_hold_depth[task] = depth
             else:
                 self._timeout_hold_depth.pop(task, None)
-                if cancelled or task.cancelling() or task.done():
+                if cancelled or task.done():
                     for timer, _remaining in self._held_timeouts.pop(task, []):
                         timer.held = False
                 else:
