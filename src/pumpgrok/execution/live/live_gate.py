@@ -19,7 +19,12 @@ file) and stays unmet when that state is unreadable. Precondition 8 resolves
 through the closed live registry and holds only when it names exactly
 ``signer``.
 Preconditions 3 and 4 are computed on ledger events with source=paper only;
-any source=replay row refuses the metrics (F-B1, R21).
+any source=replay row refuses the metrics (F-B1, R21). The events are read
+from the live-serve paper ledger (``SERVE_LEDGER_PATH``,
+``var/live-serve/ledger.sqlite``) - the desk's actual paper record. The
+operator ledger at ``PAPER_LEDGER_PATH`` holds operator actions, not trading
+evidence, and never feeds the paper window; precondition 9 still reads it
+for stop state.
 """
 
 from __future__ import annotations
@@ -38,7 +43,7 @@ from typing import Any
 
 from pumpgrok.core.idempotency import canonical_json
 from pumpgrok.core.units import LAMPORTS_PER_SOL
-from pumpgrok.ledger.paths import DESK_DATA_DIR, PAPER_LEDGER_PATH
+from pumpgrok.ledger.paths import DESK_DATA_DIR, PAPER_LEDGER_PATH, SERVE_LEDGER_PATH
 from pumpgrok.ledger.stop_state import STOP_ROW_TYPES, no_active_stop
 
 #: Reason kept verbatim for precondition 9 when a ledger file is present but
@@ -427,20 +432,26 @@ def _cap_row(cap: int | None) -> tuple[bool, str]:
 def _paper_window(root: Path, now: str) -> tuple[bool, str, bool, str]:
     """Preconditions 3 and 4 from source=paper ledger events only.
 
+    The evidence is the live-serve paper ledger (``SERVE_LEDGER_PATH``):
+    the paper window is the desk's live-data paper record, so the operator
+    ledger's rows never enter it. Failing closed: an absent or unreadable
+    serve ledger leaves both rows unmet with the reason naming the serve
+    path, and no exception escapes the gate.
+
     Read-only: guards the path and opens sqlite with ``mode=ro`` so the check
     never creates ``var/`` files. Any ``source=replay`` row refuses both
     metrics (a FixtureClock must never fabricate the paper window).
     """
-    rows = _read_gate_rows(root / PAPER_LEDGER_PATH)
+    rows = _read_gate_rows(root / SERVE_LEDGER_PATH)
     if rows is None:
-        reason = f"no source=paper ledger at {PAPER_LEDGER_PATH}"
+        reason = f"no source=paper ledger at {SERVE_LEDGER_PATH}"
         return (False, reason, False, reason)
     if any(source == "replay" for source, _, _, _ in rows):
         reason = "replay ledger: metrics refuse source=replay rows"
         return (False, reason, False, reason)
     paper = [(ts, type, payload) for source, ts, type, payload in rows if source == "paper"]
     if not paper:
-        reason = f"no source=paper events in {PAPER_LEDGER_PATH}"
+        reason = f"no source=paper events in {SERVE_LEDGER_PATH}"
         return (False, reason, False, reason)
     return (*_paper_days(paper, now), *_paper_perf(paper))
 
