@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class Clock(Protocol):
@@ -74,6 +74,7 @@ class _Timer:
     seq: int
     fire: Callable[[], None] = field(compare=False)
     active: bool = field(default=True, compare=False)
+    owner: asyncio.Task[Any] | None = field(default=None, compare=False)
 
 
 class FixtureClock:
@@ -88,6 +89,8 @@ class FixtureClock:
         self._now = start
         self._timers: list[_Timer] = []
         self._seq = itertools.count()
+        self._held_timeouts: dict[asyncio.Task[Any], list[tuple[_Timer, float]]] = {}
+        self._timeout_hold_depth: dict[asyncio.Task[Any], int] = {}
 
     def now(self) -> float:
         return self._now
@@ -166,6 +169,7 @@ class FixtureClock:
             task.cancel()
 
         timer = self._schedule(seconds, expire)
+        timer.owner = task
         try:
             yield
         except asyncio.CancelledError:
@@ -178,3 +182,57 @@ class FixtureClock:
             timer.active = False
             if expired and not handled:
                 task.uncancel()
+
+    @asynccontextmanager
+    async def pause_timeouts(self) -> AsyncIterator[None]:
+        """Freeze the calling task's timeout deadlines while the body runs.
+
+        Virtual time still advances (and sleep timers still fire) exactly as
+        usual; only the deadlines of timeouts the current task has entered
+        are held out of the timer heap, and each is re-armed on exit with
+        the budget it had left on entry. Order settlement steps virtual
+        time to elapse a seeded confirmation latency: that bookkeeping must
+        not consume the seat cycle's timeout budget (owner ruling,
+        2026-12-11). Timeouts owned by other tasks are untouched, and a
+        timeout entered inside the body runs in the body's own task, so it
+        is not held either. Nested pauses in one task hold once and
+        release once.
+        """
+        task = asyncio.current_task()
+        if task is None:
+            raise RuntimeError("pause_timeouts requires a running task")
+        depth = self._timeout_hold_depth.get(task, 0)
+        self._timeout_hold_depth[task] = depth + 1
+        if depth == 0:
+            self._hold_timeouts(task)
+        try:
+            yield
+        finally:
+            depth = self._timeout_hold_depth[task] - 1
+            if depth > 0:
+                self._timeout_hold_depth[task] = depth
+            else:
+                del self._timeout_hold_depth[task]
+                self._release_timeouts(task)
+
+    def _hold_timeouts(self, task: asyncio.Task[Any]) -> None:
+        """Take the task's live timeout timers out of the heap, keeping each budget left."""
+        held: list[tuple[_Timer, float]] = []
+        kept: list[_Timer] = []
+        for timer in self._timers:
+            if timer.active and timer.owner is task:
+                held.append((timer, timer.when - self._now))
+                timer.active = False
+            else:
+                kept.append(timer)
+        if held:
+            self._timers = kept
+            heapq.heapify(self._timers)
+            self._held_timeouts[task] = held
+
+    def _release_timeouts(self, task: asyncio.Task[Any]) -> None:
+        """Re-arm the task's held timeout timers with the budget each had when held."""
+        for timer, remaining in self._held_timeouts.pop(task, []):
+            timer.when = self._now + remaining
+            timer.active = True
+            heapq.heappush(self._timers, timer)

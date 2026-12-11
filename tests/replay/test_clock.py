@@ -77,6 +77,108 @@ async def test_fixture_timeout_cancels_body_at_virtual_deadline() -> None:
         await task
 
 
+async def test_pause_timeouts_keeps_settlement_advances_out_of_the_budget() -> None:
+    clock = FixtureClock(start=0.0)
+
+    async def body() -> str:
+        async with clock.timeout(30.0):
+            async with clock.pause_timeouts():
+                clock.advance_to(120.0)
+            await clock.sleep(29.0)
+        return "done"
+
+    task = asyncio.create_task(body())
+    await asyncio.sleep(0)
+    # The paused advance to 120 spent none of the 30 s budget; the deadline
+    # re-armed at 150, so the sleep ending at 149 completes inside it.
+    clock.advance_to(149.0)
+    assert await task == "done"
+    assert clock.now() == 149.0
+
+
+async def test_pause_timeouts_still_charges_unpaused_advances() -> None:
+    clock = FixtureClock(start=0.0)
+
+    async def body() -> None:
+        async with clock.timeout(30.0):
+            async with clock.pause_timeouts():
+                clock.advance_to(10.0)
+            await clock.sleep(31.0)
+
+    task = asyncio.create_task(body())
+    await asyncio.sleep(0)
+    clock.advance_to(20.0)
+    await asyncio.sleep(0)
+    assert not task.done()
+    # 30 unpaused seconds are spent at t=40 (the sleep would end at t=41).
+    clock.advance_to(40.0)
+    with pytest.raises(TimeoutError):
+        await task
+
+
+async def test_pause_timeouts_leaves_peer_task_timeouts_alone() -> None:
+    clock = FixtureClock(start=0.0)
+    peer_outcome: list[str] = []
+
+    async def peer() -> None:
+        try:
+            async with clock.timeout(10.0):
+                await clock.sleep(60.0)
+            peer_outcome.append("slept")
+        except TimeoutError:
+            peer_outcome.append("timed-out")
+
+    async def settler() -> str:
+        async with clock.timeout(30.0), clock.pause_timeouts():
+            clock.advance_to(120.0)
+        return "settled"
+
+    peer_task = asyncio.create_task(peer())
+    await asyncio.sleep(0)
+    assert await asyncio.create_task(settler()) == "settled"
+    await peer_task
+    assert peer_outcome == ["timed-out"]
+
+
+async def test_pause_timeouts_does_not_delay_sleeps() -> None:
+    clock = FixtureClock(start=0.0)
+
+    async def body() -> None:
+        async with clock.timeout(30.0), clock.pause_timeouts():
+            clock.advance_to(80.0)
+
+    early = asyncio.create_task(clock.sleep(50.0))
+    late = asyncio.create_task(clock.sleep(90.0))
+    await asyncio.sleep(0)
+    await asyncio.create_task(body())
+    await asyncio.sleep(0)
+    assert early.done()
+    assert not late.done()
+    clock.advance_to(90.0)
+    await late
+
+
+async def test_pause_timeouts_nests_without_releasing_early() -> None:
+    clock = FixtureClock(start=0.0)
+
+    async def body() -> str:
+        async with clock.timeout(30.0):
+            async with clock.pause_timeouts():
+                clock.advance_to(50.0)
+                async with clock.pause_timeouts():
+                    clock.advance_to(100.0)
+                # The inner exit must not re-arm: this advance is still paused,
+                # so it cannot cross the deadline the way 100 + 30 would.
+                clock.advance_to(150.0)
+            await clock.sleep(1.0)
+        return "done"
+
+    task = asyncio.create_task(body())
+    await asyncio.sleep(0)
+    clock.advance_to(151.0)
+    assert await task == "done"
+
+
 async def test_fixture_timeout_does_not_fire_after_body_completes() -> None:
     clock = FixtureClock(start=0.0)
 
