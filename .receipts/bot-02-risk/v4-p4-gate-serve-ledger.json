@@ -23,6 +23,10 @@
       "claim": "Live mode still refuses on this branch (exit 3), and rows 3/4 now report the new basis verbatim: 'no source=paper ledger at var/live-serve/ledger.sqlite' (the Phase 2 clone has no serve ledger, so the rows are unmet - fail-closed as designed).",
       "evidence_command_index": 4,
       "expects_failure": true
+    },
+    {
+      "claim": "The companion test PR #212 (bot-04-sniper/gate-serve-ledger-tests) has MERGED (squash 92b6985f, Muse Code Review 5/5, CI green), so the tests/execution pins this change's basis flip required are updated on main and are present in this branch via merge commit 9ef3330c; the merged tree's full gate-test surface passes (54 tests, cited command). Review findings F-1/F-2 on PR #213 described the pre-merge state of the train.",
+      "evidence_command_index": 6
     }
   ],
   "commands": [
@@ -55,13 +59,18 @@
       "cmd": "ruff check + ruff format --check on the 4 touched files; mypy on src/pumpgrok/execution/live/live_gate.py and src/pumpgrok/ledger/paths.py",
       "exit_code": 0,
       "note": "Ruff clean, format clean, mypy strict: no issues in 2 source files."
+    },
+    {
+      "cmd": "pytest -q tests/execution/test_live_gate_fails_fast.py tests/execution/test_live_gate_ledger_path.py tests/live/test_gate_paper_window_serve_ledger.py tests/integrity/test_live_gate_clock.py tests/live/test_gate_rows79.py tests/test_live_gate.py (proxy env cleared, operator overlay) on this branch after merging github/main (merge commit 9ef3330c, includes #212 at 92b6985f)",
+      "exit_code": 0,
+      "note": "54 tests pass on the merged tree: the full gate-test surface, including the updated tests/execution pins, is green with the flipped gate."
     }
   ],
   "rollback_plan": "Code-only change on a seat branch; no config, overlay, ledger or data change. Rollback = revert the merge commit on main. Expected recovery time: under 2 minutes. NOT deployed by this PR: the running serve loads the gate only at startup, and the desk is not restarted - deployment is a separate step for the parent.",
   "task": "PumpMuse v5 Wave 1 workstream C (SPE-41357 gate-evidence fix): live gate preconditions 3/4 (paper window) read the live-serve paper ledger (SERVE_LEDGER_PATH) instead of the operator ledger, failing closed when it is unreadable",
   "task_id": "v4-p4-gate-serve-ledger",
   "unverified": [
-    "Full suite on this branch exits 1 (log: phase2-cycle1/wave1-c-suite.log, a working file): beyond the 3 environmental failures accounted in the claims, the 5 remaining failures are this change's intended basis change in bot-04-sniper-owned tests (tests/execution/test_live_gate_fails_fast.py x4, test_live_gate_ledger_path.py x1). They land in the companion PR bot-04-sniper/gate-serve-ledger-tests, sequenced to merge first so no PR in the train has red CI; full-suite green is a property of the merged train and CI on it is the arbiter.",
+    "RESOLVED after first submission: the full suite on the original branch exited 1 with the 5 tests/execution failures described in the claims; companion PR #212 then merged (92b6985f) and this branch merged main (9ef3330c), after which the merged tree's gate-test surface passes 54/54 (see the final claim). Full-suite green on the merged train remains CI's to confirm on this PR.",
     "Precondition 9 (stop state) still folds the OPERATOR ledger via _stop_row_from_ledger_file. The serve ledger is where the serve's own HaltSet rows live; whether row 9's basis should also move is a real question but outside this workstream's scope - flagged for the parent, not changed here.",
     "Deployment to the running desk (fast-forward + restart) is deliberately not done in this PR; the parent deploys."
   ]
