@@ -75,6 +75,7 @@ class _Timer:
     fire: Callable[[], None] = field(compare=False)
     active: bool = field(default=True, compare=False)
     owner: asyncio.Task[Any] | None = field(default=None, compare=False)
+    held: bool = field(default=False, compare=False)
 
 
 class FixtureClock:
@@ -180,6 +181,10 @@ class FixtureClock:
             raise
         finally:
             timer.active = False
+            # If the timer is currently held by pause_timeouts, this clear
+            # is what release checks: a context that exited while held is
+            # never resurrected by the pause's exit.
+            timer.held = False
             if expired and not handled:
                 task.uncancel()
 
@@ -221,13 +226,14 @@ class FixtureClock:
             cancelled = True
             raise
         finally:
-            depth = self._timeout_hold_depth[task] - 1
+            depth = self._timeout_hold_depth.get(task, 1) - 1
             if depth > 0:
                 self._timeout_hold_depth[task] = depth
             else:
-                del self._timeout_hold_depth[task]
+                self._timeout_hold_depth.pop(task, None)
                 if cancelled or task.cancelling() or task.done():
-                    self._held_timeouts.pop(task, None)
+                    for timer, _remaining in self._held_timeouts.pop(task, []):
+                        timer.held = False
                 else:
                     self._release_timeouts(task)
 
@@ -242,6 +248,7 @@ class FixtureClock:
                 # after release, exactly as it would have unpaused.
                 held.append((timer, max(0.0, timer.when - self._now)))
                 timer.active = False
+                timer.held = True
             else:
                 kept.append(timer)
         if held:
@@ -249,12 +256,18 @@ class FixtureClock:
             # advance_to already holding a reference can be stranded.
             self._timers[:] = kept
             heapq.heapify(self._timers)
-            self._held_timeouts[task] = held
+            # Extend rather than overwrite: a second hold for the same
+            # task must never orphan timers an earlier hold recorded.
+            self._held_timeouts.setdefault(task, []).extend(held)
 
     def _release_timeouts(self, task: asyncio.Task[Any]) -> None:
         """Re-arm the task's held timeout timers with the budget each had when held."""
         for timer, remaining in self._held_timeouts.pop(task, []):
-            if task.done():
+            was_held = timer.held
+            timer.held = False
+            if task.done() or not was_held:
+                # The timer's context exited while it was held (its own
+                # finally cleared the flag): never resurrect it.
                 continue
             timer.when = self._now + remaining
             timer.active = True

@@ -30,6 +30,10 @@
         {
             "claim": "Code Review round 1 scored 3/5 with findings F-1..F-5; all five are addressed in the fix commit. F-1 (cancellation leak): a pause exiting through a cancellation - or with a cancellation pending on the task - now drops the held timers instead of re-arming them, and release skips timers whose owner task is done; pinned by a test that drives the context protocol with a CancelledError exit and asserts no held timer is live in the heap (the test fails against the pre-fix implementation, verified by a stash comparison). F-2 (already-due timer): the held budget is clamped at zero, so a deadline exactly at pause entry re-arms at the current instant and fires on the next advance, as it would have unpaused; pinned. F-3 (docstring precision): the docstring now scopes the hold exactly - only timeouts the calling task entered before the pause are held; timeouts entered inside the body are charged, including the settlement child task's registry and confirm timeouts, whose deadlines are settlement semantics; pinned by a test. F-4 (heap identity): the hold now mutates the timer list in place instead of replacing it. F-5 (coverage): four tests added for the cancelled exit, the inside-pause timeout, two tasks pausing concurrently, and the exactly-at-entry deadline.",
             "evidence_command_index": 1
+        },
+        {
+            "claim": "Code Review round 2 re-raised F-1..F-5 against the old head (stale anchoring; they were addressed in d2398f4a) and added F-6..F-9 against the new head; those four are addressed structurally in this commit. F-6: the hold now extends the task's held list instead of overwriting it, so a second hold can never orphan recorded timers. F-7/F-9: _Timer gains a held flag that timeout()'s own finally clears - a context that exits while its timer is held is therefore never resurrected by release, whatever the nesting order; pinned by a protocol-level test (inverted nesting: timeout exits while held, pause exits after, no timer is live). F-8: the depth bookkeeping in the pause finally now uses .get/.pop with defaults, so a torn-down or protocol-driven exit cannot KeyError over the original error.",
+            "evidence_command_index": 1
         }
     ],
     "commands": [
@@ -41,7 +45,7 @@
         {
             "cmd": "pytest -q tests/replay/test_clock.py (proxy env cleared, PUMPGROK_CONFIG=operator overlay, worktree venv)",
             "exit_code": 0,
-            "note": "19 passed: 10 pre-existing clock/RNG pins plus 9 pause_timeouts pins (5 semantic pins + 4 review-round pins for the cancelled exit, inside-pause timeout, concurrent pauses, and exactly-at-entry deadline)."
+            "note": "20 passed: 10 pre-existing clock/RNG pins plus 10 pause_timeouts pins (5 semantic + 4 review-round-1 pins + the exited-while-held resurrection pin)."
         },
         {
             "cmd": "pytest -q tests/replay tests/supervisor/test_seat_task_characterization.py --deselect tests/replay/test_evidence50_fixture.py::test_negative_control_budget_too_small --deselect tests/replay/test_greptile_r2.py::test_zero_daily_loss_fraction_halts_and_the_run_exits_0 (proxy env cleared, operator overlay)",

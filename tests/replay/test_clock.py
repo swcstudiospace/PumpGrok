@@ -193,6 +193,20 @@ async def test_pause_timeouts_drops_held_timers_on_a_cancelled_exit() -> None:
     clock.advance_to(1_000.0)
 
 
+async def test_pause_timeouts_never_resurrects_a_context_that_exited_while_held() -> None:
+    clock = FixtureClock(start=0.0)
+    timeout_cm = clock.timeout(30.0)
+    await timeout_cm.__aenter__()
+    pause = clock.pause_timeouts()
+    await pause.__aenter__()
+    # Inverted nesting: the timeout context exits while its timer is held.
+    # Its finally retires the timer, so the pause's exit must not re-arm it.
+    await timeout_cm.__aexit__(None, None, None)
+    await pause.__aexit__(None, None, None)
+    assert not any(timer.active for timer in clock._timers)
+    clock.advance_to(1_000.0)
+
+
 async def test_timeout_entered_inside_the_pause_is_still_charged() -> None:
     clock = FixtureClock(start=0.0)
 
