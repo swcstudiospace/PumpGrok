@@ -1,7 +1,7 @@
 {
  "approved_by": "human:Ove (paper-mark widening approval, PumpMuse chat 2026-12-13: 'Widen the mark gate for held paper positions'; clone-processing approval for ~/workspace/pumpgrok-marks, 2026-12-13: 'Proceed with the pumpgrok-marks clone anyway - my call')",
  "bot": "bot-02-risk",
- "branch": "bot-02-risk/serve-mark-composition",
+ "branch": "detached scratch worktree at e74573fb (origin/main)",
  "claims": [
   {
    "claim": "The proof is load-bearing: the identical test fails on unmodified origin/main (no MarkToMarket rows are written at all), verified in a scratch worktree at e74573fb with only the test file added.",
@@ -17,7 +17,7 @@
   }
  ],
  "rollback_plan": "Roll back via `git revert` of this PR's merge commit (and PRs #217/#216 beneath it), then rebuild and restart the desk on the prior tree. Expected recovery time: about 10 minutes (estimate, not measured). Data implications: no schema change and no data migration; this PR is test-only. MarkToMarket rows appended by the widened gate are append-only ledger events and stay valid after the revert. Live stays refused by exit 3 on either tree.",
- "task": "Split from v4-p2-serve-mark-composition.json so the expects_failure pre-change reproduction claim stands alone: under the G-2 --strict rule, an expects_failure claim that asserts exhaustiveness must cite the receipt's only command. This receipt records that single reproduction step (the serve-composition test failing on unmodified origin/main) and nothing else; all other claims and commands remain in the main receipt.",
+ "task": "Split from v4-p2-serve-mark-composition.json so the expects_failure pre-change reproduction claim stands alone: under the G-2 --strict rule, an expects_failure claim that asserts exhaustiveness must cite the receipt's only command. This receipt records that single reproduction step (the serve-composition test failing on unmodified origin/main) and nothing else; all other claims and commands remain in the main receipt. Its 'branch' field names where its single command actually ran - a scratch worktree detached at origin/main e74573fb - so the gates workflow locator still finds exactly one receipt naming bot-02-risk/serve-mark-composition (the main receipt).",
  "task_id": "pumpmuse-serve-mark-composition-prefix",
  "unverified": [
   "The scratch worktree used for the reproduction was removed after the run; the command is recorded verbatim for re-execution.",
