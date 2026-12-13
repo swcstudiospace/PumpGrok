@@ -31,6 +31,16 @@
       "cmd": "python3 -c 'import tomllib; from pathlib import Path; p=Path(\"src/pumpgrok/config/overlays/paper.toml\"); text=p.read_text(); data=tomllib.loads(text); eps=data[\"rpc\"][\"endpoints\"]; assert eps==[\"https://mainnet.helius-rpc.com\",\"https://mainnet.global.z2.helius-rpc.com\"], eps; assert \"api-key\" not in text and \"api.mainnet-beta.solana.com\" not in text'",
       "exit_code": 0,
       "note": "printed: paper.toml endpoints ok"
+    },
+    {
+      "cmd": "python3 ci/gates/check_secrets.py --base origin/main",
+      "exit_code": 0,
+      "note": "G-3 PASS, 3 files scanned on the helius-rpc commit, no secrets detected"
+    },
+    {
+      "cmd": "python3 ci/gates/check_ownership.py --bot bot-02-risk --base origin/main",
+      "exit_code": 0,
+      "note": "G-1 PASS, 3 files within owned paths"
     }
   ],
   "claims": [
@@ -49,13 +59,20 @@
     {
       "claim": "The changed paper overlay and onboarding test contain no secret-shaped material.",
       "evidence_command_index": 4
+    },
+    {
+      "claim": "Committed blobs versus origin/main contain no secret-shaped material.",
+      "evidence_command_index": 6
+    },
+    {
+      "claim": "The three changed paths are owned by bot-02-risk.",
+      "evidence_command_index": 7
     }
   ],
   "unverified": [
     "dev.toml, live.toml, paper-event.toml, and RpcSettings.endpoints in src/pumpgrok/config/sections/core.py still name https://api.mainnet-beta.solana.com. They were left unchanged on purpose.",
     "No live RPC call was made. PUMPGROK_RPC__API_KEY was not set and is not stored in the repo.",
     "make lint, make typecheck, and make audit were not run. ruff was run on the changed test file only.",
-    "The slow soak suite was not run. pytest addopts deselect -m slow.",
-    "python3 ci/gates/check_secrets.py --base origin/main scans commits, so it is run after this receipt is committed."
+    "The slow soak suite was not run. pytest addopts deselect -m slow."
   ]
 }
