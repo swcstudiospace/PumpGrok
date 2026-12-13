@@ -58,9 +58,12 @@ LEGACY_TRACKED_RECEIPTS = frozenset(
 # - PR 58: GitHub-hosted runners.
 # - PR 1 (2026-12-13): owner-approved RISK sign-off, force-tracked as
 #   .receipts/bot-02-risk/risk-limits-2026-12-13.json.
+# - PR 4 (2026-12-13): owner-merged Helius paper RPC, force-tracked as
+#   .receipts/bot-02-risk/helius-rpc.json.
 OWNER_ADMITTED_RECEIPTS = frozenset(
     {
         ".receipts/bot-02-risk/00058-github-hosted-runners.json",
+        ".receipts/bot-02-risk/helius-rpc.json",
         ".receipts/bot-02-risk/risk-limits-2026-12-13.json",
     }
 )
