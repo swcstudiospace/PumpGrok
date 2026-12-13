@@ -29,7 +29,7 @@ ws_url = "wss://pumpportal.fun/api/data"
 ws_max_queue = 16
 
 [rpc]
-endpoints = ["https://api.mainnet-beta.solana.com"]
+endpoints = ["https://mainnet.helius-rpc.com", "https://mainnet.global.z2.helius-rpc.com"]
 
 [grok]
 base_url = "https://api.x.ai/v1"

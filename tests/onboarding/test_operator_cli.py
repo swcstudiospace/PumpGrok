@@ -23,7 +23,8 @@ REPO_ROSTERS = Path(__file__).resolve().parents[2] / "contracts" / "tool-rosters
 SEAT = "bot-01-scout"
 LEDGER = Path("var") / "ledger.sqlite"
 CHOICES = Path("var") / "operator" / oc.CHOICES_NAME
-DEFAULT_RPC = "https://api.mainnet-beta.solana.com"
+# Primary from the paper overlay. An onboarding choice must already be configured.
+PAPER_RPC = "https://mainnet.helius-rpc.com"
 
 
 @pytest.fixture
@@ -143,8 +144,8 @@ def test_rpc_choice_records_scheme_host_port_only(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    raw = "https://user:pw-sentinel@api.mainnet-beta.solana.com/v1/abc?cluster=mainnet#frag"
-    _terminal(monkeypatch, typed="rpc https://api.mainnet-beta.solana.com:443")
+    raw = "https://user:pw-sentinel@mainnet.helius-rpc.com/v1/abc?cluster=mainnet#frag"
+    _terminal(monkeypatch, typed=f"rpc {PAPER_RPC}:443")
     assert main(["onboarding", "rpc", "--endpoint", raw]) == EXIT_OK
     capsys.readouterr()
 
@@ -162,7 +163,7 @@ def test_rpc_choice_records_scheme_host_port_only(
     assert status["status"] == "explicit"
     assert status["endpoint"] == {
         "scheme": "https",
-        "host": "api.mainnet-beta.solana.com",
+        "host": "mainnet.helius-rpc.com",
         "port": 443,
     }
     recorded = json.dumps(_config_rows()) + CHOICES.read_text(encoding="utf-8")
