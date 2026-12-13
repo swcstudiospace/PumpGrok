@@ -1,4 +1,5 @@
-{approvedd_by : human:jeppe
+{
+  "approvedd_by" : "human:jeppe"
   "task_id": "risk-limits-2026-12-13",
   "bot": "bot-02-risk",
   "branch": "risk/limits-2026-12-13",
