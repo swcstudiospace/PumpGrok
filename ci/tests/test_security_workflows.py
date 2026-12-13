@@ -53,11 +53,15 @@ LEGACY_TRACKED_RECEIPTS = frozenset(
         ".receipts/bot-02-risk/pr-27-gate-waiver.json",
     }
 )
-# Owner decision for PR 58 (GitHub-hosted runners): this one non-v4 receipt is admitted by name.
+# Owner decisions for non-v4 receipts admitted by name.
 # Each entry needs its own owner decision; this set is not a general exception.
+# - PR 58: GitHub-hosted runners.
+# - PR 1 (2026-12-13): owner-approved RISK sign-off, force-tracked as
+#   .receipts/bot-02-risk/risk-limits-2026-12-13.json.
 OWNER_ADMITTED_RECEIPTS = frozenset(
     {
         ".receipts/bot-02-risk/00058-github-hosted-runners.json",
+        ".receipts/bot-02-risk/risk-limits-2026-12-13.json",
     }
 )
 

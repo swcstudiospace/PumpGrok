@@ -1,0 +1,53 @@
+{
+  "task_id": "fix-main-tests",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/fix-main-tests",
+  "approved_by": "human:repository-owner",
+  "approval_note": "Owner instruction for this change: admit the force-tracked PR #1 RISK sign-off receipt by name. Merge review of this PR is still pending.",
+  "commands": [
+    {
+      "cmd": "uv run pytest -q tests/quality/test_fast_split.py ci/tests/test_ci_covers_services.py ci/tests/test_ci_workflow.py::test_make_check_reaches_the_drift_and_canonical_commands ci/tests/test_security_workflows.py::TestReceiptDirectories::test_only_glob_admitted_receipt_json_is_tracked",
+      "exit_code": 1,
+      "output_tail": "Before the fix, on this machine (GNU Make 4.3 present): 21 passed, 1 failed. The only failure was test_only_glob_admitted_receipt_json_is_tracked (.receipts/bot-02-risk/risk-limits-2026-12-13.json)."
+    },
+    {
+      "cmd": "uv run pytest -q ci/tests/test_security_workflows.py::TestReceiptDirectories",
+      "exit_code": 0,
+      "output_tail": "7 passed"
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "output_tail": "ok: 35 skills, 10 agents, 631 markdown files checked"
+    },
+    {
+      "cmd": "uv run pytest -q",
+      "exit_code": 0,
+      "output_tail": "4735 passed, 2 skipped, 0 failed"
+    }
+  ],
+  "claims": [
+    {
+      "claim": "After admitting .receipts/bot-02-risk/risk-limits-2026-12-13.json by name, TestReceiptDirectories passes, including the only-glob-admitted guard.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "scripts/check.sh exits 0 on this tree.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "uv run pytest -q exits 0 on this tree. The 15 make dry-run tests that failed where make was absent pass here with GNU Make 4.3.",
+      "evidence_command_index": 3
+    }
+  ],
+  "unverified": [
+    "GitHub Actions on ubuntu-latest was not re-run locally.",
+    "G-1 path ownership on this branch: ci/tests/test_security_workflows.py is owned by bot-02-risk, so the gates workflow will reject the edit when the acting seat is bot-00-chief. The branch name was required by the task."
+  ],
+  "files_changed": [
+    "ci/tests/test_security_workflows.py",
+    ".receipts/bot-00-chief/v4-p-fix-main-tests.json"
+  ],
+  "contract_changes": [],
+  "rollback_plan": "Revert this pull request's merge commit with git revert. Recovery is the revert itself. Data implications: none; the RISK sign-off receipt stays tracked and no risk limits, ledger, or var/ state change."
+}
