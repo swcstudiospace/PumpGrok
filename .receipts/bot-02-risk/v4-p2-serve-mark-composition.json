@@ -12,17 +12,12 @@
    "evidence_command_index": 0
   },
   {
-   "claim": "The proof is load-bearing: the identical test fails on unmodified origin/main (no MarkToMarket rows are written at all), verified in a scratch worktree at e74573fb with only the test file added.",
-   "evidence_command_index": 1,
-   "expects_failure": true
-  },
-  {
    "claim": "No regression in the serve suite: the full tests/datafeed suite exits 0 on this branch, and run --mode live still exits 3 at the stack tip.",
    "evidence_command_index": 0
   },
   {
    "claim": "The change is confined to bot-02-risk-owned paths (tests/datafeed) plus this receipt, and the full local gate suite passes for this seat.",
-   "evidence_command_index": 2
+   "evidence_command_index": 1
   }
  ],
  "commands": [
@@ -30,11 +25,6 @@
    "cmd": "pytest -q tests/datafeed (proxy env cleared); pumpgrok run --mode live",
    "exit_code": 0,
    "note": "Full datafeed suite green including the new serve-composition test and all pre-existing serve tests unmodified; live mode still refuses with exit 3 at the stack tip."
-  },
-  {
-   "cmd": "pytest -q tests/datafeed/test_serve_trading.py::test_serve_marks_held_position_and_trades_beside_it against origin/main in a scratch worktree (PYTHONPATH pointed at the worktree src, only the test file added)",
-   "exit_code": 1,
-   "note": "Expected pre-change failure: assertion 'expected MarkToMarket rows for the held position from rpc ticks' - unmodified main writes zero MarkToMarket rows in serve. Worktree removed after the run."
   },
   {
    "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base bot-04-sniper/paper-mark-migration --receipt .receipts/bot-02-risk/v4-p2-serve-mark-composition.json",
