@@ -1,0 +1,43 @@
+{
+ "approved_by": "human:Ove (paper-mark widening approval, PumpMuse chat 2026-12-13: 'Widen the mark gate for held paper positions'; clone-processing approval for ~/workspace/pumpgrok-marks, 2026-12-13: 'Proceed with the pumpgrok-marks clone anyway - my call')",
+ "bot": "bot-02-risk",
+ "branch": "bot-02-risk/serve-mark-composition",
+ "claims": [
+  {
+   "claim": "Through the real serve machinery, a held paper position now receives MarkToMarket rows priced from rpc ticks: test_serve_marks_held_position_and_trades_beside_it passes on the stacked tree (PRs #216 + #217 + this test).",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "The second and third breakout buys fill beside the held position (no data_stale refusal) and the fourth buy is refused max_open_positions (3) - the same test asserts all three outcomes from the serve ledger.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "No regression in the serve suite: the full tests/datafeed suite exits 0 on this branch, and run --mode live still exits 3 at the stack tip.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "The change is confined to bot-02-risk-owned paths (tests/datafeed) plus this receipt, and the full local gate suite passes for this seat.",
+   "evidence_command_index": 1
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "pytest -q tests/datafeed (proxy env cleared); pumpgrok run --mode live",
+   "exit_code": 0,
+   "note": "Full datafeed suite green including the new serve-composition test and all pre-existing serve tests unmodified; live mode still refuses with exit 3 at the stack tip."
+  },
+  {
+   "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base bot-04-sniper/paper-mark-migration --receipt .receipts/bot-02-risk/v4-p2-serve-mark-composition.json",
+   "exit_code": 0,
+   "note": "Local gate suite for this branch, diffed against its stack base (PR #217's branch) so G-1 judges only this seat's paths; the stacked seats' ownership was proven on PRs #216/#217 themselves. CI re-runs the gates per-PR."
+  }
+ ],
+ "rollback_plan": "Roll back via `git revert` of this PR's merge commit (and PRs #217/#216 beneath it), then rebuild and restart the desk on the prior tree. Expected recovery time: about 10 minutes (estimate, not measured). Data implications: no schema change and no data migration; this PR is test-only. MarkToMarket rows appended by the widened gate are append-only ledger events and stay valid after the revert. Live stays refused by exit 3 on either tree.",
+ "task": "PumpMuse Phase 2 follow-up: serve-composition proof for the paper-mark widening - through the scripted serve machinery, a held position is marked from rpc ticks, further buys fill beside it up to max_open_positions, and the fourth is refused. Stacked on PR #217 (bot-04-sniper) and PR #216 (bot-05-rug). Evidence: 2026-12-13 loss anatomy (stop-loss bleed -22.30 SOL; serial trading while any position is held).",
+ "task_id": "pumpmuse-serve-mark-composition",
+ "unverified": [
+  "Full canonical suite (make lint typecheck test audit) not run locally for this PR; the datafeed suite plus the gate suite itself were run. CI runs the canonical suite on the PR.",
+  "Live deployment behaviour (the running desk on the widened gate) is not exercised by this PR: the stack is undeployed and the serving checkout was never touched; deployment follows the merge decision above this seat.",
+  "PR not merged: stacked on PRs #216/#217 and the review leg is quota-exhausted until 2026-12-14T00:00:00Z; merge is decided above this seat."
+ ]
+}

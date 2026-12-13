@@ -20,7 +20,11 @@ one bounded ``serve_once`` cycle over scripted fake sockets (no network):
   take-profit ends in an exit fill and a closed position, and so does a
   position held past its max-hold deadline;
 - a position whose mint goes quiet after the fill is blind-flattened
-  at last good by the exit cycle's blind pass, not stranded open.
+  at last good by the exit cycle's blind pass, not stranded open;
+- with the paper-mark gate widened (human:Ove, 2026-12-13), a held
+  position is marked from the same rpc ticks, so further breakouts fill
+  beside it up to the max-open-positions limit, which still refuses
+  the next one.
 """
 
 from __future__ import annotations
@@ -69,6 +73,8 @@ def _pubkey(index: int) -> tuple[bytes, str]:
 MINT_RAW, _MINT = _pubkey(1)
 MINT2_RAW, _MINT2 = _pubkey(2)
 _USER_RAW, _USER = _pubkey(3)
+MINT3_RAW, _MINT3 = _pubkey(5)
+MINT4_RAW, _MINT4 = _pubkey(6)
 _TRADE_DISC = hashlib.sha256(b"event:TradeEvent").digest()[:8]
 _CREATE_FRAME = {
     "txType": "create",
@@ -83,6 +89,20 @@ _CREATE_FRAME_2 = {
     "signature": "5VERv8pNwcbxQZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZq",
     "name": "Scripted Token Two",
     "symbol": "SC2",
+}
+_CREATE_FRAME_3 = {
+    "txType": "create",
+    "mint": _MINT3,
+    "signature": "5VERv8pNwcbxQZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZq",
+    "name": "Scripted Token Three",
+    "symbol": "SC3",
+}
+_CREATE_FRAME_4 = {
+    "txType": "create",
+    "mint": _MINT4,
+    "signature": "5VERv8pNwcbxQZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZqZq",
+    "name": "Scripted Token Four",
+    "symbol": "SC4",
 }
 _CLOSE: object = object()
 
@@ -226,6 +246,32 @@ def _portal_replies_two(frame: dict[str, object]) -> list[dict[str, object]]:
     if frame.get("method") == "subscribeNewToken":
         replies.extend([_CREATE_FRAME, _CREATE_FRAME_2])
     return replies
+
+
+def _portal_replies_four(frame: dict[str, object]) -> list[dict[str, object]]:
+    replies: list[dict[str, object]] = [
+        {"message": f"Successfully subscribed: {frame.get('method')}"}
+    ]
+    if frame.get("method") == "subscribeNewToken":
+        replies.extend([_CREATE_FRAME, _CREATE_FRAME_2, _CREATE_FRAME_3, _CREATE_FRAME_4])
+    return replies
+
+
+def _logs_replies_four_mints(frame: dict[str, object]) -> list[dict[str, object]]:
+    # A breakout pair per mint for the first three mints: flat at
+    # 30_000, then the 2% rise to 30_600 that trips the serve desk's
+    # breakout threshold. Flat repeats follow, so the three fills settle
+    # and the exit cycle marks every held position; only then does the
+    # fourth mint's breakout pair arrive, against a full book.
+    frames: list[dict[str, object]] = []
+    for index, raw in enumerate([MINT_RAW, MINT2_RAW, MINT3_RAW], start=1):
+        frames.append(_logs_frame(f"SIG-M{index}-A", vsol=30_000_000_000, mint_raw=raw))
+        frames.append(_logs_frame(f"SIG-M{index}-B", vsol=30_600_000_000, mint_raw=raw))
+    for index, raw in enumerate([MINT3_RAW, MINT_RAW, MINT2_RAW], start=1):
+        frames.append(_logs_frame(f"SIG-F{index}", vsol=30_600_000_000, mint_raw=raw))
+    frames.append(_logs_frame("SIG-M4-A", vsol=30_000_000_000, mint_raw=MINT4_RAW))
+    frames.append(_logs_frame("SIG-M4-B", vsol=30_600_000_000, mint_raw=MINT4_RAW))
+    return [{"jsonrpc": "2.0", "id": frame.get("id"), "result": 987654}, *frames]
 
 
 def _logs_replies_blind(frame: dict[str, object]) -> list[dict[str, object]]:
@@ -541,6 +587,57 @@ def test_serve_blind_flattens_quiet_position(tmp_path: Path) -> None:
         "blind_flatten" in str(event.get("payload", {}).get("text", "")) for event in notes
     )
     assert journaled, "expected the serve to journal the blind flatten"
+
+
+def test_serve_marks_held_position_and_trades_beside_it(tmp_path: Path) -> None:
+    """Marks land for a held position; two more buys fill beside it; a fourth is refused.
+
+    Four mints break out in turn. The first fills and is held; the exit
+    cycle's marks pass prices it from the rpc ticks through the widened
+    paper-mark gate, so the risk engine's data_stale step no longer
+    refuses every later buy: the second and third breakouts fill beside
+    the held position (flat repeats between the breakouts let the fills
+    settle and the marks land), and the fourth meets the
+    max-open-positions limit (3) and is refused. Before the widening
+    this serve wrote no MarkToMarket rows at all and refused the second
+    buy as data_stale.
+    """
+    operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
+    exits = ExitsSettings(stop_loss_poll_seconds=0.0)
+    assert (
+        _serve(
+            tmp_path,
+            operator_ledger,
+            exits=exits,
+            logs_replies=_logs_replies_four_mints,
+            portal_replies=_portal_replies_four,
+            pump_window_s=12.0,
+        )
+        == 0
+    )
+
+    store = LedgerStore(tmp_path / "serve" / "ledger.sqlite")
+    try:
+        marks = store.read(types=["MarkToMarket"], limit=None)
+        opened = store.read(types=["PositionOpened"], limit=None)
+        rejected = store.read(types=["OrderRejected"], limit=None)
+        notes = store.read(types=["JournalNote"], limit=None)
+    finally:
+        store.close()
+
+    assert marks, "expected MarkToMarket rows for the held position from rpc ticks"
+    marked_mints: set[str] = set()
+    for event in marks:
+        marked_mints |= set(json.loads(str(event["payload"]["prices_json"])).keys())
+    assert _MINT in marked_mints
+
+    opened_mints = {event["payload"]["mint"] for event in opened}
+    assert opened_mints == {_MINT, _MINT2, _MINT3}, (
+        "the second and third buys must fill beside the held first position"
+    )
+    assert any(event["payload"].get("reason") == "max_open_positions" for event in rejected) or any(
+        "max_open_positions" in str(event.get("payload", {}).get("text", "")) for event in notes
+    ), "expected the fourth buy to be refused max_open_positions"
 
 
 def test_operator_autonomy_defaults_without_creating_the_ledger(tmp_path: Path) -> None:
