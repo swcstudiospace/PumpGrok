@@ -1,0 +1,85 @@
+{
+  "task_id": "risk-limits-2026-12-13",
+  "bot": "bot-02-risk",
+  "branch": "risk/limits-2026-12-13",
+  "task": "REVIEW-marked risk-defaults sign-off (docs/RISK_POLICY.md section 7): record the human-agreed risk limits by adding paper_equity_sol = \"10\" to src/pumpgrok/config/overlays/paper.toml [risk], per Jeppe's decision. Pending: approved_by is omitted because the executor never writes it; Jeppe adds it and merges the change as a PR on his own fork.",
+  "approval_status": "pending human approval. approved_by is omitted by design: the executor never writes it. Jeppe adds \"approved_by\": \"human:jeppe\" himself before merging.",
+  "interview": {
+    "source": "Jeppe's answers relayed by CHIEF (CHEIF KEIF): answers at 2026-12-13T12:03Z; location and sign-off decisions at 2026-12-13T12:15Z. Relayed, not received by RISK directly.",
+    "answers_1203Z": {
+      "Q1_capital": "accept the default, paper_equity_sol 10",
+      "Q2_size": "accept the defaults, max_trade_fraction 0.02, max_token_fraction 0.05",
+      "Q3_positions": "accept the defaults, max_open_positions 3, max_trades_per_day 20",
+      "Q4_loss_halts": "accept the defaults, daily_loss_halt_fraction 0.05, drawdown_halt_fraction 0.15, paper exemptions unset",
+      "Q5_forbidden": "no extra bans, liquidity_floor_multiple 10",
+      "Q6_engagement": "research"
+    },
+    "partial_fill_fraction": "0.02 (default)",
+    "paper_exemptions": "paper_daily_loss_halt_fraction and paper_drawdown_halt_fraction left UNSET (absent from paper.toml)",
+    "capital_note": "No separate USDC capital figure was given; the constitution cap of <= $200 USDC plus SOL for fees on the throwaway wallet applies (rules/pumpgrok-team.mdc clause 1).",
+    "decisions_1215Z": [
+      "Limits: add paper_equity_sol = \"10\" to paper.toml, no separate overlay",
+      "Sign-off: I add approved_by and merge it as a PR on my own fork"
+    ]
+  },
+  "commands": [
+    {
+      "cmd": "uv run pumpgrok doctor --json",
+      "exit_code": 0,
+      "note": "Gate passes: seat_tool_access present; no required input missing."
+    },
+    {
+      "cmd": "uv run python -c 'load_settings(); print paper.toml [risk] and loaded settings.risk'",
+      "exit_code": 0,
+      "note": "mode paper; paper.toml [risk] now carries paper_equity_sol = \"10\"; loaded risk: max_trade_fraction 0.02, max_token_fraction 0.05, daily_loss_halt_fraction 0.05, drawdown_halt_fraction 0.15, max_open_positions 3, max_trades_per_day 20, liquidity_floor_multiple 10, partial_fill_fraction 0.02, paper_equity_sol 10, paper_daily_loss_halt_fraction None, paper_drawdown_halt_fraction None."
+    },
+    {
+      "cmd": "uv run pytest -q tests/risk tests/config",
+      "exit_code": 0,
+      "note": "445 passed."
+    },
+    {
+      "cmd": "uv run pytest -q tests/characterization/test_vendor_config.py",
+      "exit_code": 1,
+      "note": "1 failed, 20 passed: test_paper_overlay_carries_eight_risk_keys pins the exact eight-key set of paper.toml [risk] and fails on the added paper_equity_sol key. Not fixed here: the task scope was paper.toml plus this receipt only."
+    },
+    {
+      "cmd": "uv run python ci/gates/run_all.py --bot bot-02-risk --base main --receipt .receipts/bot-02-risk/risk-limits-2026-12-13.json (run before this row was added)",
+      "exit_code": 1,
+      "note": "Expected while pending: G-2 fails only because approved_by is missing. G-1, G-3, G-4, G-5/G-6, G-7 and G-8 pass. G-1 reported no files changed because the paper.toml edit was still uncommitted. Plain python3 run_all fails G-1, G-4 and G-7 with 'pyyaml is required', an environment issue."
+    }
+  ],
+  "claims": [
+    {
+      "claim": "The desk setup gate passes on the changed tree (doctor --json exit 0).",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "src/pumpgrok/config/overlays/paper.toml [risk] carries paper_equity_sol = \"10\" and settings load with the agreed values, paper_equity_sol 10, and both paper-only exemption keys unset.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "tests/risk and tests/config pass on the changed tree (445 passed).",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Known regression: tests/characterization/test_vendor_config.py::test_paper_overlay_carries_eight_risk_keys fails because paper.toml [risk] now has a ninth key, paper_equity_sol.",
+      "evidence_command_index": 3,
+      "expects_failure": true
+    },
+    {
+      "claim": "The local gate suite fails only at G-2, and only because approved_by is missing while Jeppe's approval is pending.",
+      "evidence_command_index": 4,
+      "expects_failure": true
+    }
+  ],
+  "rollback_plan": "Rollback command: git revert of the merge commit that adds this line, restoring paper.toml [risk] to its eight keys. Config-only change: no ledger schema or data migration. Expected recovery time: under 5 minutes. Data implications: none; the loaded paper_equity_sol stays 10 either way because 10 is the code default.",
+  "unverified": [
+    "approved_by is omitted: human approval by Jeppe is pending; he adds it and merges via a PR on his own fork.",
+    "tests/characterization/test_vendor_config.py::test_paper_overlay_carries_eight_risk_keys fails on this branch and needs a reviewed update to accept paper_equity_sol; not changed in this commit.",
+    "No ConfigChanged ledger row records this sign-off: no CLI verb or code path writes a risk-limits ConfigChanged row, and the ledger was not touched.",
+    "Engagement level research is Jeppe's stated choice; no command or config key records engagement, and the desk default is already research.",
+    "Full suite (tests/characterization and others outside tests/risk and tests/config) not run beyond the vendor config characterization file.",
+    "Interview answers reached RISK only as relayed by CHIEF."
+  ]
+}
