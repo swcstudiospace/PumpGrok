@@ -14,6 +14,7 @@ max_open_positions = 3
 max_trades_per_day = 20
 liquidity_floor_multiple = 10
 partial_fill_fraction = "0.02"
+paper_equity_sol = "10"
 
 [replay]
 seed = 20260101
