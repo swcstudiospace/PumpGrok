@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 from pumpgrok.core.idempotency import canonical_json
 from pumpgrok.execution.curve_math import sell_out, spot
 from pumpgrok.execution.deposits import open_deposits
-from pumpgrok.execution.entry_hook import bound_replay_source
+from pumpgrok.execution.entry_hook import bound_live_source, bound_replay_source
 from pumpgrok.execution.paper_adapter.models import CurveSnapshot, _ledger_mark_epoch
 from pumpgrok.ledger.reducer import PositionView, position_value_lamports
 from pumpgrok.ledger.store import LedgerInconsistent
@@ -337,15 +337,23 @@ class _MarksMixin:
         )
 
     def _provenance(self, read_from: object | None, curve: CurveSnapshot) -> CurveProvenance:
-        """Provenance of one mark snapshot.
+        """Provenance of one mark snapshot, established by identity.
 
         VERIFIED_REPLAY only when the read came from the curve source bound by
-        ``verify_replay`` (identity check). LIVE_RPC for an rpc label. Anything
-        else, including a fixture label from any other source, is UNKNOWN.
+        ``verify_replay`` (identity check). LIVE_RPC only when the read came
+        from the live source the entry policy is bound to and the snapshot
+        carries the rpc label -- the same identity binding the entry path
+        uses, so an rpc label on any other read (an unbound source, a
+        replaced source, a supplied snapshot) establishes nothing and is
+        UNKNOWN, exactly as a fixture label from any other source is.
         """
         if read_from is not None and read_from is bound_replay_source(self._entry_policy):
             return CurveProvenance.VERIFIED_REPLAY
-        if curve.source == "rpc":
+        if (
+            read_from is not None
+            and read_from is bound_live_source(self._entry_policy)
+            and curve.source == "rpc"
+        ):
             return CurveProvenance.LIVE_RPC
         return CurveProvenance.UNKNOWN
 
@@ -357,7 +365,7 @@ class _MarksMixin:
             and not curve.complete
             and curve.s_lamports > 0
             and curve.t_units > 0
-            and curve_layout.rpc_curve_price_allowed(
+            and curve_layout.paper_mark_price_allowed(
                 curve_source=curve.source, provenance=provenance
             )
         )

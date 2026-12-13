@@ -1,0 +1,56 @@
+{
+ "approved_by": "human:Ove (paper-mark widening approval, PumpMuse chat 2026-12-13: 'Widen the mark gate for held paper positions'; clone-processing approval for ~/workspace/pumpgrok-marks, 2026-12-13: 'Proceed with the pumpgrok-marks clone anyway - my call')",
+ "bot": "bot-04-sniper",
+ "branch": "bot-04-sniper/paper-mark-migration",
+ "claims": [
+  {
+   "claim": "A held paper position composed over the exact LivePriceSource now receives MarkToMarket rows from live RPC reads: mark_open_positions and mark_to_market both write, priced sell_out minus venue fee plus the open deposit, folded into last_mtm_lamports.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "Mark provenance is identity-bound: LIVE_RPC is granted only for reads from the source object the entry policy is bound to; a replaced price source marks nothing, and _provenance returns UNKNOWN for unbound, absent and fixture-labelled reads.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "Replay marks and supplied-snapshot safety are unchanged: every pin in test_safe_mark_open_positions.py passes unmodified (supplied rpc snapshots still refused atomically), and the full tests/execution suite exits 0.",
+   "evidence_command_index": 0
+  },
+  {
+   "claim": "No neighbouring regression: tests/tools + tests/datafeed + tests/replay + tests/desk + tests/characterization + tests/safety exit 0 on this branch, and run --mode live still exits 3.",
+   "evidence_command_index": 1
+  },
+  {
+   "claim": "The change is confined to bot-04-sniper-owned paths (execution/paper_adapter/marks.py, tests/execution) and the full local gate suite passes for this seat.",
+   "evidence_command_index": 3
+  }
+ ],
+ "commands": [
+  {
+   "cmd": "pytest -q tests/execution (proxy env cleared)",
+   "exit_code": 0,
+   "note": "Includes the new test_live_paper_marks.py (4 tests) and the unmodified test_safe_mark_open_positions.py and test_graduation_blind.py pins. Pre-change, 3 of the 4 new tests failed on the un-migrated tree (no mark written; provenance label-derived), exit 1 - recorded in the PR body."
+  },
+  {
+   "cmd": "pytest -q tests/tools tests/datafeed tests/replay tests/desk tests/characterization tests/safety (proxy env cleared, uv on PATH); pumpgrok run --mode live",
+   "exit_code": 0,
+   "note": "Neighbouring suites green and live mode still refuses with exit 3. One replay test (test_negative_control_budget_too_small) shells out to uv and fails with FileNotFoundError when uv is absent from PATH - identically on unmodified main; it passes with uv on PATH, as run here. Documented environment caveat, not a regression."
+  },
+  {
+   "cmd": "ruff check + ruff format --check on marks.py, test_live_paper_marks.py, test_live_paper_entry.py; mypy on marks.py",
+   "exit_code": 0
+  },
+  {
+   "cmd": "python3 ci/gates/run_all.py --bot bot-04-sniper --base bot-05-rug/paper-mark-admission --receipt .receipts/bot-04-sniper/v4-p2-paper-mark-migration.json",
+   "exit_code": 0,
+   "note": "Local gate suite for this branch, diffed against its stack base (PR #216's branch) so G-1 judges only this seat's paths; G-1 ownership of the stacked bot-05-rug paths was proven on PR #216 itself. CI re-runs the gates per-PR."
+  }
+ ],
+ "rollback_plan": "Roll back via `git revert` of this PR's merge commit (and PR #216's beneath it), then rebuild and restart the desk on the prior tree. Expected recovery time: about 10 minutes (estimate, not measured). Data implications: no schema change and no data migration. MarkToMarket rows already appended by the widened gate are append-only ledger events and stay valid after the revert; the strict gate simply stops adding new ones from live reads. Live stays refused by exit 3 on either tree.",
+ "task": "PumpMuse Phase 2 follow-up: migrate the paper adapter's mark path to the paper-mark gate (PR #216) with identity-bound LIVE_RPC provenance, so held paper positions are marked from live RPC reads. Evidence: 2026-12-13 loss anatomy (stop-loss bleed -22.30 SOL; realised stops -45.3% mean vs 30% configured; serial trading while any position is held).",
+ "task_id": "pumpmuse-paper-mark-migration",
+ "unverified": [
+  "Full canonical suite (make lint typecheck test audit) not run locally for this PR; the affected and neighbouring suites plus the gate suite itself were run. CI runs the canonical suite on the PR.",
+  "End-to-end serve behaviour (marks through the live serve loop, second buy beside a held position, max_open_positions refusal) is proven by the stacked bot-02-risk PR that follows, not by this PR; this PR proves the adapter-level behaviour only.",
+  "PR not merged: stacked on PR #216 and the review leg is quota-exhausted until 2026-12-14T00:00:00Z; merge is decided above this seat."
+ ]
+}

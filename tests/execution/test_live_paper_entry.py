@@ -5,8 +5,10 @@ paper adapter composed over the exact :class:`LivePriceSource` admits live
 RPC reads: its bound entry policy carries LIVE_RPC provenance, snapshot
 checks pass through the paper-entry gate, and a BUY fills with ledger rows
 under the ``paper`` source. A policy built without the live grant still
-admits nothing, and the strict replay-only gate keeps governing marks
-(pinned in test_safe_mark_open_positions.py, unchanged).
+admits nothing. Marks consult the paper-mark gate instead (the owner's
+2026-12-13 decision): live marks are admitted only through the same
+identity binding, pinned in test_live_paper_marks.py; the supplied-snapshot
+and unbound-source pins in test_safe_mark_open_positions.py are unchanged.
 """
 
 from __future__ import annotations
