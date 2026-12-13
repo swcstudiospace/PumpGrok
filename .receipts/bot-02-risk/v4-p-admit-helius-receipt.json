@@ -1,0 +1,40 @@
+{
+  "task_id": "admit-helius-receipt",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/admit-helius-receipt",
+  "approved_by": "human:repository-owner",
+  "approval_note": "Owner instruction for this change: admit the force-tracked PR #4 Helius paper RPC receipt by name. Merge review of this PR is still pending.",
+  "commands": [
+    {
+      "cmd": "uv run pytest --override-ini='addopts=--strict-markers' -q ci/tests/test_security_workflows.py --tb=no",
+      "exit_code": 0,
+      "output_tail": "61 passed in 0.27s"
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "output_tail": "ok: 35 skills, 10 agents, 631 markdown files checked"
+    }
+  ],
+  "claims": [
+    {
+      "claim": "After admitting .receipts/bot-02-risk/helius-rpc.json by name, ci/tests/test_security_workflows.py passes, including the only-glob-admitted guard.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "scripts/check.sh exits 0 on this tree.",
+      "evidence_command_index": 1
+    }
+  ],
+  "unverified": [
+    "The full pytest suite was not run. The owner asked for this test file and scripts/check.sh only.",
+    "GitHub Actions on ubuntu-latest was not re-run locally.",
+    ".receipts/bot-02-risk/helius-rpc.json was not moved or edited. .gitignore was not changed."
+  ],
+  "files_changed": [
+    "ci/tests/test_security_workflows.py",
+    ".receipts/bot-02-risk/v4-p-admit-helius-receipt.json"
+  ],
+  "contract_changes": [],
+  "rollback_plan": "Revert this pull request's merge commit with git revert. Recovery is the revert itself. Data implications: none; the Helius receipt stays tracked and no RPC config, ledger, or var/ state changes."
+}
