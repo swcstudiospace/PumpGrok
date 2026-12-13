@@ -124,8 +124,6 @@ for path in (
 # ------------------------------------------------------------------
 PLACEHOLDER = "your-org"
 PLACEHOLDER_ALLOWLIST = {
-    ".claude-plugin/marketplace.json",
-    ".grok-plugin/marketplace.json",
     "SETUP.md",
 }
 PLACEHOLDER_SKIP_DIRS = {"docs", "var", "node_modules", "__pycache__"}
