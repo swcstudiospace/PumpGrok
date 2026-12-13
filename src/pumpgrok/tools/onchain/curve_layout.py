@@ -190,9 +190,11 @@ def curve_market_cap_lamports(state: CurveState) -> int:
 class CurveProvenance(Enum):
     """Where a bonding-curve snapshot came from.
 
-    Admission is decided by the two gates below: :func:`rpc_curve_price_allowed`
-    (strict, verified replay only) and :func:`paper_entry_price_allowed` (the
-    OD-04 paper-entry gate, which also admits live RPC reads).
+    Admission is decided by the gates below: :func:`rpc_curve_price_allowed`
+    (strict, verified replay only), :func:`paper_entry_price_allowed` (the
+    OD-04 paper-entry gate, which also admits live RPC reads) and
+    :func:`paper_mark_price_allowed` (the paper-mark gate, which admits the
+    same pairs for paper marks).
     """
 
     VERIFIED_REPLAY = "verified_replay"
@@ -210,9 +212,9 @@ def rpc_curve_price_allowed(*, curve_source: str, provenance: CurveProvenance) -
 
     Every provenance other than ``VERIFIED_REPLAY`` is refused, including a
     non-replay snapshot whose source label reads ``fixture``. ``LAYOUT_STATUS``
-    does not widen admission. This strict gate is unchanged by OD-04: it still
-    governs marks and every caller that has not opted into the paper-entry
-    gate below.
+    does not widen admission. This strict gate is unchanged by OD-04 and by
+    the paper-mark decision: it still governs graduation and every caller
+    that has not opted into one of the paper gates below.
     """
     return provenance is CurveProvenance.VERIFIED_REPLAY and curve_source == VERIFIED_REPLAY_SOURCE
 
@@ -232,6 +234,35 @@ def paper_entry_price_allowed(*, curve_source: str, provenance: CurveProvenance)
     entry pipeline, its bound entry policy, the seat entry hook and the live
     price source). The live-money path never consults it — real-funds orders
     stay behind the nine-precondition live gate, human arm records and the
+    desk-signer, none of which this decision touches.
+    """
+    if provenance is CurveProvenance.VERIFIED_REPLAY:
+        return curve_source == VERIFIED_REPLAY_SOURCE
+    return provenance is CurveProvenance.LIVE_RPC and curve_source == "rpc"
+
+
+def paper_mark_price_allowed(*, curve_source: str, provenance: CurveProvenance) -> bool:
+    """Admit a PAPER mark price under the owner's paper-mark decision.
+
+    Approved by the owner (human:Ove, 2026-12-13) for paper marks only, as
+    the mark-side analogue of OD-04: a live RPC read (``curve_source ==
+    "rpc"`` with ``LIVE_RPC`` provenance) is admitted alongside the
+    verified-replay pair, so positions the paper desk holds can be marked
+    from the same live curve reads their entries used. The evidence was
+    the desk's loss anatomy (2026-12-13): with marks gated to replay
+    provenance, live positions were never marked, realised stop-loss exits
+    averaged -45.3% against a configured 30% stop, and the risk engine
+    refused every new buy while any position was held. Every other
+    combination fails closed, exactly as in
+    :func:`rpc_curve_price_allowed`: a live provenance under any other
+    source label, an unverified fixture, and ``UNKNOWN`` are all refused.
+
+    Scope: this gate is consulted only by the paper adapter's mark path.
+    Provenance there is established by identity (the read must come from
+    the source object the adapter's policy is bound to), never by the
+    snapshot's label alone. Graduation keeps the strict gate, and the
+    live-money path never consults this one — real-funds orders stay
+    behind the nine-precondition live gate, human arm records and the
     desk-signer, none of which this decision touches.
     """
     if provenance is CurveProvenance.VERIFIED_REPLAY:
