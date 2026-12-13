@@ -1,0 +1,61 @@
+{
+  "task_id": "helius-rpc",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/helius-rpc",
+  "approved_by": "human:Jeppe (owner request 2026-12-13: switch the paper RPC to Helius; draft PR is the review)",
+  "commands": [
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0
+    },
+    {
+      "cmd": "uv run ruff check tests/onboarding/test_operator_cli.py && uv run ruff format --check tests/onboarding/test_operator_cli.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "uv run pytest -q tests/onboarding/test_operator_cli.py",
+      "exit_code": 0,
+      "note": "7 passed"
+    },
+    {
+      "cmd": "uv run pytest -q",
+      "exit_code": 0,
+      "note": "addopts exclude -m slow; suite exited 0 (summary line suppressed by -qq from addopts -q plus the extra -q)"
+    },
+    {
+      "cmd": "python3 ci/gates/check_secrets.py --files src/pumpgrok/config/overlays/paper.toml tests/onboarding/test_operator_cli.py",
+      "exit_code": 0,
+      "note": "G-3 PASS, 2 files scanned, no secrets detected"
+    },
+    {
+      "cmd": "python3 -c 'import tomllib; from pathlib import Path; p=Path(\"src/pumpgrok/config/overlays/paper.toml\"); text=p.read_text(); data=tomllib.loads(text); eps=data[\"rpc\"][\"endpoints\"]; assert eps==[\"https://mainnet.helius-rpc.com\",\"https://mainnet.global.z2.helius-rpc.com\"], eps; assert \"api-key\" not in text and \"api.mainnet-beta.solana.com\" not in text'",
+      "exit_code": 0,
+      "note": "printed: paper.toml endpoints ok"
+    }
+  ],
+  "claims": [
+    {
+      "claim": "The paper overlay [rpc] endpoints are the two keyless Helius URLs and the public Solana endpoint is absent from that file.",
+      "evidence_command_index": 5
+    },
+    {
+      "claim": "An onboarding RPC choice of the paper primary is accepted and still records only scheme, host and port.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "The non-slow pytest suite exited 0 after the overlay change.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "The changed paper overlay and onboarding test contain no secret-shaped material.",
+      "evidence_command_index": 4
+    }
+  ],
+  "unverified": [
+    "dev.toml, live.toml, paper-event.toml, and RpcSettings.endpoints in src/pumpgrok/config/sections/core.py still name https://api.mainnet-beta.solana.com. They were left unchanged on purpose.",
+    "No live RPC call was made. PUMPGROK_RPC__API_KEY was not set and is not stored in the repo.",
+    "make lint, make typecheck, and make audit were not run. ruff was run on the changed test file only.",
+    "The slow soak suite was not run. pytest addopts deselect -m slow.",
+    "python3 ci/gates/check_secrets.py --base origin/main scans commits, so it is run after this receipt is committed."
+  ]
+}
