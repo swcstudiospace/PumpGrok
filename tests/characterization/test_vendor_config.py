@@ -137,7 +137,7 @@ def test_rpc_key_never_appears_in_repr(clean_env: None, monkeypatch: pytest.Monk
 # --- risk budget: the nine keys -------------------------------------------------
 
 
-def test_paper_overlay_carries_eight_risk_keys() -> None:
+def test_paper_overlay_carries_nine_risk_keys() -> None:
     with (OVERLAYS / "paper.toml").open("rb") as handle:
         data = tomllib.load(handle)
     assert set(data["risk"]) == {
@@ -149,6 +149,7 @@ def test_paper_overlay_carries_eight_risk_keys() -> None:
         "max_trades_per_day",
         "liquidity_floor_multiple",
         "partial_fill_fraction",
+      "paper_equity_sol"
     }
 
 
