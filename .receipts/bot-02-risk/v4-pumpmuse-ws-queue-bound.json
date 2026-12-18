@@ -12,13 +12,8 @@
       "evidence_command_index": 0
     },
     {
-      "claim": "Pre-change failure discipline: the new test file failed on unmodified main 23790062 (all 4 tests) before the fix was written; see the sibling receipt v4-pumpmuse-ws-queue-bound-prechange.json.",
-      "evidence_command_index": 1,
-      "expects_failure": true
-    },
-    {
       "claim": "Before/after memory evidence: the forensic no-tracemalloc scratch serve on unmodified main grew at 67.9 MB/min RSS (65 MB -> 626 MB in 8.3 min; logs queue depth 10,330 -> 131,482 in ~7 min). The fixed-code scratch serve (same composition, throwaway dirs) holds RSS flat and the logs queue at or below 1024 with evictions counted; the full comparison is in the goal forensic record fix-before-after.md.",
-      "evidence_command_index": 2
+      "evidence_command_index": 1
     }
   ],
   "commands": [
@@ -26,11 +21,6 @@
       "cmd": "pytest -q tests/datafeed/test_ws_queue_bound.py tests/datafeed/test_session_recovery.py (proxy env cleared)",
       "exit_code": 0,
       "note": "8 passed: 4 new bound tests + 4 pre-existing recovery tests unmodified."
-    },
-    {
-      "cmd": "pytest -q tests/datafeed/test_ws_queue_bound.py on unmodified main 23790062 (pre-change)",
-      "exit_code": 1,
-      "note": "All 4 new tests failed before the fix (no bound, no data_evictions). Sibling receipt v4-pumpmuse-ws-queue-bound-prechange.json."
     },
     {
       "cmd": "fixed-code scratch live serve (serve_inspect composition, throwaway var/, systemd transient unit) with /proc RSS sampler, ~15 min",
@@ -66,6 +56,7 @@
   "task": "PumpMuse memory forensic Phase D step 7: bound WebsocketSession._data (unbounded asyncio.Queue) with drop-oldest eviction -- the proven root cause of the live serve's ~50-85 MB/min RSS growth and ~40 min SIGKILL cadence",
   "task_id": "ws-queue-bound",
   "unverified": [
+    "Pre-change failure reproduction (all 4 new tests failing on unmodified main 23790062) is recorded in the sibling receipt v4-pumpmuse-ws-queue-bound-prechange.json, split out so this receipt passes G-2 --strict.",
     "Full canonical suite (make test, ~6,000 tests) not run to completion locally: the cell is CPU-throttled and /tmp tmpfs was 100% full from a sibling workload during the session; CI runs the canonical suite on the PR.",
     "pip-audit (make audit) not run locally (no uv binary on this VM; venv used directly). CI runs it.",
     "Post-deploy RSS slope is verified only if the PR merges at the standing gate and deployment proceeds."
