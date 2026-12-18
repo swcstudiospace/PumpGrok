@@ -1,7 +1,6 @@
 {
   "approved_by": "human:Ove (PumpMuse memory forensic Phase D step 7, dispatched 2026-12-18)",
   "bot": "bot-02-risk",
-  "branch": "bot-02-risk/ws-queue-bound",
   "claims": [
     {
       "claim": "Pre-change failure reproduction: tests/datafeed/test_ws_queue_bound.py, run against unmodified main 23790062 before any fix, fails all 4 tests -- the queue is unbounded (depth grows past any bound) and WebsocketSession has no data_evictions counter. This is the expects-failure half of the fix receipt ws-queue-bound.json.",

@@ -12,7 +12,7 @@
       "evidence_command_index": 0
     },
     {
-      "claim": "Pre-change failure discipline: the new test file failed on unmodified main 23790062 (all 4 tests) before the fix was written; see the sibling receipt ws-queue-bound-prechange.json.",
+      "claim": "Pre-change failure discipline: the new test file failed on unmodified main 23790062 (all 4 tests) before the fix was written; see the sibling receipt v4-pumpmuse-ws-queue-bound-prechange.json.",
       "evidence_command_index": 1,
       "expects_failure": true
     },
@@ -30,7 +30,7 @@
     {
       "cmd": "pytest -q tests/datafeed/test_ws_queue_bound.py on unmodified main 23790062 (pre-change)",
       "exit_code": 1,
-      "note": "All 4 new tests failed before the fix (no bound, no data_evictions). Sibling receipt ws-queue-bound-prechange.json."
+      "note": "All 4 new tests failed before the fix (no bound, no data_evictions). Sibling receipt v4-pumpmuse-ws-queue-bound-prechange.json."
     },
     {
       "cmd": "fixed-code scratch live serve (serve_inspect composition, throwaway var/, systemd transient unit) with /proc RSS sampler, ~15 min",
@@ -58,7 +58,7 @@
       "note": "Live gate refuses, as required."
     },
     {
-      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/ws-queue-bound.json",
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-pumpmuse-ws-queue-bound.json",
       "exit_code": 0,
       "note": "Run after this receipt was written; see PR body for the final gate output."
     }
