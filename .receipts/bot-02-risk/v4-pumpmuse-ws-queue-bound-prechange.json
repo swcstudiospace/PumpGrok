@@ -1,0 +1,21 @@
+{
+  "approved_by": "human:Ove (PumpMuse memory forensic Phase D step 7, dispatched 2026-12-18)",
+  "bot": "bot-02-risk",
+  "claims": [
+    {
+      "claim": "Pre-change failure reproduction: tests/datafeed/test_ws_queue_bound.py, run against unmodified main 23790062 before any fix, fails all 4 tests -- the queue is unbounded (depth grows past any bound) and WebsocketSession has no data_evictions counter. This is the expects-failure half of the fix receipt ws-queue-bound.json.",
+      "evidence_command_index": 0,
+      "expects_failure": true
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "pytest -q tests/datafeed/test_ws_queue_bound.py (proxy env cleared, code at unmodified main 23790062, test file untracked)",
+      "exit_code": 1,
+      "note": "4 failed: test_firehose_with_stalled_consumer_stays_bounded_and_counts_evictions, test_configured_bound_is_respected, test_invalid_bound_is_rejected, test_consumer_that_keeps_up_receives_every_frame_in_order (AttributeError: no data_evictions / no bound)."
+    }
+  ],
+  "task": "Pre-change failure reproduction for the WebsocketSession._data bound (sibling of ws-queue-bound.json)",
+  "task_id": "ws-queue-bound-prechange",
+  "unverified": []
+}

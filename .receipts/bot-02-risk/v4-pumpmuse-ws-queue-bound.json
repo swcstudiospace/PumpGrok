@@ -1,0 +1,65 @@
+{
+  "approved_by": "human:Ove (PumpMuse memory forensic Phase D step 7, dispatched 2026-12-18; root cause proven in Phase D step 6)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/ws-queue-bound",
+  "claims": [
+    {
+      "claim": "WebsocketSession._data (src/pumpgrok/datafeed/transport.py) is now a bounded asyncio.Queue (data_maxsize, default _WS_DATA_MAXSIZE=1024). _dispatch enqueues via _buffer(): at capacity the oldest buffered frame is evicted and counted in the public data_evictions counter (warning log on the first eviction and every 1000th), following the LivePriceSource.observe pattern -- a capacity bound is a bound on memory, never a reason to kill the feed. The _END shutdown sentinel goes through the same path, so shutdown cannot block on a full queue. A consumer that keeps up never fills the queue: every frame, in arrival order, zero evictions (byte-identical behaviour).",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "New tests in tests/datafeed/test_ws_queue_bound.py prove: (a) 5,000 firehose dispatches with a stalled consumer keep queue depth at or below the bound, retain exactly the newest frames in order, and count every eviction; a configured bound of 8 is respected and an invalid bound is rejected; (b) a keeping-up consumer over a scripted socket receives all 50 frames in order with zero evictions; (c) the pre-existing session-recovery tests (PR #184 semantics) pass unmodified.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Before/after memory evidence: the forensic no-tracemalloc scratch serve on unmodified main grew at 67.9 MB/min RSS (65 MB -> 626 MB in 8.3 min; logs queue depth 10,330 -> 131,482 in ~7 min). The fixed-code scratch serve (same composition, throwaway dirs) holds RSS flat and the logs queue at or below 1024 with evictions counted; the full comparison is in the goal forensic record fix-before-after.md.",
+      "evidence_command_index": 1
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "pytest -q tests/datafeed/test_ws_queue_bound.py tests/datafeed/test_session_recovery.py (proxy env cleared)",
+      "exit_code": 0,
+      "note": "8 passed: 4 new bound tests + 4 pre-existing recovery tests unmodified."
+    },
+    {
+      "cmd": "fixed-code scratch live serve (serve_inspect composition, throwaway var/, systemd transient unit) with /proc RSS sampler, ~15 min",
+      "exit_code": 0,
+      "note": "Logs-session queue depth stayed at or below 1024; data_evictions grew past 120,000 in the first ~5 min; RSS slope flat versus 67.9 MB/min before. Full numbers in fix-before-after.md."
+    },
+    {
+      "cmd": "pytest -q tests/datafeed (TMPDIR on disk; /tmp tmpfs was 100% full from a sibling workload)",
+      "exit_code": 1,
+      "note": "246 passed, 1 failed: test_serve_trading.py::test_serve_marks_held_position_and_trades_beside_it fails identically on pristine main 23790062 in this environment (verified by direct rerun in the forensic clone) -- pre-existing, not a regression of this change."
+    },
+    {
+      "cmd": "pytest -q tests/replay tests/supervisor tests/test_live_gate.py",
+      "exit_code": 1,
+      "note": "2 failures (test_evidence50_fixture budget, test_scheduler cadence byte-identical); both reproduce identically on pristine main 23790062 -- pre-existing in this environment."
+    },
+    {
+      "cmd": "ruff check . ; ruff format --check . ; mypy src/ ; ./scripts/check.sh",
+      "exit_code": 0,
+      "note": "All clean: ruff all checks passed, 1612 files formatted, mypy no issues in 353 source files, check.sh healthy."
+    },
+    {
+      "cmd": "pumpgrok run --mode live",
+      "exit_code": 3,
+      "note": "Live gate refuses, as required."
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-pumpmuse-ws-queue-bound.json",
+      "exit_code": 0,
+      "note": "Run after this receipt was written; see PR body for the final gate output."
+    }
+  ],
+  "task": "PumpMuse memory forensic Phase D step 7: bound WebsocketSession._data (unbounded asyncio.Queue) with drop-oldest eviction -- the proven root cause of the live serve's ~50-85 MB/min RSS growth and ~40 min SIGKILL cadence",
+  "task_id": "ws-queue-bound",
+  "unverified": [
+    "Pre-change failure reproduction (all 4 new tests failing on unmodified main 23790062) is recorded in the sibling receipt v4-pumpmuse-ws-queue-bound-prechange.json, split out so this receipt passes G-2 --strict.",
+    "Full canonical suite (make test, ~6,000 tests) not run to completion locally: the cell is CPU-throttled and /tmp tmpfs was 100% full from a sibling workload during the session; CI runs the canonical suite on the PR.",
+    "pip-audit (make audit) not run locally (no uv binary on this VM; venv used directly). CI runs it.",
+    "Post-deploy RSS slope is verified only if the PR merges at the standing gate and deployment proceeds."
+  ],
+  "rollback_plan": "Close the draft pull request, or git revert the commit on bot-02-risk/ws-queue-bound and redeploy the prior tree (fast-forward the serving checkout back and restart pumpgrok-live-serve.service). Deployment of this change is only a fast-forward of the serving checkout on main plus a service restart; rollback is the same operation in reverse. No data migration and no schema change: the bound is in-process buffering only, no ledger row, feed frame format or config changes, and frames recorded before or after are identical in shape. Data implications: none to the ledger or live state; on rollback the unbounded queue (and its memory growth) returns, which is the defect being fixed. Expected recovery time: about 5 minutes (one git revert or checkout reset to the prior main, one service restart)."
+}

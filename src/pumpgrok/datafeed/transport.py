@@ -48,6 +48,17 @@ _DROPPED_KEYS = frozenset(
 )
 _HTTP_TIMEOUT_S = 10.0
 _WS_MAX_QUEUE = 16
+# Bound on the session's decoded-frame buffer (WebsocketSession._data).
+# The socket's own max_queue=16 cannot bound it: the reader task drains
+# the socket into _data as fast as frames arrive. The forensic run of
+# 2026-12-18 measured the logsSubscribe firehose at ~17,200 frames/min
+# retained (~3.8 KB traced per decoded+redacted frame) against a pump
+# consumer at ~0.4-1.6k frames/min, so an unbounded _data grew RSS at
+# ~50-85 MB/min until the serve was SIGKILLed. 1024 frames is ~64x the
+# socket queue -- several seconds of firehose, ~40 s at the consumer's
+# fastest measured rate, ample to absorb bursts and reconnect replay --
+# while capping retained payloads at ~4 MB traced.
+_WS_DATA_MAXSIZE = 1024
 _PROXY_ENV_NAMES = ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy")
 
 
@@ -169,6 +180,13 @@ class WebsocketSession:
     RoutedReadTransport, so both recover. The read-only boundary is unchanged:
     recovery replays only frames that already passed it, and opens no new
     kind of connection. :meth:`frames` ends only when the session is closed.
+
+    The data buffer is bounded (``data_maxsize``, default
+    ``_WS_DATA_MAXSIZE``): the reader never blocks on it and never lets
+    it grow past the bound -- at capacity the oldest buffered frame is
+    evicted and counted in :attr:`data_evictions`, so a consumer slower
+    than the feed loses stale frames instead of the process losing
+    memory for the life of the serve (memory forensic, 2026-12-18).
     """
 
     def __init__(
@@ -177,15 +195,19 @@ class WebsocketSession:
         *,
         clock: Clock | None = None,
         connect_fn: Callable[..., Any] | None = None,
+        data_maxsize: int = _WS_DATA_MAXSIZE,
     ) -> None:
         _validate_endpoint(url)
+        if type(data_maxsize) is not int or data_maxsize <= 0:
+            raise ValueError("data_maxsize must be a positive integer")
         self._url = url
         self._clock = clock if clock is not None else WallClock()
         self._connect_fn = connect_fn
         self._context: Any = None
         self._socket: Any = None
         self._reader: asyncio.Task[None] | None = None
-        self._data: asyncio.Queue[object] = asyncio.Queue()
+        self._data: asyncio.Queue[object] = asyncio.Queue(maxsize=data_maxsize)
+        self.data_evictions = 0
         self._waiter: (
             tuple[Callable[[dict[str, object]], bool], asyncio.Future[dict[str, object]]] | None
         ) = None
@@ -204,6 +226,11 @@ class WebsocketSession:
     def reconnects(self) -> int:
         """How many times the reader has re-established the socket."""
         return self._reconnects
+
+    @property
+    def data_depth(self) -> int:
+        """Frames currently buffered for frames(); never exceeds the bound."""
+        return self._data.qsize()
 
     async def _open(self) -> Any:
         factory = self._connect_fn if self._connect_fn is not None else connect
@@ -282,7 +309,36 @@ class WebsocketSession:
                 if failure is None:
                     failure = ConnectionError("websocket closed before its response arrived")
                 waiter[1].set_exception(failure)
-            await self._data.put(_END)
+            self._buffer(_END)
+
+    def _buffer(self, item: object) -> None:
+        """Enqueue ``item`` for frames(), evicting the oldest frame at capacity.
+
+        The buffer is a bound on memory, never a reason to kill the feed
+        (the LivePriceSource.observe pattern): when the consumer falls
+        behind the producer -- as the pump consumer does against the
+        logsSubscribe firehose -- the stalest buffered frame is dropped
+        and counted in :attr:`data_evictions` instead of the queue
+        growing for the life of the process. A consumer that keeps up
+        never fills the queue, so its stream is byte-identical: every
+        frame, in arrival order, zero evictions. The end sentinel is
+        buffered the same way, so shutdown cannot block on a full queue.
+        """
+        if self._data.full():
+            try:
+                evicted = self._data.get_nowait()
+            except asyncio.QueueEmpty:
+                evicted = None
+            if evicted is not None and evicted is not _END:
+                self.data_evictions += 1
+                if self.data_evictions == 1 or self.data_evictions % 1000 == 0:
+                    log.warning(
+                        "websocket session data queue at capacity %d; "
+                        "evicted oldest frame (%d evicted so far)",
+                        self._data.maxsize,
+                        self.data_evictions,
+                    )
+        self._data.put_nowait(item)
 
     async def _recover(self, failure: BaseException | None, delay: float) -> float:
         """Back off, reopen the socket and replay the subscriptions.
@@ -322,7 +378,7 @@ class WebsocketSession:
             if not waiter[1].done():
                 waiter[1].set_result(payload)
             return
-        await self._data.put(payload)
+        self._buffer(payload)
 
     async def _resubscribe(self) -> None:
         """Replay every recorded subscription on the fresh socket, awaiting each ack.
