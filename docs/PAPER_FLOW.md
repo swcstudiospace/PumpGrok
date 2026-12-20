@@ -42,6 +42,21 @@ samples from one day. Each trial restarted the daily risk counters. Adding
 the two windows cannot reproduce a continuous session under the daily
 limit. No settings were optimized or promoted.
 
+### Sensitivity to the largest gain
+
+Subtracting the largest winning close from each trial leaves new launch
+sniper at -0.000707092 and -0.011051434 SOL, respectively. Only momentum
+breakout (+0.009503586 SOL) and bonding curve momentum (+0.007664233 SOL)
+remained positive in the later window under this check. All six were
+negative in the earlier window. This arithmetic check holds all other trades
+fixed and leaves position availability unchanged.
+
+Across the twelve ledgers, 225 entries produced 224 closes. The 244
+rejections comprised 127 concurrent-position limits, 114 daily trade
+limits, two stale-data refusals and one slippage failure. That failure
+cost 9000 lamports in the later launch trial. Comparing signals alone
+would miss both the constraints and the cost.
+
 ## Signal and execution rules
 
 - Trade flow imbalance requires (buy SOL - sell SOL) / total SOL of at

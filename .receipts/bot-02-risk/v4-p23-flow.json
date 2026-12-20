@@ -39,6 +39,11 @@
       "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run pumpgrok backtest --mode paper --fixture flow-later --params tests/fixtures/replay/flow/params.json --strategy compare",
       "exit_code": 0,
       "output_tail": "Paper replay 2026-10-15T06:00:00Z to 2026-10-15T06:15:00Z (recorded), trials=6, seed=20260101, params=80e4a769e02eb7a10678a0e454342657a15fd029d336a9dc6d5e87c6c2be53ac\ndataset_digest: 158f08a4c06643d9d0cbab03a695611db30fb6655c31a8493ebf81a170b7b803\nata_rent_epoch: 1033\nata_rent_lamports: 1488440\nata_rent_source: offline-pinned: owner decision 2026-11-15, public docs (SIMD-0437); replay only\nbase_fee_lamports: 5000\ncost_basis: fee model v2\nfee_model: v2\nnetwork_cost_lamports: 9000\nvenue_fee_bps: 100\nstrategy signals entries rejected closed wins open net_lamports\nmean_reversion 60 20 23 20 5 0 -3595523\nmomentum_breakout 46 20 19 20 6 0 23573934\nnew_launch_sniper 94 20 23 20 5 0 3044845\ntrade_flow_imbalance 23 17 3 16 6 1 -2860550\nbuyer_acceleration 14 12 2 12 3 0 -22691711\nbonding_curve_momentum 24 17 5 17 9 0 16163635\nNet includes open positions at mark or cost."
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" make lint typecheck test audit",
+      "exit_code": 0,
+      "output_tail": "Required test coverage of 89.9% reached. Total coverage: 90.03%. No known vulnerabilities found."
     }
   ],
   "claims": [
@@ -69,6 +74,10 @@
     {
       "claim": "Six trials on the later recording ran with the same settings. One position remained open.",
       "evidence_command_index": 6
+    },
+    {
+      "claim": "Canonical non-soak suite passed in the local workspace including its pre-existing Spot changes.",
+      "evidence_command_index": 7
     }
   ],
   "unverified": [
