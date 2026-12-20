@@ -33,8 +33,11 @@ if TYPE_CHECKING:
     from pumpgrok.upgrade.bounds import KeyBound
 
 __all__ = [
+    "BASELINE_IDS",
+    "FLOW_IDS",
     "LEGACY_STRATEGY_ID",
     "STRATEGY_IDS",
+    "STRATEGY_MODULES",
     "Intent",
     "Side",
     "Strategy",
@@ -48,23 +51,34 @@ __all__ = [
     "version_id",
 ]
 
-#: The four D-01 ids. legacy_screening is the legacy arrival path; the
-#: other three are the bounded baselines.
-STRATEGY_IDS: tuple[str, str, str, str] = (
+#: Only the original desk strategies receive default exposure slices.
+BASELINE_IDS = (
     "legacy_screening",
     "momentum_breakout",
     "new_launch_sniper",
     "mean_reversion",
 )
 
+FLOW_IDS = ("trade_flow_imbalance", "buyer_acceleration", "bonding_curve_momentum")
+STRATEGY_IDS = BASELINE_IDS + FLOW_IDS
+STRATEGY_MODULES = {
+    "momentum_breakout": "pumpgrok.strategies.momentum_breakout",
+    "new_launch_sniper": "pumpgrok.strategies.new_launch_sniper",
+    "mean_reversion": "pumpgrok.strategies.mean_reversion",
+    **dict.fromkeys(FLOW_IDS, "pumpgrok.strategies.flow"),
+}
+
 LEGACY_STRATEGY_ID = "legacy_screening"
 
-#: Declared BOUNDS per baseline id: param -> (inclusive min, inclusive max).
+#: Declared BOUNDS per strategy id: param -> (inclusive min, inclusive max).
 #: Must equal the [strategy.<ID>.<PARAM>] sections of upgrade_bounds.toml.
-_BASELINE_BOUNDS: dict[str, dict[str, tuple[int, int]]] = {
+_STRATEGY_BOUNDS: dict[str, dict[str, tuple[int, int]]] = {
     "momentum_breakout": {"breakout_bps": (0, 10000)},
     "new_launch_sniper": {"max_age_seconds": (0, 86400)},
     "mean_reversion": {"deviation_bps": (0, 10000)},
+    "trade_flow_imbalance": {"window_seconds": (2, 600), "imbalance_bps": (1, 10000)},
+    "buyer_acceleration": {"window_seconds": (2, 600), "extra_buyers": (1, 10000)},
+    "bonding_curve_momentum": {"window_seconds": (2, 600), "progress_bps": (1, 10000)},
 }
 
 
@@ -72,9 +86,9 @@ def bounds_for(strategy_id: str) -> dict[str, tuple[int, int]]:
     """Declared BOUNDS for one id; legacy_screening declares none."""
     if strategy_id == LEGACY_STRATEGY_ID:
         return {}
-    if strategy_id not in _BASELINE_BOUNDS:
+    if strategy_id not in _STRATEGY_BOUNDS:
         raise ValueError(f"unknown strategy id: {strategy_id!r}")
-    return dict(_BASELINE_BOUNDS[strategy_id])
+    return dict(_STRATEGY_BOUNDS[strategy_id])
 
 
 def code_digest(strategy_id: str) -> str:
@@ -84,12 +98,7 @@ def code_digest(strategy_id: str) -> str:
     version id stays deterministic in every environment; the registry and
     runtime import the modules directly and fail closed there.
     """
-    module_names = {
-        "momentum_breakout": "pumpgrok.strategies.momentum_breakout",
-        "new_launch_sniper": "pumpgrok.strategies.new_launch_sniper",
-        "mean_reversion": "pumpgrok.strategies.mean_reversion",
-    }
-    name = module_names.get(strategy_id)
+    name = STRATEGY_MODULES.get(strategy_id)
     if name is None:
         return ""
     try:

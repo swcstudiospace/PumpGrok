@@ -1,0 +1,4 @@
+{
+  "filter": {"require_metadata": false, "min_age_seconds": 0, "max_curve_progress": 1},
+  "exits": {"max_hold_seconds": 60}
+}

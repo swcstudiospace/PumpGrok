@@ -119,7 +119,7 @@ def _add_simple(verbs: _VerbsAction, mode_option: _Parser) -> None:
         "--strategy",
         default=None,
         metavar="ID",
-        help="registered strategy id; one strategy, no search",
+        help="registered strategy id or compare for six isolated paper replays",
     )
 
 

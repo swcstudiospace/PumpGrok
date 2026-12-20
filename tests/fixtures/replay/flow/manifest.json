@@ -1,0 +1,14 @@
+{
+  "dataset": "flow",
+  "recorded_from_utc": "2026-10-15T00:00:00Z",
+  "recorded_to_utc": "2026-10-15T00:15:00Z",
+  "seed_hint": 20260101,
+  "provenance": "recorded",
+  "sources": {
+    "pumpdata.fun": "https://huggingface.co/datasets/pumpdatafun/pump-fun-trades-sample/tree/979139ed1d5b827ea0c137e979d522481b97dbe8"
+  },
+  "sha256": {
+    "events.jsonl": "7c5cf93415bc0635f1d82538a59534c410dca474e265b05ba3e07a7a10d0e0a4"
+  },
+  "notes": "CC BY 4.0, pumpdata.fun. Derived five-second aggregates, anonymized mint aliases. See docs/PAPER_FLOW.md for filters and assumptions."
+}

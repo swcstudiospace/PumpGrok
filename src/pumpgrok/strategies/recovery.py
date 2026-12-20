@@ -74,6 +74,8 @@ class RecoveryStore:
                     "buyers": tick.buyers,
                     "created_ts": tick.created_ts,
                     "curve_progress": tick.curve_progress,
+                    "buy_lamports": tick.buy_lamports,
+                    "sell_lamports": tick.sell_lamports,
                 }
                 for tick in tape.ticks
             ],
@@ -100,11 +102,13 @@ class RecoveryStore:
                         ts=float(item["ts"]),
                         mint=str(item["mint"]),
                         price_lamports=int(item["price_lamports"]),
-                        buyers=int(item.get("buyers", 0)),
+                        buyers=item.get("buyers"),
                         created_ts=(
                             None if item.get("created_ts") is None else float(item["created_ts"])
                         ),
-                        curve_progress=float(item.get("curve_progress", 0.0)),
+                        curve_progress=item.get("curve_progress"),
+                        buy_lamports=item.get("buy_lamports"),
+                        sell_lamports=item.get("sell_lamports"),
                     )
                 )
             except (KeyError, TypeError, ValueError) as exc:
