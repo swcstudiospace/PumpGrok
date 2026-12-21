@@ -68,9 +68,10 @@ class RunManifest(BaseModel):
             raise ValueError("hashes must be 64 lowercase hex characters")
         return value
 
-    @field_validator("seed")
+    @field_validator("seed", mode="before")
     @classmethod
-    def _plain_seed(cls, value: int) -> int:
+    def _plain_seed(cls, value: object) -> object:
+        # Runs before int coercion: after it, True has already become 1 and cannot be told apart.
         if isinstance(value, bool):
             raise ValueError("seed must be an int, not a bool")
         return value

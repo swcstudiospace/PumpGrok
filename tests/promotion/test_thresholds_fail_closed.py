@@ -119,14 +119,25 @@ def test_stricter_values_load_as_written(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- verdict
 
 
-def test_a_record_at_the_count_and_drawdown_thresholds_passes() -> None:
-    # Profit factor sits just above its floor: the float ratio 120/100 compares exactly
-    # against Decimal("1.20") and falls short of it, so the floor itself is not used here.
+def test_a_record_at_every_threshold_passes() -> None:
     passed, reason = evaluate_paper_record(
         _record(gains_lamports=121, losses_lamports=100, max_drawdown_fraction=0.15), THRESHOLDS
     )
     assert passed is True
     assert reason == "paper record meets every threshold"
+
+
+@pytest.mark.parametrize(
+    ("gains", "losses"),
+    [(120, 100), (6, 5), (1_200_000_000, 1_000_000_000), (36, 30)],
+)
+def test_a_profit_factor_exactly_at_the_floor_passes(gains: int, losses: int) -> None:
+    # Regression: the ratio was a float, and float 1.2 is 1.1999... in binary, which an
+    # exact comparison put below Decimal("1.20"). The live gate accepts 1.2, so promotion must.
+    passed, reason = evaluate_paper_record(
+        _record(gains_lamports=gains, losses_lamports=losses), THRESHOLDS
+    )
+    assert passed is True, reason
 
 
 def test_a_record_that_misses_everything_names_every_miss() -> None:

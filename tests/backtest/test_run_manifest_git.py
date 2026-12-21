@@ -67,6 +67,18 @@ def test_manifest_refuses_malformed_fields(field: str, value: object) -> None:
     assert field in str(excinfo.value)
 
 
+@pytest.mark.parametrize("flag", [True, False])
+def test_manifest_refuses_a_bool_seed(flag: bool) -> None:
+    # Regression: the check ran after int coercion, so True arrived as 1 and was accepted.
+    with pytest.raises(ValidationError, match="not a bool"):
+        RunManifest(**_manifest_fields(seed=flag))
+
+
+@pytest.mark.parametrize("seed", [0, 1, 20260101, -5])
+def test_manifest_accepts_any_int_seed(seed: int) -> None:
+    assert RunManifest(**_manifest_fields(seed=seed)).seed == seed
+
+
 # --------------------------------------------------------------------------- dataset_digest
 
 
