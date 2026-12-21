@@ -44,7 +44,7 @@ uv run pumpgrok backtest --mode paper --fixture flow \
 
 The command replays the bundled 15-minute `flow` recording in a fresh,
 isolated paper ledger and prints the dataset digest, the cost basis and
-the result, including losses. Use `--strategy compare` to run all seven
+the result, including losses. Use `--strategy compare` to run all eight
 signal strategies side by side ([PAPER_FLOW.md](../PAPER_FLOW.md)).
 
 Record the dataset digest and the parameter hash the run prints, with

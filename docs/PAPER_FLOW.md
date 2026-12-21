@@ -111,7 +111,7 @@ cannot measure actual feed or transaction latency.
 
 ## Continuous paper experiment
 
-Run the seven signals through the supervisor on the bundled short recording.
+Run the eight signals through the supervisor on the bundled short recording.
 
 ```bash
 export PYTHONPATH="$PWD/src:$PWD"

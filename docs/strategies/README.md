@@ -72,7 +72,7 @@ The desk's comparison discipline (the `desk-strategy-lab` skill):
 
 1. Replay first, always in paper. One strategy on a bundled recording:
    `pumpgrok backtest --mode paper --fixture flow --params tests/fixtures/replay/flow/params.json --strategy <id>`;
-   all seven signal strategies side by side in isolated replays:
+   all eight signal strategies side by side in isolated replays:
    the same command with `--strategy compare` (see
    [PAPER_FLOW.md](../PAPER_FLOW.md)). One desk cycle on a recording:
    `pumpgrok run --mode paper --once --replay tests/fixtures/replay/<dataset>`.
