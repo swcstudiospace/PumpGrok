@@ -27,18 +27,23 @@ OUT = ROOT / ".agents"
 
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     """Split a leading --- fence into top-level scalar fields and body."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     if not text.startswith("---\n"):
         return {}, text
-    end = text.find("\n---\n", 4)
-    if end < 0:
+    end = text.find("\n---\n", 3)
+    if end >= 0:
+        block, body = text[4:end], text[end + 5 :]
+    elif text.endswith("\n---"):
+        block, body = text[4 : len(text) - 4], ""
+    else:
         return {}, text
     fields: dict[str, str] = {}
-    for line in text[4:end].splitlines():
+    for line in block.splitlines():
         if line[:1].isspace() or ":" not in line:
             continue  # nested content belongs to a parent key we do not need
         key, _, value = line.partition(":")
         fields[key.strip()] = value.strip()
-    return fields, text[end + 5 :]
+    return fields, body
 
 
 def render(kind: str, ident: str, name: str, description: str, body: str, source: str) -> str:
@@ -87,6 +92,8 @@ def expected_files() -> dict[Path, str]:
 def main() -> int:
     check = "--check" in sys.argv[1:]
     expected = expected_files()
+    existing = set(OUT.glob("skills/*/skill.md")) | set(OUT.glob("agents/*/agent.md"))
+    orphaned = sorted(existing - set(expected))
     stale: list[str] = []
     for path, content in sorted(expected.items()):
         if check:
@@ -96,13 +103,24 @@ def main() -> int:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
     if check:
+        stale.extend(str(path.relative_to(ROOT)) for path in orphaned)
         if stale:
             print("stale .agents/ files (regenerate with scripts/generate-dot-adapter.py):")
             print("\n".join(stale))
             return 1
         print(f"ok: .agents/ tree is fresh ({len(expected)} files)")
         return 0
+    for path in orphaned:
+        path.unlink()
+        for parent in (path.parent, path.parent.parent):
+            try:
+                parent.rmdir()
+            except OSError:
+                pass
     print(f"wrote {len(expected)} files under .agents/")
+    if orphaned:
+        print("removed orphaned files:")
+        print("\n".join(str(path.relative_to(ROOT)) for path in orphaned))
     return 0
 
 
