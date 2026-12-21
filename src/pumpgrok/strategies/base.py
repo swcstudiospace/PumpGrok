@@ -59,7 +59,7 @@ BASELINE_IDS = (
     "mean_reversion",
 )
 
-FLOW_IDS = ("trade_flow_imbalance", "buyer_acceleration", "bonding_curve_momentum")
+FLOW_IDS = ("trade_flow_imbalance", "buyer_acceleration", "bonding_curve_momentum", "combined_flow")
 STRATEGY_IDS = BASELINE_IDS + FLOW_IDS
 STRATEGY_MODULES = {
     "momentum_breakout": "pumpgrok.strategies.momentum_breakout",
@@ -79,6 +79,14 @@ _STRATEGY_BOUNDS: dict[str, dict[str, tuple[int, int]]] = {
     "trade_flow_imbalance": {"window_seconds": (2, 600), "imbalance_bps": (1, 10000)},
     "buyer_acceleration": {"window_seconds": (2, 600), "extra_buyers": (1, 10000)},
     "bonding_curve_momentum": {"window_seconds": (2, 600), "progress_bps": (1, 10000)},
+    "combined_flow": {
+        "window_seconds": (2, 600),
+        "imbalance_bps": (1, 10000),
+        "extra_buyers": (1, 10000),
+        "progress_bps": (1, 10000),
+        "min_buy_lamports": (1, 100000000000),
+        "min_move_bps": (1, 10000),
+    },
 }
 
 

@@ -102,3 +102,27 @@ max = 600
 [strategy.bonding_curve_momentum.progress_bps]
 min = 1
 max = 10000
+
+[strategy.combined_flow.window_seconds]
+min = 2
+max = 600
+
+[strategy.combined_flow.imbalance_bps]
+min = 1
+max = 10000
+
+[strategy.combined_flow.extra_buyers]
+min = 1
+max = 10000
+
+[strategy.combined_flow.progress_bps]
+min = 1
+max = 10000
+
+[strategy.combined_flow.min_buy_lamports]
+min = 1
+max = 100000000000
+
+[strategy.combined_flow.min_move_bps]
+min = 1
+max = 10000

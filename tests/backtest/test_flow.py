@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from pumpgrok.backtest.profile import PaperLimits
 from pumpgrok.backtest.strategy_run import DEFAULTS, run_strategy
 from pumpgrok.cli import main
 from pumpgrok.ledger.store import LedgerStore
@@ -88,10 +89,48 @@ def test_single_signal_at_end_has_no_fill(tmp_path: Path) -> None:
     assert not result.entries and not result.net_lamports
 
 
-def test_paper_comparison_lists_six_runs(capsys: pytest.CaptureFixture[str]) -> None:
+def test_paper_comparison_lists_seven_runs(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["backtest", "--mode", "paper", "--fixture", "smoke", "--strategy", "compare"]) == 0
     out = capsys.readouterr().out
-    assert "trials=6" in out and "venue_fee_bps: 100" in out
+    assert "trials=7" in out and "venue_fee_bps: 100" in out
     for sid in DEFAULTS:
         assert f"\n{sid} " in out
     assert "trade_flow_imbalance 0 0 0 0 0 0 0" in out
+
+
+def test_paper_spacing_across_midnight_and_profile_validation(tmp_path: Path) -> None:
+
+    profile = PaperLimits(max_trades_per_day=10, min_signal_spacing_seconds=8640)
+    keep, next_at = profile.select([86390, 86395])
+    assert keep == [0]
+    assert profile.select([86400, 95030, 95031], next_at=next_at)[0] == [1]
+    with pytest.raises(ValueError, match="unsorted"):
+        profile.select([10, 1])
+    with pytest.raises(ValueError):
+        PaperLimits(max_trades_per_day=21)
+    with pytest.raises(ValueError):
+        PaperLimits.model_validate({"min_signal_spacing_seconds": True})
+    params = ParamSet(exits={"max_hold_seconds": 20, "stop_loss_poll_seconds": 5})
+    result = run_strategy(_fixture(tmp_path), "trade_flow_imbalance", params=params, paper=profile)
+    assert len(result.intents) == 2
+    assert result.entries == result.closed == 1
+
+
+def test_optimized_paper_profile_in_cli(capsys: pytest.CaptureFixture[str]) -> None:
+    assert (
+        main(
+            [
+                "backtest",
+                "--mode",
+                "paper",
+                "--fixture",
+                "smoke",
+                "--strategy",
+                "combined_flow",
+                "--params",
+                "tests/fixtures/replay/flow/optimized.json",
+            ]
+        )
+        == 0
+    )
+    assert '"max_trades_per_day":10' in capsys.readouterr().out

@@ -130,3 +130,37 @@ def test_tape_and_recovery_preserve_absent_vs_zero(tmp_path: Path) -> None:
     admission = MemeFilter(min_unique_buyers=0, min_age_seconds=0)
     assert not admission.admits(ticks[0])
     assert admission.admits(ticks[1])
+
+
+def test_combined_flow_needs_all_observations_on_the_same_window() -> None:
+    # Midpoint to close has four new buyers versus two in the prior window.
+    ticks = [
+        Tick(
+            t,
+            "A",
+            price,
+            buyers=count,
+            curve_progress=curve,
+            buy_lamports=500_000_000,
+            sell_lamports=100_000_000,
+        )
+        for t, count, price, curve in [
+            (0, 1, 10000, 0.10),
+            (15, 2, 10000, 0.10),
+            (30, 3, 10000, 0.10),
+            (45, 4, 10100, 0.101),
+            (60, 7, 10350, 0.105),
+        ]
+    ]
+    assert _signals("combined_flow", [*ticks, replace(ticks[-1], ts=75)]) == [(60, "A")]
+    for bad in [
+        replace(ticks[-1], buyers=6),
+        replace(ticks[-1], buyers=2),
+        replace(ticks[-1], price_lamports=10349),
+        replace(ticks[-1], curve_progress=0.1049),
+        replace(ticks[-1], buy_lamports=499_999_999),
+        replace(ticks[-1], sell_lamports=900_000_000),
+        replace(ticks[-1], curve_progress=1),
+        replace(ticks[-1], buyers=None),
+    ]:
+        assert _signals("combined_flow", [*ticks[:-1], bad]) == []

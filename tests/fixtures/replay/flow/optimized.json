@@ -1,0 +1,11 @@
+{
+  "filter": {"require_metadata": false, "min_age_seconds": 0, "max_curve_progress": 1},
+  "exits": {
+    "stop_loss_pct": 15,
+    "take_profit_pct": 40,
+    "trailing_stop_pct": 12,
+    "max_hold_seconds": 90,
+    "stop_loss_poll_seconds": 5
+  },
+  "paper": {"max_trades_per_day": 10, "min_signal_spacing_seconds": 8640}
+}
