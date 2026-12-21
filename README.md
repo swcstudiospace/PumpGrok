@@ -29,8 +29,8 @@ These rules are the product. They live in `rules/pumpgrok-team.mdc`, are repeate
 | Cursor | Supported | `.cursor-plugin/` plugin manifest |
 | Grok Build | Supported | `.grok-plugin/` plugin and marketplace manifests |
 | Muse | Tested | Repository loaded as a workspace; Muse drives the desk in production paper use |
-| Dot (DotAgents) | Planned | Adapter in the host expansion kit |
-| Cue | Planned | Draft adapter in the host expansion kit |
+| Dot (DotAgents) | Adapter provided | Generated `.agents/` tree in this repository; see [docs/hosts/dot.md](docs/hosts/dot.md) (pending live verification) |
+| Cue | Draft | No verifiable manifest format yet; the ambiguity and draft are recorded in [docs/hosts/cue.md](docs/hosts/cue.md) |
 
 On runtimes without persistent bots, `rules/pumpgrok-team.mdc` says to use subagents or role-labelled passes.
 
