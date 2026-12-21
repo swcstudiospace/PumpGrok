@@ -1,14 +1,50 @@
 # PumpDesk
 
+**The Actuarial Hedging Desk for Memecoin and Cryptocurrency.**
+
 ![PumpDesk banner](banner.jpg)
 
 [![GitHub stars](https://img.shields.io/github/stars/swcstudiospace/PumpGrok)](https://github.com/swcstudiospace/PumpGrok/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/swcstudiospace/PumpGrok)](https://github.com/swcstudiospace/PumpGrok/network/members)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![CI](https://github.com/swcstudiospace/PumpGrok/actions/workflows/ci.yml/badge.svg)](https://github.com/swcstudiospace/PumpGrok/actions/workflows/ci.yml)
 
-PumpDesk is a ten-seat Solana memecoin trading desk packaged as agent instructions, 35 skills, a hard security constitution, and Python helpers that never sign or send. You load it into a host agent runtime (Grok Bot, Claude Code, Cursor, Grok Build, or Muse); the host's model does the reasoning, the desk supplies the seats, the skills, the rules and the read-only tools. It is not a trading bot, exchange client, or signer: private keys never enter the system, and only a human-approved ticket may be sent.
+PumpDesk is a self-learning, self-improving trading desk for Solana memecoins and crypto, run by AI agents. Ten specialist seats (CHIEF, SCOUT, RISK, WHALE, SNIPER, RUG, EXIT, SHILL, SIGNAL, JOURNAL) scout, size, veto, enter, exit and journal every trade. The desk prices each decision against its own recorded evidence and hard loss limits, the way an actuary prices risk, and it learns: strategies earn their way from backtest to paper trading to live eligibility only on graded results, and a scheduled check re-tests declared parameter sets and promotes the better one, with rollback.
+
+It is built for traders, not only for programmers. You don't need to drive a command line: ask the agent you already use (Muse, Dot, Claude Code, Cursor, Grok) to clone PumpDesk onto your machine and stand up the desk, then talk to it like a trading floor.
 
 Version 0.1.0, the package version (see `pyproject.toml`). The project was formerly named PumpGrok; see [docs/RENAME.md](docs/RENAME.md) for what changed and what deliberately did not.
+
+## Start by asking your agent
+
+Paste this into Muse, Dot or any agent host that can run commands on your machine:
+
+> Clone https://github.com/swcstudiospace/PumpGrok into my workspace, run `./scripts/check.sh`, load the PumpDesk seats from `agents/`, the skills from `skills/` and the rules from `rules/`, and start the desk in paper mode. Show me the doctor report when it's up.
+
+The agent reads the same instruction tree a developer would, so every safety rule below applies no matter how you start it. Host-by-host details are in [Host support](#host-support) and [docs/hosts/](docs/hosts/README.md).
+
+## How the desk learns and improves itself
+
+- **Paper first.** Every strategy trades on paper before anything else. Before a token graduates, paper fills come from its bonding curve, never from a quote, and every run is replayable with a matching hash.
+- **Evidence is graded.** Only recorded, complete, long, gap-light data counts as promotion evidence (`src/pumpgrok/backtest/grading.py`). Hand-made or fixture data can never promote a strategy.
+- **Strategies are promoted, never assumed.** Stages move `BACKTEST` to `PAPER` to `LIVE_ELIGIBLE` on recorded evidence and never skip ([docs/runbooks/promotion.md](docs/runbooks/promotion.md)).
+- **The desk tunes itself inside bounds.** A scheduled promotion check searches the parameter sets you declare in `src/pumpgrok/config/upgrade_space.toml`, inside the limits in `upgrade_bounds.toml`, and keeps the better one with a recorded rollback (`src/pumpgrok/upgrade/`).
+- **Real money only through the live gate.** The live path is built (a gate-first live adapter and a segregated signer service) and stays behind a nine-precondition live gate. In this release the gate keeps it off: `pumpgrok run --mode live` exits 3 until every precondition holds ([docs/LIVE_READINESS.md](docs/LIVE_READINESS.md)). When it does open, sends happen only inside a human-created arm record with a notional cap.
+
+## What you could make
+
+That depends on you: the strategies you give the desk, the risk you allow it, and the market. PumpDesk's job is to make a good strategy measurable before it touches real money, and to stop a bad one early. It ships seven registered example strategies and a strategy format ([docs/strategies/](docs/strategies/README.md)) so you can bring your own edge, prove it on paper, and only then decide whether to go live.
+
+The desk ships no return claims. Paper results are replayable records, not promises, and we will never publish a profit figure as a forecast. See the [risk disclaimer](#risk-disclaimer).
+
+## Community
+
+PumpDesk has been open source since August 2026, and traders and developers are already forking it, filing issues and sending pull requests: live-recording fixes, Windows support for the linter, paper-exit improvements and safety cross-check ideas. We want more of that.
+
+- **Contribute:** read [CONTRIBUTING.md](CONTRIBUTING.md). It explains the seat and gate rules in plain words and the three commands to run before you open a pull request.
+- **First contributions:** look for issues labelled [good first issue](https://github.com/swcstudiospace/PumpGrok/labels/good%20first%20issue) or [help wanted](https://github.com/swcstudiospace/PumpGrok/labels/help%20wanted). Strategies, host adapters (see the H-01 to H-08 checklist in [docs/hosts/](docs/hosts/README.md)) and docs are the easiest places to start.
+- **Talk to us:** open an [issue](https://github.com/swcstudiospace/PumpGrok/issues) with a question, an idea or a bug. Use the host-adapter form to ask for your agent host.
+- **Be kind:** everyone here follows the [code of conduct](CODE_OF_CONDUCT.md). Never post keys, seed phrases or wallet material anywhere; security reports follow [SECURITY.md](SECURITY.md).
 
 ## Safety constitution first
 
@@ -17,7 +53,7 @@ These rules are the product. They live in `rules/pumpgrok-team.mdc`, are repeate
 - The helpers never sign and never send. Private keys, seed phrases and recovery phrases are never requested, accepted or stored.
 - Only a human-approved ticket may be sent, approved by exact ticket ID.
 - RISK holds an absolute veto, including a non-overridable KILL.
-- Engagement levels are research and paper only. There is no live-capital level on this desk: `pumpgrok run --mode live` exits 3, and entries beyond paper require an explicit human decision outside these instructions.
+- Engagement levels in this release are research and paper. `pumpgrok run --mode live` exits 3 until every precondition of the live gate holds, and entries beyond paper require an explicit human decision outside these instructions.
 - The desk ships no return claims. Paper results are replayable records, not promises.
 
 ## Host support
@@ -77,7 +113,7 @@ The `pumpdesk` command is an alias for `pumpgrok`; both invoke the same operator
 
 ## Modes
 
-The desk starts in **research** mode. **paper** is the simulated-fill level: `pumpgrok run --mode paper --once --replay <dir>` drives the paper adapter on a recorded dataset. The `pumpgrok paper buy|sell` commands refuse with code `unavailable` until the curve reader is verified (Phase 4), so no paper fill runs from those commands. There is no live-capital level on this desk.
+The desk starts in **research** mode. **paper** is the simulated-fill level: `pumpgrok run --mode paper --once --replay <dir>` drives the paper adapter on a recorded dataset. The `pumpgrok paper buy|sell` commands refuse with code `unavailable` until the curve reader is verified (Phase 4), so no paper fill runs from those commands. **live** is gated: `pumpgrok run --mode live` exits 3 until all nine live-gate preconditions hold (see [docs/LIVE_READINESS.md](docs/LIVE_READINESS.md)).
 
 Working files for a desk live under `var/` (append-only ledger `var/ledger.sqlite`, operational dir `var/desk/`), not inside the instruction tree. Allocate and list tickets with `pumpgrok ticket next|create|list`, never loose files.
 
@@ -118,10 +154,14 @@ Subdirectory READMEs: [agents/README.md](agents/README.md), [skills/README.md](s
 
 Copyright (c) 2026 Spectrum Web Co LLC. Associated identity: swcstudiospace.
 
-PumpDesk is licensed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE).
+PumpDesk is licensed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE). The PumpDesk name here refers to this project; it is not affiliated with other tools that use a similar name.
 
 ## v4 event mode (observability and hosted)
 
 The desk has two wake modes. Cadence polls on a fixed interval (default). Event mode (`wake_mode=event`, `pumpgrok run --wake-mode event`) dispatches seats from the event bus instead of polling. `pumpgrok doctor` reports the v4 runtime read-only: event bus depth, source states, Grok budget windows, strategy stages, active kills, and signer attestation (name and source only, never a secret value). `var/health.json` and the metrics registry carry the event, strategy, and promotion sections alongside the existing health body. Alert rules live in `docs/observability/alerts.yaml` and name only metrics the registry exposes. Hosted runs use a single absolute `PUMPGROK_STATE_DIR` with a named volume in compose; the replay demo profile runs the bundled fixture while the default service runs the live-data paper root. Live trading stays refused: `run --mode live` exits 3.
 
 The bus report carries depth and the lane map. `var/health.json` carries the `events`, `strategies`, and `promotion` sections, and the metrics registry adds per-strategy P/L counters and a stage gauge that emit in event mode only (see `src/pumpgrok/supervisor/metrics_events.py`). The event-mode soak suite rides nightly CI (`PUMPGROK_REQUIRE_SOAK=1` with `-m slow` in `.github/workflows/ci.yml`).
+
+## Risk disclaimer
+
+PumpDesk is software, not financial advice, and nothing in this repository is a recommendation to buy or sell anything. Memecoins and other crypto assets are extremely volatile; you can lose some or all of the money you trade, quickly. Paper and backtest results do not predict live results. If you enable live trading you do so at your own risk, with money you can afford to lose, and you are responsible for complying with the laws where you live. The software is provided under the AGPL-3.0 without warranty of any kind.
