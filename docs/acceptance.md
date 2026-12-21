@@ -1,6 +1,8 @@
-# Acceptance criteria - PumpGrok outstanding milestones (T1482-req)
+# Acceptance criteria - PumpDesk outstanding milestones (T1482-req)
 
-Machine-checkable criteria for v4 Phases 11-14, Phase 17, sweeps B00-B09 and L1-P1.
+Machine-checkable criteria for v4 Phases 11-14, Phase 17, sweeps B00-B09 and L1-P1, written
+when the project was still named PumpGrok. Counts in the criteria (pull requests, tools,
+documents) are the values fixed for that milestone, not live counts.
 Each line holds exactly one criterion. Each criterion names its story, its
 check and its automated flag. A criterion passes only when its check returns
 the stated number or code.

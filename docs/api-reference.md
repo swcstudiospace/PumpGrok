@@ -1,6 +1,7 @@
-# PumpGrok gateway API reference
+# PumpDesk gateway API reference
 
-Contract: docs/architecture/contracts/pumpgrok-gateway.yaml v1.0.0.
+Contract: docs/architecture/contracts/pumpgrok-gateway.yaml v1.0.0 (the file keeps
+its machine name; the project was renamed to PumpDesk, see docs/RENAME.md).
 Base URL: http://127.0.0.1:8787. Paper-only. ASCII only.
 
 ## Endpoints

@@ -11,7 +11,7 @@ every desk that loads it, and every trader approves their own trades.
 ## Route 1: describe it (no code needed)
 
 Open a **Strategy submission** issue
-(<https://github.com/swcstudiospace/PumpGrok/issues/new/choose>) and fill
+(<https://github.com/swcstudiospace/PumpDesk/issues/new/choose>) and fill
 in:
 
 1. **The signal in plain words.** What must be true on the tape or

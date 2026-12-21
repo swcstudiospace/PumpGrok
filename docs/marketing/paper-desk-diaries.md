@@ -1,6 +1,6 @@
 # Paper desk diaries: series outline
 
-A recurring public log of what the paper desk actually did — the
+A recurring public log of what the paper desk actually did: the
 credible, boring, honest version of a trading diary. The series exists
 to show the discipline working over time, including the weeks where the
 right answer was to do almost nothing.
@@ -17,7 +17,7 @@ One entry per week of paper operation, published as a repo discussion
 3. **What the desk refused.** Kills and skips with their recorded
    reasons. This section is never empty and never shortened to make
    the week look better.
-4. **What closed, and what it cost or returned — in paper terms.**
+4. **What closed, and what it cost or returned, in paper terms.**
    Labelled paper in every sentence that carries a number. Losses are
    reported in the same type size as gains.
 5. **One thing the desk got wrong.** A misread signal, a late exit, a
@@ -46,7 +46,7 @@ One entry per week of paper operation, published as a repo discussion
 2. **The flow strategies arrive**: PR #223's three trade-flow
    strategies in isolated replays against the baselines; what the
    comparison did and did not show.
-3. **A week of refusals**: a diary built entirely from section 3 —
+3. **A week of refusals**: a diary built entirely from section 3:
    the kills, the near-misses, the spoofed-flow candidates.
 4. **The diary itself**: what keeping this log changed about how the
    desk is run; retro and format fixes.

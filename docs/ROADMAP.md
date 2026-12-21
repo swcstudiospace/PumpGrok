@@ -3,18 +3,21 @@
 PumpDesk is positioned as the Actuarial Hedging Desk for Memecoin and
 Cryptocurrency. This page separates what the desk does today from what
 is planned, so that nobody, from a trader to a reviewer, mistakes a plan
-for a feature.
+for a feature. In this release the desk trades memecoins on paper only,
+it does not hedge, and live trading stays refused
+(`pumpgrok run --mode live` exits 3).
 
-Every item below is marked with one of three states:
+Every item below is marked with one of four states:
 
 | State | Meaning |
 |-------|---------|
 | **Built** | On `main` today, covered by tests and CI. |
 | **Planned** | Designed in outline here; no code on `main` yet. |
 | **Under review** | An idea that needs outside advice (for example legal) before it is designed. |
+| **Exploring** | Being researched or prototyped for the 2.0 rebuild (section 4); may change or be dropped. |
 
-Nothing marked Planned or Under review is a promise of a date or of a
-result. The desk ships no return claims, and none of these items changes
+Nothing marked Planned, Under review or Exploring is a promise of a date
+or of a result. The desk ships no return claims, and none of these items changes
 that rule.
 
 ## 1. Where the desk stands today (Built)
@@ -187,15 +190,17 @@ licence where one is required. The open questions:
 Until this review is done, strategy sharing (section 3) carries no fees
 of any kind.
 
-## 4. Platform direction (Exploring)
+## 4. PumpDesk 2.0: the ground-up rebuild (Exploring)
 
-These are directions the maintainers are exploring for the next major
-version. None of them is designed or built yet, and nothing here is a
+The maintainers plan to rebuild PumpDesk from the ground up as the
+Actuarial Hedging Desk for Memecoin, Stablecoin and HFT (high-frequency
+trading) Cryptocurrency. The engineering plan is in
+[.planning/pumpdesk-2.0/README.md](../.planning/pumpdesk-2.0/README.md).
+It is a proposal: nothing in it is built, scheduled or promised, it has not
+been adopted into the project's milestone roadmap, and by the owner's
+decision of 2026-12-21 no part of it starts before the current v5 milestone
+(the four-week paper run and its audit) closes. Nothing here is a
 performance or verification claim about PumpDesk.
-
-| State | Meaning |
-|-------|---------|
-| **Exploring** | Being researched or prototyped; may change or be dropped. |
 
 - **A verified trading core in Rattle (Exploring).** Rattle is a
   Rust-like, dependently typed research language whose compiler proves
@@ -203,14 +208,15 @@ performance or verification claim about PumpDesk.
   it as an unmaintained research preview for x86-64 Linux, and its
   standard library has no TLS or JSON support, so a Rattle core would
   handle the desk's maths and risk checks while another layer handles
-  networking. PumpDesk would publish its own measurements before making
-  any speed claim.
+  networking. The 2.0 plan makes Rattle a measured go or no-go spike,
+  with Rust as the fallback. PumpDesk would publish its own measurements
+  before making any speed claim.
 - **An Elixir/OTP host with Phoenix (Exploring).** OTP supervision would
-  keep a long-running desk alive and restart failed parts. The Rattle
-  core and the Rust workflow client would load as native functions
-  (NIFs), with a separate-process Port as the fallback, because a crash
-  inside a NIF stops the whole host. Phoenix would serve the API,
-  Discord webhooks and live dashboards.
+  keep a long-running desk alive and restart failed parts, and Phoenix
+  would serve the API, Discord webhooks and live dashboards. The plan
+  calls the core as a separate process (a Port) by default, with native
+  functions (NIFs) as an opt-in fast path, because a crash inside a NIF
+  stops the whole host.
 - **One multi-language build (Exploring).** A Bazel build for the Rattle,
   Rust, Elixir and Python parts, so every component builds and tests
   from one command.
@@ -220,10 +226,20 @@ performance or verification claim about PumpDesk.
   official SDKs for Go, Java, Python, TypeScript, .NET, Ruby, PHP and
   Rust, but not Elixir, so the plan is to use the Rust SDK and call it
   from Elixir.
-- **An optional low-latency module (Exploring).** Traders could deploy
-  their own low-latency RPC close to the network for faster execution.
-  It would keep every desk limit and the manipulation boundary: no
-  front-running or sandwiching other traders' orders.
+- **Stablecoins (Exploring).** Stablecoins would join the desk's scope in
+  two roles: as assets with their own risks to price (loss of the peg,
+  the issuer and its reserves, and the chains and bridges they move on),
+  and as the reserve that the hedging layer in section 2 holds. The desk
+  does not trade, price or hold stablecoins today, and the 2.0 plan does
+  not yet break this work into phases.
+- **An optional high-frequency trading module (Exploring).** Traders could
+  deploy their own low-latency RPC endpoint and signer close to the
+  network. The 2.0 plan sets an engineering target of under 10 ms for the
+  RPC round trip, runs the module in paper and shadow mode first, and
+  keeps it off unless a human turns it on. That target is a measurement
+  of speed, not of trading results. The module would keep every desk
+  limit and the manipulation boundary: no front-running or sandwiching
+  other traders' orders.
 
 ## 5. How to help
 

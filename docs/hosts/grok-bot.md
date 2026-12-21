@@ -23,13 +23,14 @@ Estimated 15-25 minutes.
 | H-02 | Met | Ten seats stood up by the SETUP.md bootstrap |
 | H-03 | Met | `rules/pumpgrok-team.mdc` is the desk's always-on rule |
 | H-04 | Met | Seats call the operator CLI; JSON stdout is the tool surface |
-| H-05 | Met | Replay cycle is the Phase 1 executable path (`docker compose run --rm pumpgrok` runs one skip-only replay cycle) |
+| H-05 | Met | Replay cycle is the Phase 1 executable path (`docker compose run --rm pumpgrok run --mode paper --once --replay tests/fixtures/replay/smoke` runs one replay cycle and exits 0) |
 | H-06 | Met | Live mode refused by the desk itself, exit 3 |
 | H-07 | Met | Bootstrap never handles key material |
 | H-08 | Met | Ticket flow and human approval by ticket ID are the desk's native loop |
 
 ## Known gaps
 
-None specific to this host. The repository-wide held item (placeholder
-clone URLs in the marketplace manifests and SETUP.md) does not affect the
-root `plugin.json` path.
+None specific to this host. The clone URLs in the manifests and
+`SETUP.md` are the real repository URL; the old
+`swcstudiospace/PumpGrok` address redirects to
+<https://github.com/swcstudiospace/PumpDesk>.

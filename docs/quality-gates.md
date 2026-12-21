@@ -1,6 +1,6 @@
 # Quality gates
 
-PumpGrok uses the programming-desk gate set, retargeted to a trading desk. Every gate is a
+PumpDesk uses the programming-desk gate set, retargeted to a trading desk. Every gate is a
 script under `ci/gates/`. `ci/gates/run_all.py` runs them in order and is the single entry point
 for CI and for local pre-flight. A gate that fails is fixed at its cause. Nobody bypasses it.
 
@@ -11,12 +11,14 @@ for CI and for local pre-flight. A gate that fails is fixed at its cause. Nobody
 | G-1 Path ownership | `check_ownership.py` | Every path the change touches has exactly one owning seat in `ownership.yaml`; an unowned path fails. | `--bot`, `--base` |
 | G-2 Verification receipt | `check_receipt.py` | The seat ran the commands it claims and they exited 0. CI re-runs the commands. | `--receipt`, `--bot` |
 | G-3 Committed secrets | `check_secrets.py` | No key material, token shape or secret-bearing URL is committed. | `--base` |
-| G-4 Contract-first changes | `check_contracts.py` | A change to a contract surface carries a change document; a breaking change has an acknowledgement from every consumer except the proposer (a proposer ack is ignored — the gate proves presence, not authorship). | `--base`, optional `--change` |
+| G-4 Contract-first changes | `check_contracts.py` | A change to a contract surface carries a change document; a breaking change has an acknowledgement from every consumer except the proposer (a proposer ack is ignored; the gate proves presence, not authorship). | `--base`, optional `--change` |
 | G-5/G-6 Rollback and destructive ops | `check_rollback.py` | A deployment names a rollback command, recovery time and data implications (G-5). A destructive operation has human approval recorded before execution (G-6). | `--receipt` |
 | G-7 Desk integrity | `check_desk_integrity.py` | The desk's own description is sound: rosters, tool schemas, prompt sources and templates. Reads the repo as it is; no diff, no receipt. | `--repo` |
+| G-8 Idle desk makes zero Grok calls | `check_idle_grok.py` | An idle event-mode desk advanced 24 virtual hours makes no Grok calls, and a canary run with one injected call fails. Runs `tests/events/test_idle_zero_grok.py`, so it needs an interpreter that imports pytest and `pumpgrok` (the locked `.venv` from `make sync`); with none available the gate fails, never skips. | none |
 
-Gate self-tests live in `ci/tests/` and run under pytest. G-7 always runs, because a bad roster
-is bad on every commit and not only on the one that introduced it.
+Gate self-tests live in `ci/tests/` and run under pytest. G-7 and G-8 always run and take no diff,
+because a bad roster or a chatty idle desk is bad on every commit and not only on the one that
+introduced it.
 
 ## Running the gates
 
@@ -25,7 +27,9 @@ python3 ci/gates/run_all.py --bot bot-04-sniper --base origin/main \
     --receipt .receipts/bot-04-sniper/feat-paper-fill.json
 ```
 
-Stdlib Python and PyYAML only, the same as CI. The Makefile wraps it as `make gates BOT=... TASK=...`.
+Stdlib Python and PyYAML only, the same as CI, except G-8, which needs the locked project
+environment (`make sync`). The Makefile wraps it as `make gates BOT=... TASK=...`, and
+`make idle-grok` runs G-8 alone.
 The canonical suite, which CI also runs, is:
 
 ```bash

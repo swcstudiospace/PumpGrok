@@ -29,6 +29,7 @@ tree is healthy.
 
 ## Known gaps
 
-The marketplace manifest's source URL still carries the placeholder
-organisation (`your-org`), the same held item described on the Claude
-Code host page. Install from a local clone until it lands.
+None specific to this host. The marketplace manifest's source URL is the
+real repository URL (the `your-org` placeholder is gone); the old
+`swcstudiospace/PumpGrok` address redirects to
+<https://github.com/swcstudiospace/PumpDesk>.

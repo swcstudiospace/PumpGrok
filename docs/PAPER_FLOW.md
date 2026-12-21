@@ -1,4 +1,4 @@
-# PumpGrok paper strategy comparison
+# PumpDesk paper strategy comparison
 
 Run from the repository root after syncing the development environment.
 Both recordings are bundled. Each trial uses a fresh temporary replay
@@ -104,14 +104,14 @@ Aggregate nonempty five-second buckets per mint at the exclusive right
 edge. Ties follow first occurrence in the bucket. Sum SOL lamports by
 side, count distinct buying wallets cumulatively and take the last virtual
 reserves (r1, r2). Floor the last real SOL reserve (r3) as a fraction of
-PumpGrok's 85 SOL reference to whole basis points, capped at completion.
+PumpDesk's 85 SOL reference to whole basis points, capped at completion.
 Use independent replay aliases for mints in each window. Drop wallet
 addresses and metadata. The archive timestamps blocks, so these results
 cannot measure actual feed or transaction latency.
 
 ## Continuous paper experiment
 
-Run the seven signals through the supervisor on the bundled short recording.
+Run the eight signals through the supervisor on the bundled short recording.
 
 ```bash
 export PYTHONPATH="$PWD/src:$PWD"

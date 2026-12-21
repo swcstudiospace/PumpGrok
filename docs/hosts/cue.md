@@ -9,10 +9,10 @@ rather than shipping an invented integration.
 single canonical Cue plugin-manifest format could be verified from
 public sources at the time of writing (2026-12-21):
 
-- `opencue/skills` — a library of skills in the standard `SKILL.md`
+- `opencue/skills`: a library of skills in the standard `SKILL.md`
   format (frontmatter `name`, `description`, `allowed-tools`,
   `category`).
-- `cue-skills` (PyPI) — a skill-injection tool that reads standard agent
+- `cue-skills` (PyPI): a skill-injection tool that reads standard agent
   skill folders and injects skills into a session according to rules in
   `~/.cue/rules.yaml` and a project-level `<root>/.cue/rules.yaml`.
 
@@ -28,7 +28,7 @@ Cue user can point either tool at `skills/` today without any adapter.
 
 `cue-rules.example.yaml` in this directory is a starting point for the
 `cue-skills` interpretation: it lists the desk constitution skills to
-inject first. It is an example, not a verified configuration — its
+inject first. It is an example, not a verified configuration: its
 schema follows the `cue-skills` project's published description and has
 not been validated against a live install.
 

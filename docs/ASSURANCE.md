@@ -43,8 +43,8 @@ Each answer is marked **Built** (on `main`, tested in CI) or **Planned**
   ([runbooks/promotion.md](runbooks/promotion.md)).
 - **Backtest and paper must agree (Built).** A divergence check compares
   the backtest and paper results over the same window and blocks
-  promotion when they disagree by more than a 2 percentage point
-  absolute return gap or a 0.5 Sharpe gap
+  promotion when they disagree by 2 percentage points or more of
+  absolute return, or by 0.5 or more of Sharpe ratio
   (`src/pumpgrok/backtest/divergence.py`).
 - **Overfitting is capped (Built).** The trial ledger counts how many
   variants were tried. Above 20 trials a result is flagged ineligible
@@ -84,7 +84,11 @@ are enforced in code (Built). With the default 10 SOL paper equity:
   dedicated wallet holding at most 200 USDC plus fees. In this release
   the gate keeps live trading off ([LIVE_READINESS.md](LIVE_READINESS.md)).
 - **Tail measures and hedging (Planned).** Expected shortfall, ruin
-  estimates and hedge actions are roadmap section 2.
+  estimates and hedge actions are roadmap section 2. Stablecoin and
+  high-frequency trading support are further out: they belong to the
+  proposed 2.0 rebuild ([ROADMAP.md](ROADMAP.md), section 4), and
+  nothing in this release trades stablecoins or runs high-frequency
+  strategies.
 
 ## 4. Who can change the model, and how do you know what changed?
 
