@@ -1,14 +1,26 @@
 # Contributing to PumpDesk
 
-Thanks for helping improve the desk. PumpDesk is a ten-seat Solana memecoin
-trading desk packaged as agent instructions, skills and read-only Python
-helpers. Contributions are welcome from anyone: a new host adapter, a doc
-fix, a skill improvement, a test, or a well-argued issue all count.
+Thanks for helping improve the desk. PumpDesk (formerly PumpGrok) is a
+ten-seat, paper-first Solana memecoin trading desk: agent instructions,
+skills and a Python 3.12 package (`src/pumpgrok/`; the package and CLI
+keep the `pumpgrok` name). Contributions are welcome from anyone: a new
+host adapter, a doc fix, a skill improvement, a test, or a well-argued
+issue all count. The project has one active contributor today, so more
+contributors make a real difference.
+
+PumpDesk is positioned as the Actuarial Hedging Desk for Memecoin and
+Cryptocurrency. Today it limits losses; it does not hedge. The hedging
+layer ([docs/ROADMAP.md](docs/ROADMAP.md)) and the proposed 2.0 rebuild
+for memecoin, stablecoin and HFT cryptocurrency trading
+([.planning/pumpdesk-2.0/](.planning/pumpdesk-2.0/README.md)) are
+planned, not built. Design discussion on them is welcome in issues.
 
 ## Ground rules (the safety constitution is not negotiable)
 
-- The helpers never sign or send, and no contribution may add a code path
-  that moves real funds. Engagement levels are research and paper only.
+- The desk package never signs or sends, and no contribution may add a
+  code path that lets an agent or seat move real funds. Engagement levels
+  are research and paper only; `pumpgrok run --mode live` exits 3 until
+  all nine live-gate preconditions hold, and only a human can arm live.
 - Never request, accept, store or commit private keys, seed phrases or
   recovery phrases. Secrets arrive via environment variables, referenced
   by name only.
@@ -39,8 +51,8 @@ status checks, and cross-seat changes follow
 
 ```bash
 uv sync --frozen --group dev
-make check          # lint, typecheck, test, audit: the canonical suite CI runs
-./scripts/check.sh  # instruction-file lint, no network
+make check          # lint, typecheck, test, audit, generated-file checks and scripts/check.sh
+./scripts/check.sh  # instruction-file lint on its own, no network
 python3 ci/gates/run_all.py --bot <your-seat> --base origin/main --receipt .receipts/<your-seat>/<your-receipt>.json --strict
 ```
 

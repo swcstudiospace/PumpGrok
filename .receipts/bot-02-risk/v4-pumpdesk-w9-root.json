@@ -1,0 +1,81 @@
+{
+  "approved_by": "human:SomeRandmGuyy (2026-12-22 AEDT: all markdown reviewed and brought up to date; repo renamed to PumpDesk)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/pumpdesk-w9-root",
+  "claims": [
+    {
+      "claim": "The root docs owned by RISK (ARCHITECTURE.md, AGENTS.md, CLAUDE.md, SECURITY.md, CONTRIBUTING.md, COMMUNITY.md) and pyproject.toml [project.urls] use the PumpDesk name and the https://github.com/swcstudiospace/PumpDesk URL; no github.com/swcstudiospace/PumpGrok URL remains in them or in the issue and PR templates. Machine names (pumpgrok package and CLI, PUMPGROK_* variables, file paths) are unchanged.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The instruction-file lint passes: 35 skills, 10 agents, no emoji.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The generated .agents/ tree is still fresh.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "The amendment closed-world copies, the frozen constitution copies in AGENTS.md and CLAUDE.md, the Hermes cron contract, the SECURITY.md workflow checks and the offline doc-consistency checks still pass; the CLI-help doc check needs the project venv and was checked by hand against src/pumpgrok/cli/parsing.py instead.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "Every changed path is owned by bot-02-risk.",
+      "evidence_command_index": 4
+    },
+    {
+      "claim": "Stale facts fixed against the code: curve layout is VERIFIED for the 49-byte account (tools/onchain/curve_layout.py), the tool catalog is 37 tools in nine namespaces, the skills table covers all 35 skills, RpcSettings lives in config/sections/core.py, run --record without --duration seals a dataset (cli/verbs_state.py), live precondition 8 is met by the closed signer registry (execution/live/registry.py), the container image contents match the Dockerfile, compose mounts ./.secrets/pumpgrok.env as a compose secret, and the scripts/probe_curve_layout.py and paper_sim.py / jupiter_quote.py references are removed because those files do not exist.",
+      "evidence_command_index": 5
+    },
+    {
+      "claim": "Gates G-1..G-7 pass on the committed diff.",
+      "evidence_command_index": 6
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "! grep -rn github.com/swcstudiospace/PumpGrok ARCHITECTURE.md AGENTS.md CLAUDE.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md COMMUNITY.md pyproject.toml .github/ISSUE_TEMPLATE .github/PULL_REQUEST_TEMPLATE.md",
+      "exit_code": 0,
+      "note": "no old repository URL left in the owned files; ARCHITECTURE.md names the former slug once, in prose, to explain the rename"
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "note": "ok: 35 skills, 10 agents, 670 markdown files checked"
+    },
+    {
+      "cmd": "python3 scripts/generate-dot-adapter.py --check",
+      "exit_code": 0,
+      "note": "ok: .agents/ tree is fresh (45 files)"
+    },
+    {
+      "cmd": "python3 -m pytest -q -p no:cacheprovider --noconftest tests/safety/test_amendment_copies_complete.py tests/safety/test_constitution_amendment_2026_10_28.py tests/desk/test_hermes_cron_contract.py ci/tests/test_security_workflows.py tests/docs/test_doc_consistency.py -k 'not documented_verbs'",
+      "exit_code": 0,
+      "note": "all selected tests pass with system Python; test_documented_verbs_exist_in_cli_help deselected because it imports the package and needs the project venv"
+    },
+    {
+      "cmd": "python3 ci/gates/check_ownership.py --bot bot-02-risk --files ARCHITECTURE.md AGENTS.md CLAUDE.md SECURITY.md CONTRIBUTING.md COMMUNITY.md pyproject.toml .receipts/bot-02-risk/v4-pumpdesk-w9-root.json",
+      "exit_code": 0,
+      "note": "G-1 PASS, 8 files within owned paths"
+    },
+    {
+      "cmd": "git diff --stat origin/main...HEAD",
+      "exit_code": 0,
+      "note": "7 docs and config files plus this receipt; each factual fix cites the file it was checked against in the doc itself"
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-pumpdesk-w9-root.json --strict",
+      "exit_code": 0,
+      "note": "G-1..G-7 pass on the committed diff; G-8 needs the project venv, not installed on this host, so CI runs it."
+    }
+  ],
+  "task": "PumpDesk OSS upgrade Wave 9 (RISK): review and update the root markdown docs for the PumpDesk rename, current facts and the planned direction",
+  "task_id": "v4-pumpdesk-w9-root",
+  "unverified": [
+    "No pumpgrok CLI command was executed: the project venv is not installed on this host, so exit codes (run --mode live exits 3, scout pipeline exits 5, paper buy|sell refuses) were read from src/pumpgrok/cli/ rather than run.",
+    "plugin.json and the two marketplace manifests still carry the former PumpGrok URL; they are owned by other seats and were left alone.",
+    "docker-compose.yml mounts ./.secrets/pumpgrok.env, but .gitignore does not list .secrets/ and no code under src/ reads the mounted secret; recorded for the owning seat, not changed here.",
+    "CODE_OF_CONDUCT.md and the issue and PR templates carried no old name or URL and were left unchanged.",
+    "G-8 not run locally; the gates workflow runs it."
+  ]
+}
