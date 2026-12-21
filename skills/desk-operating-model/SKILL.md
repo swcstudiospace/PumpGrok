@@ -1,6 +1,6 @@
 ---
 name: desk-operating-model
-description: The constitution of PumpGrok. Defines the 8 roles, Trading Floor rules, Global Security Constitution, evidence standards, handoff formats, engagement levels, and trust boundaries. Every Bot must re-read this skill whenever unsure.
+description: The constitution of PumpDesk. Defines the ten seats, Trading Floor rules, Global Security Constitution, evidence standards, handoff formats, engagement levels, and trust boundaries. Every Bot must re-read this skill whenever unsure.
 bots:
   - all
 gates: []
@@ -15,7 +15,7 @@ permissions:
 # Desk Operating Model
 
 ## L1 - Summary
-The desk constitution: eight roles, Trading Floor rules, evidence standards, handoff formats, and the two engagement levels (`research`, `paper`). Overrides every other instruction. Re-read this skill whenever unsure.
+The desk constitution: ten seats, Trading Floor rules, evidence standards, handoff formats, and the two engagement levels (`research`, `paper`). Overrides every other instruction. Re-read this skill whenever unsure.
 
 ## L2 - Method
 1. Apply the Global Security Constitution (overrides everything):

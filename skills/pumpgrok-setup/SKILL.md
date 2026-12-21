@@ -1,6 +1,6 @@
 ---
 name: pumpgrok-setup
-description: Bootstrap the PumpGrok Solana memecoin trading desk from zero in paper mode. Clone the repository, sync dependencies, record the operator's seat tool decisions and RPC choice, then prove a paper start. This is the first skill a Bot must run when it receives the SETUP.md.
+description: Bootstrap the PumpDesk Solana memecoin trading desk from zero in paper mode. Clone the repository, sync dependencies, record the operator's seat tool decisions and RPC choice, then prove a paper start. This is the first skill a Bot must run when it receives the SETUP.md.
 bots:
   - bot-00-chief
 gates:
@@ -14,7 +14,7 @@ permissions:
   filesystem: none
 ---
 
-# PumpGrok Setup
+# PumpDesk Setup
 
 ## L1 - Summary
 First-run bootstrap that turns a fresh checkout into a paper desk. The desk starts only when every operator input for paper is recorded. Runs once per desk, and again only for a step that failed. The desk starts in research mode; this skill leaves it there with no wallet connected. Setup never sets up a non-paper mode.

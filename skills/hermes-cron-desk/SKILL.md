@@ -1,6 +1,6 @@
 ---
 name: hermes-cron-desk
-description: File-bus cron state machine and Hermes profile isolation rules for PumpGrok. Use when installing profiles, running desk_state.py, or deciding which cron may fire.
+description: File-bus cron state machine and Hermes profile isolation rules for PumpDesk. Use when installing profiles, running desk_state.py, or deciding which cron may fire.
 bots:
   - bot-00-chief
   - bot-01-scout

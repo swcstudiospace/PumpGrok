@@ -1,4 +1,4 @@
-# PumpGrok cron state machine
+# PumpDesk cron state machine
 # Jobs are installed INTO the owning profile's HERMES_HOME cron store.
 # Never schedule SNIPER or EXIT. Never raise engagement from a cron prompt.
 

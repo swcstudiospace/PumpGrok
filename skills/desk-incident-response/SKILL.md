@@ -1,6 +1,6 @@
 ---
 name: desk-incident-response
-description: Playbooks for the most common and dangerous failure modes in PumpGrok. Fail-closed and escalate early.
+description: Playbooks for the most common and dangerous failure modes in PumpDesk. Fail-closed and escalate early.
 bots:
   - bot-00-chief
   - bot-02-risk
