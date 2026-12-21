@@ -27,6 +27,25 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
   `pumpgrok` command, and `docs/RENAME.md` records the migration. The
   Python package name, the `PUMPGROK_*` environment variables, the plugin
   machine names and the AGPL-3.0 licence are unchanged.
+- The GitHub repository was renamed to **swcstudiospace/PumpDesk** on
+  2026-12-21; old links, stars and forks redirect, and a source tarball now
+  unpacks to `PumpDesk-main`. Install links in the manifests and SETUP point
+  at the real repository, and `scripts/check.sh` now bans the old
+  placeholder organisation everywhere (PRs #238, #240, #241, #248).
+- Documentation refresh for the new name and direction: the README carries
+  the Actuarial Hedging Desk positioning, a call for contributors and a risk
+  disclaimer; root docs, reference docs and runbooks were checked against
+  the code (the go-live runbook and the live-readiness record now match the
+  live gate); dated design and decision records carry status notes; and
+  `docs/ROADMAP.md` separates built, planned, under-review and exploring
+  work, including the proposed PumpDesk 2.0 rebuild for memecoin,
+  stablecoin and HFT cryptocurrency (PRs #242, #244 to #246, #249 to #252).
+
+### Security
+
+- `filelock` in `uv.lock` moved from 4.2.4 to 4.7.0, clearing 30 Dependabot
+  alerts on a dev-only dependency (PR #239). GitHub private vulnerability
+  reporting is enabled and SECURITY.md points reporters at it (PR #243).
 
 ### Added
 
