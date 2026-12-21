@@ -1,0 +1,19 @@
+# EXAMPLE ONLY - DRAFT, UNVERIFIED.
+#
+# A starting point for the cue-skills interpretation of a Cue integration
+# (see cue.md in this directory for why this is a draft). The cue-skills
+# tool is described by its project as reading standard agent skill folders
+# and injecting skills per rules in ~/.cue/rules.yaml and a project-level
+# .cue/rules.yaml. This file follows that published description; its exact
+# schema has NOT been validated against a live cue-skills install.
+#
+# If validated, the intent is: when working in a PumpDesk checkout, inject
+# the desk constitution skills before any seat-specific skill, so the
+# safety rules are in context for every pass.
+#
+# Skills are referenced by their canonical ids in skills/:
+inject:
+  - desk-operating-model
+  - key-custody
+  - kill-switch
+  - risk-audit
