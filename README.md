@@ -2,7 +2,7 @@
 
 **The Actuarial Hedging Desk for Memecoin and Cryptocurrency.**
 
-![PumpDesk banner](banner.jpg)
+![PumpDesk, the Actuarial Hedging Desk for Memecoin and Cryptocurrency](banner.jpg)
 
 [![GitHub stars](https://img.shields.io/github/stars/swcstudiospace/PumpGrok)](https://github.com/swcstudiospace/PumpGrok/stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/swcstudiospace/PumpGrok)](https://github.com/swcstudiospace/PumpGrok/network/members)
@@ -37,10 +37,26 @@ That depends on you: the strategies you give the desk, the risk you allow it, an
 
 The desk ships no return claims. Paper results are replayable records, not promises, and we will never publish a profit figure as a forecast. See the [risk disclaimer](#risk-disclaimer).
 
+## Built for actuaries and risk professionals
+
+If you price risk for a living, start with [docs/ASSURANCE.md](docs/ASSURANCE.md). It answers the questions you would ask of any model before trusting it with money: what data it uses and how good that data is, how a strategy is validated, what limits the loss, who can change the model, and how results are reported. Each answer is marked Built or Planned and points to the evidence.
+
+## Roadmap: the actuarial hedging layer
+
+PumpDesk limits losses today; it does not yet hedge. The hedging layer is the plan, and every item in [docs/ROADMAP.md](docs/ROADMAP.md) is marked Built, Planned or Under review:
+
+- **Exposure model (Planned):** per-position and whole-book exposure, loss distributions from the desk's own record, and tail measures such as expected shortfall and ruin estimates.
+- **Underlying and Web3 dependency data (Planned):** on-chain structure, the programs, bridges, oracles and venues a token depends on, and protocol health events.
+- **News and paid data feeds (Planned):** crypto news, incident feeds, listing notices and licensed market data, always read as untrusted evidence.
+- **Hedging actions (Planned):** hedges scored against the exposure model and sent through the same RISK veto, tickets and live gate as any order.
+- **Community strategy sharing (Planned)** and an opt-in **strategy-leader profit share (Under review, pending legal advice)**.
+
 ## Community
 
 PumpDesk has been open source since August 2026, and traders and developers are already forking it, filing issues and sending pull requests: live-recording fixes, Windows support for the linter, paper-exit improvements and safety cross-check ideas. We want more of that.
 
+- **Join in:** [COMMUNITY.md](COMMUNITY.md) lists the ways to take part, where to talk and the community rules.
+- **Submit a strategy:** describe it in an issue, no code needed, or code it; see [docs/strategies/SUBMITTING.md](docs/strategies/SUBMITTING.md).
 - **Contribute:** read [CONTRIBUTING.md](CONTRIBUTING.md). It explains the seat and gate rules in plain words and the three commands to run before you open a pull request.
 - **First contributions:** look for issues labelled [good first issue](https://github.com/swcstudiospace/PumpGrok/labels/good%20first%20issue) or [help wanted](https://github.com/swcstudiospace/PumpGrok/labels/help%20wanted). Strategies, host adapters (see the H-01 to H-08 checklist in [docs/hosts/](docs/hosts/README.md)) and docs are the easiest places to start.
 - **Talk to us:** open an [issue](https://github.com/swcstudiospace/PumpGrok/issues) with a question, an idea or a bug. Use the host-adapter form to ask for your agent host.
