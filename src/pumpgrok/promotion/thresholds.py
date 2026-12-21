@@ -234,7 +234,9 @@ def evaluate_paper_record(record: PaperRecord, thresholds: PromotionThresholds) 
     if record.losses_lamports <= 0:
         failures.append("profit factor undefined: no losing closes")
     else:
-        profit_factor = record.gains_lamports / record.losses_lamports
+        # Decimal, not float: the floor is a Decimal and the comparison is exact, so a float
+        # ratio of exactly 1.2 (binary 1.1999...) would fall short of Decimal("1.20").
+        profit_factor = Decimal(record.gains_lamports) / Decimal(record.losses_lamports)
         if profit_factor < thresholds.min_profit_factor:
             failures.append(
                 f"profit factor {profit_factor:.2f} below {thresholds.min_profit_factor}"

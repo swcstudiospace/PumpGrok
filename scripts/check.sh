@@ -133,7 +133,7 @@ def _walk_text_files():
             and (not d.startswith(".") or d in {".github", ".claude-plugin", ".grok-plugin", ".cursor-plugin"})
         ]
         for name in files:
-            yield os.path.normpath(os.path.join(root, name))
+            yield os.path.normpath(os.path.join(root, name)).replace(os.sep, "/")
 
 placeholder_hits = set()
 for path in _walk_text_files():
