@@ -1,0 +1,61 @@
+{
+  "task_id": "v4-p24-retry",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/v4-p24-retry",
+  "approved_by": "bot-02-risk",
+  "approval_note": "RISK reviewed and approved 3b93260 and d1ad625. RISK owns the integration tests and continuous historical replay.",
+  "commands": [
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run --no-sync ruff check src/pumpgrok/supervisor/exit_rules.py src/pumpgrok/supervisor/scheduler/serve.py src/pumpgrok/supervisor/scheduler/supervisor.py",
+      "exit_code": 0,
+      "output_tail": "All checks passed!"
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run --no-sync mypy --strict src/pumpgrok/supervisor/exit_rules.py src/pumpgrok/supervisor/scheduler/serve.py src/pumpgrok/supervisor/scheduler/supervisor.py",
+      "exit_code": 0,
+      "output_tail": "Success: no issues found in 3 source files"
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run --no-sync python ci/gates/check_ownership.py --bot bot-00-chief --base 9b7b065",
+      "exit_code": 0,
+      "output_tail": "G-1 PASS, three supervisor paths owned by CHIEF"
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run --no-sync python ci/gates/check_secrets.py",
+      "exit_code": 0,
+      "output_tail": "G-3 PASS, 65 files scanned"
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run --no-sync pumpgrok run --mode paper --once --replay tests/fixtures/replay/smoke",
+      "exit_code": 0,
+      "output_tail": "trades filled=2 not_filled=1"
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run --no-sync pytest -q tests/desk/test_exit* tests/execution/test_single_send.py tests/desk/test_live_paper_root.py tests/integrity/test_peaks_survive_restart.py tests/integrity/test_serve_restart_keeps_peaks.py tests/engine/test_watcher_isolation.py tests/safety/test_no_grok_in_exit_risk.py tests/supervisor tests/backtest/test_flow.py",
+      "exit_code": 0,
+      "output_tail": "138 focused tests passed"
+    }
+  ],
+  "claims": [
+    {
+      "claim": "The three modified supervisor modules pass lint.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Strict type checking passed for the supervisor changes.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The offline paper smoke recorded two fills and one refusal.",
+      "evidence_command_index": 4
+    },
+    {
+      "claim": "Focused exit, single-send, restart, supervisor and flow regression checks passed.",
+      "evidence_command_index": 5
+    }
+  ],
+  "unverified": [
+    "Integration tests of slippage re-evaluation and polling cadence are owned by RISK on its separate branch. This receipt covers the CHIEF modules and their existing focused suites.",
+    "The combined 30-day comparison, full canonical checks and container verification are outside this isolated CHIEF branch. No live adapter was exercised."
+  ]
+}
