@@ -1,6 +1,6 @@
 # Skills
 
-Thirty-five portable skills that define how the PumpGrok desk operates.
+Thirty-five portable skills that define how the PumpDesk desk operates.
 
 ## Core / Bootstrap
 | Skill | Purpose | Primary users |

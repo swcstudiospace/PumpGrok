@@ -1,6 +1,6 @@
 # Rules
 
-Hard constraints that apply to every Bot and every session of the PumpGrok desk.
+Hard constraints that apply to every Bot and every session of the PumpDesk desk.
 
 | File | Purpose | alwaysApply |
 |------|---------|-------------|
