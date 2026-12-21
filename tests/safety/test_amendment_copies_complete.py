@@ -5,7 +5,11 @@ finals. `prompts-assembled/*.xml` are additionally enumerated: they are
 generated from `prompts/` (same generator family as `agents/*.md`) and
 `assemble-prompts.sh --check`, which runs inside `make check`, requires them
 in sync with the updated `core-directives.xml`, so the branch regenerates them
-rather than leaving `make check` red. Grandfathered pre-amendment prose the
+rather than leaving `make check` red. The `.agents/` tree is enumerated the
+same way: it is generated from `agents/*.md` and `skills/` by
+`scripts/generate-dot-adapter.py` (the DotAgents adapter, phase 20), so its
+copies are listed alongside the sources they are generated from.
+Grandfathered pre-amendment prose the
 plan leaves in place is documented where it is excluded:
 - skills/desk-operating-model/SKILL.md:25 keeps the old veto sentence
   (plan 18-07 section 3 scopes the skill change to L24 only);
@@ -54,6 +58,24 @@ ASSEMBLED_FILES = tuple(
     )
 )
 
+DOTAGENTS_SEAT_FILES = tuple(
+    f".agents/agents/{seat}/agent.md"
+    for seat in (
+        "chief",
+        "exit",
+        "journal",
+        "risk",
+        "rug",
+        "scout",
+        "shill",
+        "signal",
+        "sniper",
+        "whale",
+    )
+)
+
+DOTAGENTS_OPERATING_MODEL = ".agents/skills/desk-operating-model/skill.md"
+
 # marker -> files allowed to contain it, as repo-relative posix paths.
 MARKERS: dict[str, frozenset[str]] = {
     "A live send happens only inside an arm record": frozenset(
@@ -64,6 +86,8 @@ MARKERS: dict[str, frozenset[str]] = {
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
             *ASSEMBLED_FILES,
+            *DOTAGENTS_SEAT_FILES,
+            DOTAGENTS_OPERATING_MODEL,
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
     ),
@@ -81,6 +105,7 @@ MARKERS: dict[str, frozenset[str]] = {
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
             *ASSEMBLED_FILES,
+            *DOTAGENTS_SEAT_FILES,
             ".planning/PROJECT.md",
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
@@ -92,6 +117,7 @@ MARKERS: dict[str, frozenset[str]] = {
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
             *ASSEMBLED_FILES,
+            *DOTAGENTS_SEAT_FILES,
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
     ),
@@ -109,6 +135,7 @@ MARKERS: dict[str, frozenset[str]] = {
             "prompts/_shared/core-directives.xml",
             *SEAT_FILES,
             *ASSEMBLED_FILES,
+            *DOTAGENTS_SEAT_FILES,
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
     ),
@@ -177,6 +204,7 @@ MARKERS: dict[str, frozenset[str]] = {
         {
             "rules/pumpgrok-team.mdc",
             "skills/desk-operating-model/SKILL.md",
+            DOTAGENTS_OPERATING_MODEL,
             "docs/RISK_POLICY.md",
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
@@ -185,6 +213,7 @@ MARKERS: dict[str, frozenset[str]] = {
         {
             "rules/pumpgrok-team.mdc",
             "skills/desk-operating-model/SKILL.md",
+            DOTAGENTS_OPERATING_MODEL,
             "docs/RISK_POLICY.md",
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
@@ -193,6 +222,7 @@ MARKERS: dict[str, frozenset[str]] = {
         {
             "rules/pumpgrok-team.mdc",
             "skills/desk-operating-model/SKILL.md",
+            DOTAGENTS_OPERATING_MODEL,
             "docs/RISK_POLICY.md",
             "tests/safety/amendment_2026_10_28_frozen.txt",
         }
