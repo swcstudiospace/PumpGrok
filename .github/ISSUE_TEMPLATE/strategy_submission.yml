@@ -1,0 +1,64 @@
+name: Strategy submission
+description: Propose a trading strategy for the PumpDesk registry (no code needed)
+title: "[strategy] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read docs/strategies/SUBMITTING.md first. Submissions are research,
+        not advice, and run on paper first in every desk that loads them.
+        Never paste private keys, seed phrases or wallet exports. Strategies
+        must trade on observed public signals only: no coordinated buying,
+        wash trades or volume generation. Share evidence, not return promises.
+  - type: input
+    id: name
+    attributes:
+      label: Strategy name
+      placeholder: e.g. late-curve buyer surge
+    validations:
+      required: true
+  - type: textarea
+    id: signal
+    attributes:
+      label: The signal in plain words
+      description: What must be true for the strategy to buy, and what makes it sell?
+    validations:
+      required: true
+  - type: textarea
+    id: parameters
+    attributes:
+      label: Parameters and sensible ranges
+      description: Whole-number parameters with a minimum and maximum, e.g. "window 10 to 120 seconds".
+    validations:
+      required: true
+  - type: textarea
+    id: rationale
+    attributes:
+      label: Why it should work
+      description: The market behaviour you think it captures.
+    validations:
+      required: true
+  - type: textarea
+    id: failure
+    attributes:
+      label: How it fails
+      description: The conditions where you expect it to lose. Submissions without this are not reviewed.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence so far
+      description: Data window, number of trades, trial count, wins and losses, worst drawdown. Leave blank if you have none yet.
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: This submission contains no keys, seed phrases or wallet exports.
+          required: true
+        - label: The strategy trades on observed public signals only, with no coordinated buying, wash trading or volume generation.
+          required: true
