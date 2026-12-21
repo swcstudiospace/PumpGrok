@@ -29,10 +29,8 @@ exposes the desk's `skills/`, `agents/` and `rules/`; run
 
 ## Known gaps
 
-The marketplace manifest's source URL still carries the placeholder
-organisation (`your-org`). Replacing it is atomically coupled to the
-linter allowlist in `scripts/check.sh` across two owning seats and is
-held for an owner decision (see
-`.planning/phases/20-pumpdesk-oss-upgrade/20-01-PLAN.md`). Until it lands,
-install from a local clone of this repository rather than the marketplace
-URL.
+None specific to this host. The marketplace manifest's source URL is the
+real repository URL (the `your-org` placeholder is gone). Manifests that
+still name `swcstudiospace/PumpGrok` keep working because GitHub redirects
+the old name to <https://github.com/swcstudiospace/PumpDesk> (see
+[../RENAME.md](../RENAME.md)).

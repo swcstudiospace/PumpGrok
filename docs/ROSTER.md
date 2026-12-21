@@ -1,4 +1,6 @@
-# ROSTER - Target bot roster for the pumpgrok trading desk
+# ROSTER - Target bot roster for the PumpDesk trading desk
+
+PumpDesk seat roster (Python package and CLI: `pumpgrok`). Status, 2026-12-21: written as the target design before the ten seats were built; the ten seats now exist. The live sources are `agents/*.md` (seat definitions), `contracts/tool-rosters/*.yaml` (tool grants), `ownership.yaml` (path ownership) and docs/desk-operating-model.md (seat table); where they differ from this document, they win. `file:line` citations refer to the tree at design time and may have moved, except `rules/pumpgrok-team.mdc`, whose citations match the current rule file.
 
 Tracker: SPE-17999 https://linear.app/swcstudio/issue/SPE-17999/n3-target-bot-roster-skill-manifests-tool-catalog-core-interfaces | Notion https://app.notion.com/p/3ffbc1a0c7ae8190b46ced6823fa3c90?pvs=204
 
@@ -27,7 +29,7 @@ Conventions used below:
   is a config field, not a constant.
 - "Constitution" means the 10-clause block that every agent file carries verbatim
   (`agents/chief.md:27-37`, identical in the other seven files) plus
-  `rules/pumpgrok-team.mdc:24-42`.
+  `rules/pumpgrok-team.mdc:26-44`.
 
 ## 1. Seat summary
 
@@ -56,7 +58,7 @@ Only `bot-04-sniper` and `bot-06-exit` hold paper-write execution tools, carryin
   WEB, ANDROID, IOS, and INFRA. QUALITY is off-channel for post-build merge-gate (platform
   max 6)."
 
-Both desks are built on the same Grok Bot group-chat limit of six Bots. pumpgrok's channel
+Both desks are built on the same Grok Bot group-chat limit of six Bots. PumpDesk's channel
 set is therefore fixed at the six seats `SETUP.md` already names; the four remaining
 seats operate 1:1 with CHIEF (DM) and their human-visible output is relayed by CHIEF
 into the channel, the same relay pattern programming-desk uses for its off-channel seat
@@ -109,12 +111,12 @@ vocabulary: `journal.append` and `desk.event_emit` take `kind` = snake_case of t
 | SNIPER fill report | `agents/sniper.md:53` | exact signature, fill amounts, realised slippage, priority fee paid, route | `FillRecorded` (`fill_recorded.schema.json`, `side: buy`) |
 | SHILL | `agents/shill.md:37-43` | LEAD / POSITION-ID, Velocity Score, Quality Organic/Mixed/Coordinated-Paid, Sources, Notes, Hand-off | `JournalNote` (`journal_note.schema.json`, `note_kind: social`) |
 | SIGNAL score (new) | `vendor/grokbot-pumpfun/src/scoring.py:49-55` components | components `{audit, narrative, timing, metrics, total}`, confidence, checker approve, weakest component | `JournalNote` (`journal_note.schema.json`, `note_kind: signal`, R40) |
-| Ticket | `rules/pumpgrok-team.mdc:28`, `tools/ticket_helper.py:28` (`SOL-\d{8}-\d{3}`) | ticket id, mint, size, slippage_bps, status | `OrderPlaced` (`contracts/events/order_placed.schema.json`, `ticket_id` field) |
-| Approval | `rules/pumpgrok-team.mdc:28` phrase | approval id, kind, ticket id, mint, size, slippage, by, at, consumed | `ApprovalRecorded` (`contracts/events/approval_recorded.schema.json`, kinds R33) |
+| Ticket | `rules/pumpgrok-team.mdc:30`, `tools/ticket_helper.py:28` (`SOL-\d{8}-\d{3}`) | ticket id, mint, size, slippage_bps, status | `OrderPlaced` (`contracts/events/order_placed.schema.json`, `ticket_id` field) |
+| Approval | `rules/pumpgrok-team.mdc:30` phrase | approval id, kind, ticket id, mint, size, slippage, by, at, consumed | `ApprovalRecorded` (`contracts/events/approval_recorded.schema.json`, kinds R33) |
 | Safety report (new) | `agents/risk.md:39-49` checklist items as `checks[]` | score 0..100, verdict, checks[{id, status, value, threshold, reason}], evidence[] | `JournalNote` (`journal_note.schema.json`, `note_kind: safety_report`) |
 
 The exact human approval phrase stays `approve <ticket> <mint> <size> <slippage>`
-(`rules/pumpgrok-team.mdc:28`; `agents/sniper.md:42`). In code it is a parsed
+(`rules/pumpgrok-team.mdc:30`; `agents/sniper.md:42`). In code it is a parsed
 `ApprovalRecord` (`docs/design/interfaces.md` section 9) persisted as an
 `ApprovalRecorded` ledger event (never as a `JournalNote`, R33) with `kind` in
 `human_buy, human_sell, exit_rule, autonomous_paper, killswitch_clear, halt_clear,
@@ -134,7 +136,7 @@ seat's request uniformly. The key set is the ONLY schema (R20; same keys in `Ris
 the TOML `[risk]` block and the `risk.check_limits` output); values are fractions of
 paper equity in 0..1 unless the name says otherwise, and every value is REVIEW:
 `max_trade_fraction` (0.02), `max_token_fraction` (0.05), `daily_loss_halt_fraction`
-(0.05, constitutional floor halt `rules/pumpgrok-team.mdc:34`), `drawdown_halt_fraction`
+(0.05, constitutional floor halt `rules/pumpgrok-team.mdc:36`), `drawdown_halt_fraction`
 (0.15), `max_open_positions` (3), `max_trades_per_day` (20), `liquidity_floor_multiple`
 (10), `partial_fill_fraction` (0.02), `paper_equity_sol` (10). A seat that never trades
 carries `max_trade_fraction 0, max_token_fraction 0, max_open_positions 0,
@@ -154,7 +156,7 @@ values every manifest repeats unchanged.
 | skills (new) | verification-receipts, desk-doctor, kill-switch (status only, read through `risk.halt_status`; clearing is the human CLI `pumpgrok killswitch clear --by <human> --reason <text>`, R22, which no seat can run), live-gate-procedure (read: CHIEF reports the nine preconditions of R21, never flips the flag) |
 | allowed_tools | desk.* core eight (per-tool side_effect in catalog section 9); `risk.halt_status`, `risk.check_limits`, `portfolio.exposure`, `portfolio.pnl`, `exec.positions` (read); `notify.alert` (paper-write; destinations limited to the configured allowlist, R39); `journal.append` (paper-write; kinds `journal_note` with `note_kind` in {ticket, halt, note} and `escalation`). Count: 8 + 7 = 15 |
 | risk_budget | max_trade_fraction 0, max_token_fraction 0, max_open_positions 0, max_trades_per_day 0 (never trades); daily_loss_halt_fraction 0.05, drawdown_halt_fraction 0.15, liquidity_floor_multiple 10, partial_fill_fraction 0.02, paper_equity_sol 10 (desk values it reports; `RiskEngine` evaluates them, R24); all REVIEW |
-| forbidden | trade, size, approve spends, override RISK, handle keys (`chief.md:60-69`); create tickets from pipeline output alone (`chief.md:74`); clear a halt or the kill switch (human CLI only: `pumpgrok state halt --clear --by --reason`, `pumpgrok killswitch clear --by --reason`, R22; `rules/pumpgrok-team.mdc:34`); D7 list |
+| forbidden | trade, size, approve spends, override RISK, handle keys (`chief.md:60-69`); create tickets from pipeline output alone (`chief.md:74`); clear a halt or the kill switch (human CLI only: `pumpgrok state halt --clear --by --reason`, `pumpgrok killswitch clear --by --reason`, R22; `rules/pumpgrok-team.mdc:36`); D7 list |
 | fail_safe | On any seat heartbeat miss, breaker trip, or `risk.halt_status.halted == true`: stop dispatching new leads, keep EXIT/RUG monitoring running, post observe-only status; never guesses. If `bot-02-risk` exhausts its restart budget the desk is observe-only for BUYS (no ticket reaches SNIPER) while exits continue; `RiskEngine.check` keeps running inside `PaperAdapter.place` regardless (R24) |
 | schedule | `pumpgrok run --mode paper` supervisor loop (always on); `pumpgrok chief pickup` every 15m (`hermes/cron/jobs.yaml:34-43`); health check every cycle |
 | escalation | Human (Telegram via `notify.alert`, token profile `chief` per `hermes/profiles.yaml:16`) on: RISK KILL on an open ticket, daily-loss halt, breaker trip, repeated seat restarts (>3 in 10m REVIEW), stale data beyond threshold, any live-write attempt in the audit log |
@@ -195,7 +197,7 @@ values every manifest repeats unchanged.
 | skills (existing) | risk-audit, desk-risk-limits, grokbot-pipeline, solana-market-data, solana-rpc-and-wallet (`agents/risk.md:6-11`), holder-and-flow-analysis, desk-incident-response, hermes-cron-desk (`hermes/profiles.yaml` per `scout-pumpgrok-pack.md:43`) |
 | skills (new) | verification-receipts, kill-switch, live-gate-procedure, key-custody (no key material exists in paper mode; nothing to custody, R40), safety-scoring (consumer), portfolio-ledger (reader), desk-doctor |
 | allowed_tools | desk.* core eight; `portfolio.ledger_read`, `portfolio.exposure`, `portfolio.pnl` (read); `risk.check_limits`, `risk.drawdown`, `risk.halt_status` (read); `risk.kill_switch` (paper-write; actions `set` and `flatten_request` only, R22). Count: 8 + 7 = 15 (R35). No `notify.alert`, `safety.score_report` or `onchain.*` grant: spot re-checks are requested from RUG by escalation |
-| risk_budget | Owner of the desk-level budget (R20, all REVIEW): max_trade_fraction 0.02, max_token_fraction 0.05, daily_loss_halt_fraction 0.05 (constitutional floor halt, `rules/pumpgrok-team.mdc:34`), drawdown_halt_fraction 0.15, max_open_positions 3, max_trades_per_day 20, liquidity_floor_multiple 10, partial_fill_fraction 0.02, paper_equity_sol 10. RISK's own seat values are max_trade_fraction 0, max_token_fraction 0, max_open_positions 0, max_trades_per_day 0 (never trades) |
+| risk_budget | Owner of the desk-level budget (R20, all REVIEW): max_trade_fraction 0.02, max_token_fraction 0.05, daily_loss_halt_fraction 0.05 (constitutional floor halt, `rules/pumpgrok-team.mdc:36`), drawdown_halt_fraction 0.15, max_open_positions 3, max_trades_per_day 20, liquidity_floor_multiple 10, partial_fill_fraction 0.02, paper_equity_sol 10. RISK's own seat values are max_trade_fraction 0, max_token_fraction 0, max_open_positions 0, max_trades_per_day 0 (never trades) |
 | forbidden | soften a KILL, allow any seat past a KILL, skip or approximate a check (`risk.md:64-67`); place or cancel orders; raise its own limits without a human-signed config change; clear the kill switch or a halt (CLI-only human actions, R22); self-approve its own receipts (G-2 `approved_by != self`); D7 |
 | fail_safe | Missing or stale data for any required check -> KILL / `BLIND – cannot proceed` (`risk.md:60`, constitution clause 10); kill switch set -> every in-flight and new order is rejected with reason `kill_switch` (re-checked at CONFIRMING, R22); unwritable ledger -> refuse new orders. `RiskEngine.check` is library code executed inside `PaperAdapter.place` for every order regardless of this seat's health and owns the `HaltSet` / `BreakerTripped` appends (idempotent per reason + utc_day); when this seat is observe-only after restart exhaustion the desk is observe-only for BUYS while exits continue (R24) |
 | schedule | `pumpgrok risk audit` every 15m (`hermes/cron/jobs.yaml:23-32`); `RiskEngine.check` runs synchronously on every order and again at CONFIRMING; kill-switch sources: env `PUMPGROK_KILLSWITCH` read once at start, file `var/desk/KILLSWITCH` and the alert channel (`KILL <reason>` from an allowlisted chat) polled every cycle (R22); a valid alert KILL writes the file |
@@ -281,7 +283,7 @@ values every manifest repeats unchanged.
 | allowed_tools | desk.* core eight; `exec.quote`, `exec.simulate` (read); `exec.place` (paper-write, side sell only, g6 `approval_id` -> `ApprovalRecord` kind `exit_rule`, `autonomous_paper` or `human_sell`); `exec.cancel` (paper-write, own pending orders); `exec.positions` (read); `market.price` (read); `onchain.priority_fee` (read). Count: 8 + 7 = 15 |
 | risk_budget | max_trade_fraction 0 (cannot increase exposure), max_token_fraction 0, max_open_positions 0 (never opens), max_trades_per_day 20 (sells count toward the day cap, REVIEW); desk values for the remaining keys |
 | forbidden | open new positions, increase size, sell without an `ApprovalRecord` of an allowed kind (`exit.md:45-48` rewritten per R17); auto-sell because the dry-run engine closed (`exit.md:53`); any live-write; D7 |
-| fail_safe | No price for `blind_max_s = 300` -> force-close at `last_good` (conservative MTM) with reason `blind_flatten` and escalate; missing data never leaves a position unprotected (R25). `exec.place` timeout -> `UNKNOWN RESULT - reconcile by signature` (`rules/pumpgrok-team.mdc:30`), no retry. Kill-switch `flatten_request` -> the supervisor waits on the in-flight barrier, then closes every open position in-process through the PaperAdapter with reason `kill_flatten` (R22); EXIT places no competing sells. A partial fill or a rejected sell is followed by a new decision with a new `decision_id` (R23) |
+| fail_safe | No price for `blind_max_s = 300` -> force-close at `last_good` (conservative MTM) with reason `blind_flatten` and escalate; missing data never leaves a position unprotected (R25). `exec.place` timeout -> `UNKNOWN RESULT - reconcile by signature` (`rules/pumpgrok-team.mdc:32`), no retry. Kill-switch `flatten_request` -> the supervisor waits on the in-flight barrier, then closes every open position in-process through the PaperAdapter with reason `kill_flatten` (R22); EXIT places no competing sells. A partial fill or a rejected sell is followed by a new decision with a new `decision_id` (R23) |
 | schedule | Never cron-scheduled (`hermes/cron/jobs.yaml:79`); in `pumpgrok run` the exit evaluator runs each poll on open positions |
 | escalation | Human on every `rug_alert`, `blind_flatten` and `graduated` close (R8) through CHIEF's relay; CHIEF closes the ticket after full exit (`exit.md:43`). Under `manual-ticket` a pending exit rule without an `exit_rule` approval is escalated, never executed (R17) |
 | owned_paths | `src/pumpgrok/engine/exits.py` (`ExitSignal`, exit rules, R31), `skills/desk-strategy-lab/**`, `prompts/bot-06-exit.xml`, `tests/engine/test_exits*.py`, `tests/characterization/engine/test_exits*.py`, `.receipts/bot-06-exit/**`. Consumer (not owner) of `skills/desk-post-trade-review/**`, which is JOURNAL's (R36) |

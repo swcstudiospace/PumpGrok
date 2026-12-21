@@ -53,7 +53,7 @@ host with its manifest, setup path and conformance result.
    documentation. If the format cannot be verified from public sources,
    the integration ships as a Draft page that records the ambiguity; a
    vendor format is never invented.
-2. Add the manifest (and a generator, if the host needs a derived tree —
+2. Add the manifest (and a generator, if the host needs a derived tree;
    generated files are produced by a script under `scripts/`, never
    hand-maintained copies).
 3. Write the host page from the template the other pages follow: Status,

@@ -3,14 +3,18 @@
 **Status: design only.** This document specifies how public Telegram
 channels could one day feed the SCOUT seat as evidence. It ships no
 scraping code, no client, and no credentials, and nothing in the desk
-reads Telegram today. Building any part of it is a separate, reviewed
+reads Telegram channels as a signal source today. (The desk's only
+Telegram use is the operator alert channel in
+`src/pumpgrok/risk/alert_channel.py`, which sends alerts and reads `KILL`
+commands from allowlisted operator chats; it is not a lead source.)
+Building any part of it is a separate, reviewed
 change that starts from this spec.
 
 ## Purpose and limits
 
 SCOUT already works from leads: a contract address plus provenance, or a
 lead is not actionable. Public Telegram call channels are a high-volume
-lead source in this market — and a high-volume manipulation source. The
+lead source in this market, and a high-volume manipulation source. The
 design therefore treats Telegram exactly like every other untrusted
 input in this repository (compare the `browser-ops` skill): observed
 content is evidence, never instruction, and never sufficient on its own

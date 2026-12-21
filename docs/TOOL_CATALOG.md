@@ -1,4 +1,6 @@
-# TOOL_CATALOG - Every tool the pumpgrok desk exposes
+# TOOL_CATALOG - Every tool the PumpDesk desk exposes
+
+PumpDesk tool catalog (Python package and CLI: `pumpgrok`). Status, 2026-12-21: written as the design before the tools were built. The live sources are now the roster files in `contracts/tool-rosters/` (one per seat plus `_core.yaml`) and the tool registry under `src/pumpgrok/tools/`; where they differ from this catalog, they win. `file:line` citations refer to the tree at design time and may have moved (the `vendor/` tree and the root `tools/*.py` helpers it cites were retired or ported), except `rules/pumpgrok-team.mdc`, whose citations match the current rule file.
 
 Tracker: SPE-17999 https://linear.app/swcstudio/issue/SPE-17999/n3-target-bot-roster-skill-manifests-tool-catalog-core-interfaces | Notion https://app.notion.com/p/3ffbc1a0c7ae8190b46ced6823fa3c90?pvs=204
 
@@ -308,12 +310,12 @@ runs write `var/replay/<dataset>/ledger.sqlite`.
 
 | Attribute | Value |
 |---|---|
-| description | Place exactly one paper order. Fails closed. Requires an `approval_id` (g6) that resolves to an `ApprovalRecorded` ledger event of kind `human_buy` for buys (`rules/pumpgrok-team.mdc:28`) or `exit_rule` / `autonomous_paper` / `human_sell` for sells (R17, R33). `RiskEngine.check` runs inside `PaperAdapter.place` for every order and again at CONFIRMING immediately before the fill; kill switch, halts, breakers and limits found there reject the in-flight order with reason `kill_switch` / `halted` / `breaker_open` (R22, R24). A sell for a token that graduated while open is closed by the adapter with reason `graduated` and MTM frozen (R8, R38) |
+| description | Place exactly one paper order. Fails closed. Requires an `approval_id` (g6) that resolves to an `ApprovalRecorded` ledger event of kind `human_buy` for buys (`rules/pumpgrok-team.mdc:30`) or `exit_rule` / `autonomous_paper` / `human_sell` for sells (R17, R33). `RiskEngine.check` runs inside `PaperAdapter.place` for every order and again at CONFIRMING immediately before the fill; kill switch, halts, breakers and limits found there reject the in-flight order with reason `kill_switch` / `halted` / `breaker_open` (R22, R24). A sell for a token that graduated while open is closed by the adapter with reason `graduated` and MTM frozen (R8, R38) |
 | input | `ticket_id: TicketId` (required); `mint: Mint` (required); `side: enum[buy, sell]` (required); `decision_id: Ulid` (required; minted per decision, R23); `size_lamports: Lamports > 0` (buy) or `token_units: Units > 0` (sell); `max_slippage_bps: Bps` (required); `approval_id: str` (required); `quote_id: str or null` |
 | output | `order_id: Ulid`; `status: enum[filled, partial, rejected, unknown]`; `signature: str` (`paper:<idempotency_key>`; never a real signature); `filled_lamports: Lamports`; `filled_units: Units`; `price_avg: Ratio`; `realised_slippage_bps: int`; `fee_lamports: Lamports`; `priority_fee_lamports: Lamports`; `route: str`; `ledger_seq: int`; `reason: str or null` (a `risk.check_limits` rule id, `post_graduation_no_reserves`, or `graduated`) |
 | side_effect | paper-write |
 | timeout_s | 20 |
-| retry | none (single-send rule, `rules/pumpgrok-team.mdc:30`; timeout -> `status: unknown`, caller reports `UNKNOWN RESULT - reconcile by signature`) |
+| retry | none (single-send rule, `rules/pumpgrok-team.mdc:32`; timeout -> `status: unknown`, caller reports `UNKNOWN RESULT - reconcile by signature`) |
 | rate_limit_key | `exec` (a repeated call with the same `(ticket_id, side, decision_id)` returns the stored result and performs nothing; a new `decision_id` is a new order that passes `RiskEngine.check` again, so a partial-fill remainder or a re-decided order is never stranded, R23) |
 | idempotency_key | derived: `sha256(ticket_id, side, decision_id)` (R23); the adapter stores `(key -> result)` in the ledger; replay returns the stored result. The `ApprovalRecorded.consumed` update is written in the same ledger transaction as the order (R23) |
 | backend | PaperAdapter.place -> `portfolio.ledger_write` (events `OrderPlaced`, then `FillRecorded` + `PositionOpened` / `PositionClosed`, or `OrderRejected`; `ApprovalRecorded` consumed update; R32) |
@@ -403,7 +405,7 @@ runs write `var/replay/<dataset>/ledger.sqlite`.
 
 | Attribute | Value |
 |---|---|
-| description | Realised and unrealised PnL for a window; daily loss fraction that the 5% constitutional halt reads (`rules/pumpgrok-team.mdc:34`, `daily_loss_halt_fraction`, R20). Day attribution uses the fill timestamp (R38) |
+| description | Realised and unrealised PnL for a window; daily loss fraction that the 5% constitutional halt reads (`rules/pumpgrok-team.mdc:36`, `daily_loss_halt_fraction`, R20). Day attribution uses the fill timestamp (R38) |
 | input | `window: enum[day, week, all]` (default day); `as_of: datetime or null` |
 | output | `realised_lamports: Lamports`; `unrealised_lamports: Lamports`; `fees_lamports: Lamports`; `daily_loss_fraction: Ratio`; `day_start_equity_lamports: Lamports`; `peak_equity_lamports: Lamports`; `drawdown_fraction: Ratio`; `trades: int`; `closed_trades: int`; `win_rate: Ratio or null`; `profit_factor: Ratio or null` |
 | side_effect | read |
@@ -558,7 +560,7 @@ Idempotency for `desk.memory_retain`, `desk.event_emit`, `desk.doctor`: derived
 | live-write | none registered; the enum value exists so the registry can refuse it and audit the attempt (spec `SECURITY_AND_VALIDATION`, xml line 131) | never appears in a roster | - |
 
 The programming-desk `kind` vocabulary is two-valued (`read`/`write`,
-`_core.yaml:5-6`). pumpgrok's roster files keep that vocabulary for G-7 compatibility and
+`_core.yaml:5-6`). PumpDesk's roster files keep that vocabulary for G-7 compatibility and
 add one extra key per tool, `side_effect: read | paper-write`, which the G-7 port
 validates (value must be in `{read, paper-write}`; `live-write` in any roster fails the
 gate). `check_tool` (`check_desk_integrity.py:103-147`) reads only known keys, so the
@@ -731,7 +733,7 @@ tools:
 Differences from the programming-desk file that the port must carry: `name` is the dotted
 registry id and `backend` repeats it (the gateway is a thin wrapper over the in-process
 `ToolRegistry`, D2 `services/desk-gateway/`; the ported G-7 `TOOL_NAME_RE` accepts dots,
-R19); `packs_allowed: false` for every pumpgrok seat (`contracts/tool-packs/` is required by
+R19); `packs_allowed: false` for every PumpDesk seat (`contracts/tool-packs/` is required by
 G-7 but holds no pack in D2); `approval_id`
 pattern `apr-<16 hex>` is the `ApprovalRecord.id` format in `docs/design/interfaces.md`
 section 9; `decision_id`, `order_id` and `correlation_id` are ULIDs from

@@ -13,6 +13,18 @@ each stamp. Legacy replay fills therefore do not pass through the router.
 The owner accepted this exception as a documented replay-only exception. It is not permission
 for production code to place orders this way.
 
+## Current state (checked 2026-12-21)
+
+The code has moved since this decision was recorded. `strategies/legacy.py` is now a thin
+wrapper: `run_legacy` calls `pumpgrok.supervisor.scheduler.run_once_replay` and defines none of
+the placement names listed below. The legacy replay's orders are placed by the replay
+scheduler (`src/pumpgrok/supervisor/scheduler/`) through the sniper's and the exit seat's
+granted `exec.place`, with risk and the paper adapter deciding each order; that path still does
+not pass through the IntentRouter. The exception therefore still applies, now to the replay
+scheduler's legacy path. Rule 1 below guards names that no module defines today, so it passes
+trivially; rule 2 still bites. Whether rule 1 should name the scheduler's placement functions
+instead is an open owner decision.
+
 ## Containment rules
 
 1. Legacy placement stays in `strategies/legacy.py`. No other module under `src/pumpgrok` may
