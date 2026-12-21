@@ -18,6 +18,16 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 
 ## [Unreleased] - PumpMuse v5: live-data paper desk, Phase 2 loop, observability & audit
 
+### Changed
+
+- The project's display identity is now **PumpDesk** (formerly PumpGrok):
+  the desk runs on several AI agent hosts, so the name no longer names a
+  single host. README, SETUP and the plugin/marketplace manifests carry
+  the new name, a `pumpdesk` console command sits alongside the untouched
+  `pumpgrok` command, and `docs/RENAME.md` records the migration. The
+  Python package name, the `PUMPGROK_*` environment variables, the plugin
+  machine names and the AGPL-3.0 licence are unchanged.
+
 ### Added
 
 - Live-data paper desk (`live serve`) trading on live Solana data in paper mode:
