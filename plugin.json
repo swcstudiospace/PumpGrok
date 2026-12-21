@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pumpgrok",
-  "description": "PumpDesk: a ten-seat Solana memecoin trading desk for AI agent hosts. Specialist agents, 35 skills, hard security constitution, and Jupiter execution. Instructions and resources, not a bot.",
+  "description": "PumpDesk, The Actuarial Hedging Desk for Memecoin and Cryptocurrency: a self-learning, self-improving Solana trading desk run by ten AI agent seats (CHIEF, SCOUT, RISK, WHALE, SNIPER, RUG, EXIT, SHILL, SIGNAL, JOURNAL), with 35 skills, a hard security constitution and RISK absolute veto. Paper first; live only through a gated arm record. Instructions and resources, not a bot.",
   "version": "0.1.0",
   "author": {
     "name": "PumpDesk",

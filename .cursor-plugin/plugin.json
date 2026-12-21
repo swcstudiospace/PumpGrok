@@ -1,6 +1,6 @@
 {
   "name": "pumpgrok",
-  "description": "Ten-seat Solana memecoin trading desk for Cursor. Loads agents/, skills/, and rules/ so the desk constitution, lifecycle, risk gate, and Jupiter execution protocol are available as skills and rules.",
+  "description": "PumpDesk for Cursor, The Actuarial Hedging Desk for Memecoin and Cryptocurrency: a self-learning, self-improving Solana trading desk run by ten AI agent seats (CHIEF, SCOUT, RISK, WHALE, SNIPER, RUG, EXIT, SHILL, SIGNAL, JOURNAL), with 35 skills, a hard security constitution and RISK absolute veto. Paper first; live only through a gated arm record. Loads agents/, skills/ and rules/.",
   "version": "0.1.0",
   "author": {
     "name": "PumpDesk"
