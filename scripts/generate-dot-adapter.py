@@ -18,6 +18,7 @@ Usage:
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     return fields, body
 
 
-def render(kind: str, ident: str, name: str, description: str, body: str, source: str) -> str:
+def render(kind: str, ident: str, name: str, description: str, *, body: str, source: str) -> str:
     header = (
         "---\n"
         f"kind: {kind}\n"
@@ -70,8 +71,8 @@ def expected_files() -> dict[Path, str]:
             ident,
             fields.get("name", ident),
             fields.get("description", ""),
-            body,
-            f"skills/{ident}/SKILL.md",
+            body=body,
+            source=f"skills/{ident}/SKILL.md",
         )
     for seat_md in sorted((ROOT / "agents").glob("*.md")):
         if seat_md.name == "README.md":
@@ -83,8 +84,8 @@ def expected_files() -> dict[Path, str]:
             ident,
             fields.get("name", ident),
             fields.get("description", ""),
-            body,
-            f"agents/{seat_md.name}",
+            body=body,
+            source=f"agents/{seat_md.name}",
         )
     return files
 
@@ -113,10 +114,8 @@ def main() -> int:
     for path in orphaned:
         path.unlink()
         for parent in (path.parent, path.parent.parent):
-            try:
+            with contextlib.suppress(OSError):
                 parent.rmdir()
-            except OSError:
-                pass
     print(f"wrote {len(expected)} files under .agents/")
     if orphaned:
         print("removed orphaned files:")
