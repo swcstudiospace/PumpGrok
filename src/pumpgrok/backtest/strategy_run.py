@@ -14,7 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from pumpgrok.backtest.evaluate import EvalWindow, _net_lamports, evaluate_window
+from pumpgrok.backtest.gaps import entries_allowed
 from pumpgrok.backtest.manifest import _resolve_dataset_dir
+from pumpgrok.backtest.profile import PaperLimits
+from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.core.tool import ToolInput, ToolOutput, tool
 from pumpgrok.engine.pipeline import BUY, CandidateVerdict
 from pumpgrok.execution.curve_math import spot_price_scaled
@@ -28,7 +31,6 @@ from pumpgrok.strategies.flow import FLOW_DEFAULTS
 from pumpgrok.strategies.registry import resolve_factory
 from pumpgrok.strategies.runtime import StrategyRuntime
 from pumpgrok.strategies.tape import Tape, Tick
-from pumpgrok.supervisor.scheduler.orders import _apply_gap_policy
 from pumpgrok.supervisor.scheduler.replay_runtime import _ReplayTrading, dataset_stamps
 from pumpgrok.supervisor.scheduler.serve import _build_serve, _drive_replay_timeline
 from pumpgrok.upgrade.bounds import load_bounds, validate_against_bounds
@@ -137,17 +139,21 @@ def run_strategy(
     seed: int = 0,
     ledger_path: str | Path | None = None,
     params: ParamSet | None = None,
+    paper: PaperLimits | None = None,
 ) -> StrategyRunResult:
     """Use a fresh isolated ledger. Legacy screening keeps its v1 parity path."""
     directory = Path(dataset) if Path(dataset).is_dir() else _resolve_dataset_dir(str(dataset))
     source = load_dataset(directory)
     config = params or ParamSet()
+    limits = paper or PaperLimits()
     validate_against_bounds(config, load_bounds())
     with tempfile.TemporaryDirectory(prefix="pumpgrok-stratrun-") as root:
         ledger = Path(ledger_path) if ledger_path is not None else Path(root) / "ledger.sqlite"
         if ledger.exists():
             raise ValueError("strategy replay requires a fresh ledger path")
         if strategy_id == LEGACY_STRATEGY_ID:
+            if paper is not None:
+                raise ValueError("legacy screening does not accept strategy paper limits")
             stamps = dataset_stamps(source)
             window = EvalWindow(window_id="full", start_ts=stamps[0], end_ts=stamps[-1] + 1)
             net = evaluate_window(
@@ -164,6 +170,9 @@ def run_strategy(
             ledger_path=ledger,
             health_path=Path(root) / "health.json",
             exits=candidate.exits_settings(),
+            budget=RiskBudget(max_trades_per_day=limits.max_trades_per_day),
+            gap_policy=True,
+            exit_poll_s=(config.exits or {}).get("stop_loss_poll_seconds"),
         )
         try:
             if parts.rules.events != source.events:
@@ -171,8 +180,12 @@ def run_strategy(
             trading = parts.rules.trading
             _ticket_entries(trading, parts.store, strategy_id)
             selected: list[CandidateVerdict] = [trading.candidates[i] for i in indices]
-            trading.candidates = [c for c in selected if c.verdict.decision == BUY]
-            _apply_gap_policy(trading, source)
+            admitted = [c for c in selected if c.verdict.decision == BUY]
+            if limits.min_signal_spacing_seconds:
+                admitted = [c for c in admitted if entries_allowed(c.ts, trading.gap_windows)]
+                keep, _ = limits.select([c.ts for c in admitted])
+                admitted = [admitted[i] for i in keep]
+            trading.candidates = admitted
             outcomes = asyncio.run(
                 _drive_replay_timeline(
                     parts.supervisor, dataset_stamps(source), gap_policy=True, trading=trading

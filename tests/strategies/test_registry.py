@@ -21,9 +21,10 @@ def test_registered_ids() -> None:
         "trade_flow_imbalance",
         "buyer_acceleration",
         "bonding_curve_momentum",
+        "combined_flow",
     )
     assert registered_ids() == STRATEGY_IDS
-    assert len(set(STRATEGY_IDS)) == 7
+    assert len(set(STRATEGY_IDS)) == 8
 
 
 def test_unknown_id_refused() -> None:

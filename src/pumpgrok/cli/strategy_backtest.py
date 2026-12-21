@@ -10,6 +10,7 @@ import argparse
 import sys
 
 from pumpgrok.backtest.manifest import dataset_digest
+from pumpgrok.backtest.profile import PaperLimits
 from pumpgrok.backtest.strategy_run import DEFAULTS, run_strategy
 from pumpgrok.cli.backtest import _backtest_dataset, _backtest_params
 from pumpgrok.cli.codes import EXIT_OK
@@ -22,7 +23,7 @@ from pumpgrok.upgrade.params import ParamSet
 
 
 def strategy_backtest_verb(args: argparse.Namespace, settings: Settings) -> int:
-    """Evaluate one strategy or the six signal strategies in isolation."""
+    """Evaluate one strategy or all registered signal strategies in isolation."""
     strategy_id = str(getattr(args, "strategy", "") or "")
     if strategy_id != "compare":
         _require_strategy(strategy_id)
@@ -32,11 +33,14 @@ def strategy_backtest_verb(args: argparse.Namespace, settings: Settings) -> int:
     digest = dataset_digest(dataset.directory)
     _, mapping = _backtest_params(getattr(args, "params", None))
     try:
+        paper = PaperLimits.model_validate(mapping.pop("paper")) if "paper" in mapping else None
+        if paper and strategy_id not in DEFAULTS and strategy_id != "compare":
+            raise ValueError("paper limits require a signal strategy")
         config = ParamSet.model_validate(mapping)
     except ValueError as exc:
         raise UsageError("invalid paper replay parameter set") from exc
     results = [
-        run_strategy(dataset.directory, sid, seed=settings.replay.seed, params=config)
+        run_strategy(dataset.directory, sid, seed=settings.replay.seed, params=config, paper=paper)
         for sid in ids
     ]
     _say(
@@ -47,6 +51,8 @@ def strategy_backtest_verb(args: argparse.Namespace, settings: Settings) -> int:
             f"seed={settings.replay.seed}, params={config.content_hash}"
         ),
     )
+    if paper:
+        _say(sys.stdout, f"paper_limits={paper.model_dump_json()}")
     if digest != dataset_digest(dataset.directory):
         raise UsageError("dataset changed during comparison")
     if strategy_id == "compare":

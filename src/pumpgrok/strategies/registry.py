@@ -50,6 +50,7 @@ def resolve_factory(strategy_id: str) -> Callable[..., Any]:
         "mean_reversion": "MeanReversionStrategy",
         "trade_flow_imbalance": "TradeFlowImbalanceStrategy",
         "buyer_acceleration": "BuyerAccelerationStrategy",
+        "combined_flow": "CombinedFlowStrategy",
         "bonding_curve_momentum": "BondingCurveMomentumStrategy",
     }[strategy_id]
     factory = getattr(module, cls_name, None)
