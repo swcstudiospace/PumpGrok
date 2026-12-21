@@ -1,10 +1,10 @@
 {
-  "briefHash": "b472047501695386c50f607d60a7306745c234286e3d5dd31b3fe09c51f3c4b3",
+  "briefHash": "5a89bc6d25c656508559dc7703025784c35029538bfcb246e38041ce68ef7d87",
   "verdict": {
-    "briefHash": "b472047501695386c50f607d60a7306745c234286e3d5dd31b3fe09c51f3c4b3",
+    "briefHash": "5a89bc6d25c656508559dc7703025784c35029538bfcb246e38041ce68ef7d87",
     "repo": "swcstudiospace/PumpDesk",
     "pr": 250,
-    "headSha": "5328503715fe2ecda48a64afb857406f8c55d716",
+    "headSha": "d83b1c2301d49dce81068a1fbb13945dfa253b66",
     "round": 1,
     "score": {
       "score": 4,
@@ -27,7 +27,7 @@
       {
         "stage": "kb-context",
         "status": "ran",
-        "detail": "5 parts across 31 files"
+        "detail": "6 parts across 32 files"
       },
       {
         "stage": "ember",
@@ -52,7 +52,7 @@
       {
         "stage": "opengrep",
         "status": "ran",
-        "detail": "0 finding(s) from 0 match(es) on added lines (31 file(s) scanned, engine cache)"
+        "detail": "0 finding(s) from 0 match(es) on added lines (32 file(s) scanned, engine cache)"
       },
       {
         "stage": "ai-security",
@@ -161,8 +161,8 @@
         }
       ]
     },
-    "synthesisAt": 1797886965422,
-    "signature": "b2389e62e989b3f1ab7d4b80bd5ec0b42b6c0bf8ce904f6bc2ecbf4c1aa8fa3e"
+    "synthesisAt": 1797887140579,
+    "signature": "888c194fd84cadaa08e5316bd8fe5d17783def23860cb0b9de17747b75bc12b0"
   },
   "panelScore": {
     "score": 4,
@@ -205,7 +205,7 @@
     {
       "stage": "opengrep",
       "status": "ran",
-      "detail": "0 finding(s) from 0 match(es) on added lines (31 file(s) scanned, engine pinned-download)"
+      "detail": "0 finding(s) from 0 match(es) on added lines (32 file(s) scanned, engine pinned-download)"
     },
     {
       "stage": "ai-security",
@@ -217,7 +217,7 @@
     "agreed": [],
     "panelOnly": [],
     "incumbentOnly": [
-      "docs/strategies/README.md|correctness|README says eight registered strategies but describes --strategy compare as running all seven signal strategies. The sev"
+      "docs/SAFETY_INVARIANTS.md|correctness|INV-S-09 still claims the approval grammar `approve <ticket> <mint> <size> <slippage>` equals `rules/pumpgrok-team.mdc:3"
     ]
   },
   "perLens": [
@@ -258,7 +258,7 @@
     }
   ],
   "spend": {
-    "runId": "ci-swcstudiospace/PumpDesk-250-5328503715fe",
+    "runId": "ci-swcstudiospace/PumpDesk-250-d83b1c2301d4",
     "phase": "panel-shadow",
     "estimatedTokens": 96500
   }
