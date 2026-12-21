@@ -187,7 +187,45 @@ licence where one is required. The open questions:
 Until this review is done, strategy sharing (section 3) carries no fees
 of any kind.
 
-## 4. How to help
+## 4. Platform direction (Exploring)
+
+These are directions the maintainers are exploring for the next major
+version. None of them is designed or built yet, and nothing here is a
+performance or verification claim about PumpDesk.
+
+| State | Meaning |
+|-------|---------|
+| **Exploring** | Being researched or prototyped; may change or be dropped. |
+
+- **A verified trading core in Rattle (Exploring).** Rattle is a
+  Rust-like, dependently typed research language whose compiler proves
+  programs correct down to the executable's bytes. Its authors describe
+  it as an unmaintained research preview for x86-64 Linux, and its
+  standard library has no TLS or JSON support, so a Rattle core would
+  handle the desk's maths and risk checks while another layer handles
+  networking. PumpDesk would publish its own measurements before making
+  any speed claim.
+- **An Elixir/OTP host with Phoenix (Exploring).** OTP supervision would
+  keep a long-running desk alive and restart failed parts. The Rattle
+  core and the Rust workflow client would load as native functions
+  (NIFs), with a separate-process Port as the fallback, because a crash
+  inside a NIF stops the whole host. Phoenix would serve the API,
+  Discord webhooks and live dashboards.
+- **One multi-language build (Exploring).** A Bazel build for the Rattle,
+  Rust, Elixir and Python parts, so every component builds and tests
+  from one command.
+- **Durable workflows for bots (Exploring).** An API with durable,
+  resumable workflows would let hosts that cannot run tools themselves,
+  such as chat bots, still drive the desk. Temporal is one option; it has
+  official SDKs for Go, Java, Python, TypeScript, .NET, Ruby, PHP and
+  Rust, but not Elixir, so the plan is to use the Rust SDK and call it
+  from Elixir.
+- **An optional low-latency module (Exploring).** Traders could deploy
+  their own low-latency RPC close to the network for faster execution.
+  It would keep every desk limit and the manipulation boundary: no
+  front-running or sandwiching other traders' orders.
+
+## 5. How to help
 
 Roadmap items become issues as they are designed. Comment on an issue,
 or open one with a design proposal, before writing code for a Planned
