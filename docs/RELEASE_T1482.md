@@ -1,5 +1,7 @@
 # PumpGrok release T1482 docs bundle
 
+> Status: historical release record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../README.md) and [docs/ROADMAP.md](ROADMAP.md).
+
 Status: release blocked, do not promote. Paper-only. ASCII only.
 Correlation: 1482cee0-ef94-43e4-8400-e343d6141fbe. Task: T1482-docs.
 

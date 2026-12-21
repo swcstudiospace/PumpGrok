@@ -1,5 +1,7 @@
 # Tech stack selection - PumpGrok outstanding milestones (T1482-arch)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Owner: A03. Catalog: the frozen `uv.lock` golden path already in
 `pyproject.toml`; no catalog miss, no new first-party dependency,
 no new infrastructure (L2). Level: L2.

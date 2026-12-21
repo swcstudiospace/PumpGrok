@@ -1,5 +1,7 @@
 # Wireframes - PumpGrok operator console (lofi ASCII, PROVISIONAL)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Tokens: docs/design/tokens.json v1.0.0. Fidelity lofi, provisional true
 (no brand guide, no Figma). ASCII only per NFR-A1/NFR-I1. Every screen
 has default/loading/error/empty/success frames below; regions label the

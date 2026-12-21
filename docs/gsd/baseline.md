@@ -1,5 +1,7 @@
 # Baseline (Wave 1, HEAD 323abf0, branch bot-00-chief/phase-6-integrity)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 | Check | Command | Exit | Result |
 |---|---|---|---|
 | lint | `make lint` (ruff check . ; ruff format --check .) | 0 | All checks passed; 815 files already formatted |

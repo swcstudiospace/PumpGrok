@@ -1,5 +1,7 @@
 # Non-functional requirements - PumpGrok outstanding milestones (T1482-req)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Each NFR states a measurable target and the owner of its check.
 Targets reject vague adjectives; every target carries a number and a unit.
 

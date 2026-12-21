@@ -1,5 +1,7 @@
 # Requirements specification - PumpGrok outstanding milestones (T1482-req)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Version 1.0. Status: VALIDATED pending publish gate. Owner: A02.
 
 ## 1. Purpose

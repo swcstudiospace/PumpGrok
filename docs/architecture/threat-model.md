@@ -1,5 +1,7 @@
 # Threat model (STRIDE) - PumpGrok (T1482-arch)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Owner: A03. Status: pending A10 co-sign; residual risk acceptance
 is A10's decision only. Zones: Desk (trusted), CI (trusted),
 External (untrusted: Solana RPC, Jupiter quote API, tracker),

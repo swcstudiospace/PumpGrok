@@ -1,5 +1,7 @@
 # ADR-0003. Publish gateway OpenAPI contract before implementation
 
+> Status: accepted, still in force. Written under the project's former name PumpGrok. The contract [docs/architecture/contracts/pumpgrok-gateway.yaml](../architecture/contracts/pumpgrok-gateway.yaml) is still v1.0.0, and `services/desk-gateway` pins its digest prefix `1491d8b4`.
+
 - **Status:** accepted
 - **Date:** 2026-11-20
 - **Deciders:** A03

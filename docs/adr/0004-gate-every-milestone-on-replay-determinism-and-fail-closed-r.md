@@ -1,5 +1,7 @@
 # ADR-0004. Gate every milestone on replay determinism and fail-closed refusal
 
+> Status: accepted, still in force. Written under the project's former name PumpGrok. CI runs `make check` (lint, typecheck, test, audit) on every pull request ([.github/workflows/ci.yml](../../.github/workflows/ci.yml)), and the suite keeps the replay determinism tests (`tests/replay/test_replay_determinism.py`) and the live exit 3 test.
+
 - **Status:** accepted
 - **Date:** 2026-11-20
 - **Deciders:** A03

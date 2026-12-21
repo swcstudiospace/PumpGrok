@@ -1,5 +1,7 @@
 # Data model - PumpGrok ledger (T1482-data)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Version 1.0. Owner: A07. Engine: SQLite (stdlib sqlite3, A03 blueprint
 tech-stack). Paper-only: no live-writable rows exist.
 

@@ -1,5 +1,7 @@
 # ADR-0001. Keep paper-only structural invariant with no live adapter
 
+> Status: superseded in part. Written under the project's former name PumpGrok. The owner lifted the paper-only constraint for v4 on 2026-11-17 (D-9 in [.planning/amendment-decisions-2026-11-17.md](../../.planning/amendment-decisions-2026-11-17.md)), and the closed live registry now holds one adapter, `signer` ([src/pumpgrok/execution/live/registry.py](../../src/pumpgrok/execution/live/registry.py)). What still holds: `pumpgrok run --mode live` exits 3 until all nine live-gate preconditions are met ([docs/LIVE_READINESS.md](../LIVE_READINESS.md), `tests/safety/test_no_backtest_to_live_path.py`).
+
 - **Status:** accepted
 - **Date:** 2026-11-20
 - **Deciders:** A03

@@ -3,6 +3,8 @@ This file describes the design at the time, not current behaviour.
 
 # DISCOVERY: both repos as they actually are
 
+> Status: historical record from October 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../README.md) and [docs/ROADMAP.md](ROADMAP.md).
+
 Tracker: SPE-17995 https://linear.app/swcstudio/issue/SPE-17995/n1-discover-both-repos-as-they-actually-are | Notion https://app.notion.com/p/3ffbc1a0c7ae813a926ce74afa4a8a82?pvs=204
 
 Scope: evidence-only inventory of `pumpgrok` (the repo being modernised) and
@@ -25,7 +27,7 @@ Canonical CLI names used below are the orchestrator-fixed set:
 | Path | `/root/src/repos/pumpgrok` | `/root/src/repos/programming-desk` |
 | Branch | `feat/grokbot-desk-merge` | `bot-01-systems-backend/v8.3-workbench-traceability` |
 | HEAD | `8f7ae72d490d96263241a303502eddd43e99f14d` 2026-10-20T08:46:41+00:00 "chore(tools): fail-closed exit codes, Jupiter lite-api URL, hermes sc..." | `9de3aa3ceb7255162282011fc8220283dd28dd00` 2026-10-09T13:48:40+00:00 "Merge remote-tracking branch 'origin/main' into bo..." |
-| Remote | `origin https://github.com/swcstudiospace/PumpGrok.git` (fetch+push) | `origin https://github.com/swcstudiospace/programming-desk.git` |
+| Remote | `origin https://github.com/swcstudiospace/PumpDesk.git` (fetch+push) | `origin https://github.com/swcstudiospace/programming-desk.git` |
 | Relation to main | `git log --oneline main..HEAD \| wc -l` = 19 commits ahead | not measured (reference only) |
 | Working tree | `git status --short \| wc -l` = 0 (the scout-reported uncommitted diff is now commit 8f7ae72) | n/a |
 
@@ -499,7 +501,7 @@ surface as above).
 | 2 | `--max-micro 50000` documented but not implemented | `skills/jupiter-routing/SKILL.md:18`, `tools/README.md:38`, acknowledged `ARCHITECTURE.md:242`; parser `tools/priority_fee.py:91` has only `--rpc --percentile --multiplier` | medium (operator follows a flag that fails) | `src/pumpgrok/tools/onchain/priority_fee.py` gets a real `max_micro_lamports` field; the flag phrasing is dropped from every doc and skill (R14, R40) |
 | 3 | `tools/README.md` table omits `desk_state.py` | `tools/README.md:8-14` lists 7 tools; `tools/desk_state.py` exists | low | `docs/TOOL_CATALOG.md` |
 | 4 | Manifests say MIT, LICENSE is AGPL-3.0 | `plugin.json:10`, `.claude-plugin/plugin.json:8`, `.grok-plugin/plugin.json:8`, `.cursor-plugin/plugin.json:8` vs `LICENSE:1-4` | high (legal) | the four manifests (`"license": "AGPL-3.0"`), per D2 |
-| 5 | `your-org` placeholders | `plugin.json:8,11`, `SETUP.md:16,17`, `ARCHITECTURE.md:241` | medium | manifests, `README.md`, `SETUP.md` -> `swcstudiospace/PumpGrok` (from `git remote -v`) |
+| 5 | `your-org` placeholders | `plugin.json:8,11`, `SETUP.md:16,17`, `ARCHITECTURE.md:241` | medium | manifests, `README.md`, `SETUP.md` -> `swcstudiospace/PumpDesk` (from `git remote -v`) |
 | 6 | Dead `pass` checks in lint | `scripts/check.sh:71` (name vs stem), `:89` (writer subset "soft check"), `:148` (swallowed emoji read error), `:31` (nested metadata) | medium (false confidence) | `ci/gates/check_desk_integrity.py` + `scripts/check.sh` rewrite |
 | 7 | Three drifting skill maps | `agents/risk.md:6-11` (5 skills) vs `hermes/profiles.yaml:53-57` (different 4) vs `scripts/hermes-bootstrap.sh:21 skills_for()` | medium | single source: `contracts/tool-rosters/*.yaml` + `prompts/bot-0N-*.xml`; `scripts/generate-templates.py` regenerates `agents/*.md`; G-7 asserts agreement |
 | 8 | Russian log/exception strings in vendor | `rg -c '\p{Cyrillic}'`: every `src/*.py` non-zero (models 114, pipeline 104, ...) ; ruff ignores `RUF001-003` `pyproject.toml:48-52` | medium (operator-facing, alert text) | port into `src/pumpgrok/{engine,execution,risk,ledger}` with English strings; characterization tests pin behaviour not text |

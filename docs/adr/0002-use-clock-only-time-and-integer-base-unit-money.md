@@ -1,5 +1,7 @@
 # ADR-0002. Use Clock-only time and integer base-unit money
 
+> Status: accepted, still in force. Written under the project's former name PumpGrok. Enforced today by `tests/safety/test_no_direct_time.py` and `tests/safety/test_money_types.py`.
+
 - **Status:** accepted
 - **Date:** 2026-11-20
 - **Deciders:** A03
