@@ -6,6 +6,8 @@ cycle's clock, and runs the ported rules (``engine/exits.py``) through the porte
 one sell through the exit seat's granted ``exec.place``. A sell the venue reports
 ``unknown`` is never retried: that position is held out of later passes (R18,
 single-send), so the desk does not sell it twice.
+A confirmed paper slippage rejection leaves the position eligible for a fresh
+rule decision on the next pass. It never resubmits the rejected order.
 A sell that raises is recorded with status ``error``; the pass goes on to the later positions.
 
 A position whose curve has completed (graduated) cannot take an ordinary order, so
@@ -25,9 +27,8 @@ through the ``MarkToMarket`` rows the serve loop writes (the reducer ratchets
 restart restores them from the ledger fold in ``sync`` before the first exit
 check, so the trailing stop does not re-learn from the next curve read.
 
-A strategy position (its ticket has a row in ``strategy_ticket_refs``) that already
-carries a pending sell is not offered to a rule sell or a graduation close again: the
-pending sell settles first. Every other position is unchanged.
+A ticket with a sell pending in the ledger cannot be claimed again, including
+after a restart and even if it has no strategy attribution.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from pumpgrok.config.settings import ExitsSettings
+from pumpgrok.core.errors import OrderRejectedError, OrderUnknownError
 from pumpgrok.engine.exits import restore_peak
 from pumpgrok.engine.models import PRICE_SCALE, ExitPosition
 from pumpgrok.engine.watcher import PositionWatcher
@@ -46,7 +48,6 @@ from pumpgrok.execution.curve_math import spot
 from pumpgrok.execution.deposits import position_deposits_by_seq
 from pumpgrok.ledger.reducer import LedgerState, initial_state, reduce
 from pumpgrok.ledger.store import LedgerStore
-from pumpgrok.ledger.ticket_refs import load_refs
 from pumpgrok.replay.clock import Clock, parse_ts_utc
 from pumpgrok.replay.sources import FixtureCurveSource
 
@@ -116,7 +117,7 @@ class LedgerExitBook:
     _held_out: set[tuple[str, int]] = field(default_factory=set)
     #: Ticket ids already sold by this book: the no-double-sell filter (15-06).
     _sold_tickets: set[str] = field(default_factory=set)
-    #: Tickets whose strategy sell is pending: placed, with no fill or rejection yet.
+    #: Tickets whose sell is pending: placed, with no fill or rejection yet.
     _strategy_pending: set[str] = field(default_factory=set)
     #: Incremental fold cache for ``sync``: the store folded, the folded
     #: state, the seq it is folded through, and the sell tracking folded
@@ -142,7 +143,7 @@ class LedgerExitBook:
         produce exactly one sell. A re-entry opens a new ticket and is
         unaffected.
         """
-        if ticket_id in self._sold_tickets:
+        if ticket_id in self._sold_tickets or ticket_id in self._strategy_pending:
             return False
         self._sold_tickets.add(ticket_id)
         return True
@@ -170,7 +171,7 @@ class LedgerExitBook:
         self._held_out.add((mint, self._identity[mint]))
 
     def strategy_sell_pending(self, mint: str) -> bool:
-        """Whether the tracked position is a strategy ticket with a sell still pending."""
+        """Whether the tracked ticket has a sell still pending."""
         return self._tickets.get(mint) in self._strategy_pending
 
     def exit_deadlines(self) -> dict[str, float]:
@@ -213,10 +214,7 @@ class LedgerExitBook:
         opened_seq = self._fold_opened_seq
         sells = self._fold_sells
         settled = self._fold_settled
-        refs = load_refs(store)
-        self._strategy_pending = {
-            ticket for order, ticket in sells.items() if order not in settled and ticket in refs
-        }
+        self._strategy_pending = {ticket for order, ticket in sells.items() if order not in settled}
         fresh: dict[str, ExitPosition] = {}
         identity: dict[str, int] = {}
         for mint, view in state.positions.items():
@@ -267,6 +265,7 @@ class ExitRules:
         self._gap_flatten = gap_flatten
         self._book = LedgerExitBook(exits)
         self._sold: list[RuleSell] = []
+        self._slippage_rejections: set[str] = set()
         self._watcher = PositionWatcher(self._book, self._price, self._sell, clock)
 
     def reload_exits(self, exits: ExitsSettings) -> None:
@@ -286,7 +285,7 @@ class ExitRules:
 
     async def _sell(self, position: ExitPosition, price: int, reason: str) -> None:
         if self._book.strategy_sell_pending(position.mint):
-            log.info("%s: a strategy sell is pending; no second sell", position.mint[:8])
+            log.info("%s: a sell is pending; no second sell", position.mint[:8])
             return
         ticket = self._book.ticket(position.mint)
         if not self._book.claim_ticket(ticket):
@@ -295,6 +294,10 @@ class ExitRules:
             result = await self._place_sell(
                 position.mint, ticket, int(position.token_amount), reason
             )
+        except (OrderUnknownError, TimeoutError) as exc:
+            result = {"status": "unknown", "reason": str(exc)}
+        except OrderRejectedError as exc:
+            result = {"status": "rejected", "reason": str(exc)}
         except Exception as exc:
             # One failing sell must not end the pass: later positions are still checked.
             # The position is not held out and the ticket claim is released, so the next
@@ -307,14 +310,22 @@ class ExitRules:
             )
             return
         status = str(result["status"])
+        refusal = str(result.get("reason") or "")
         if status == "unknown":
             self._book.hold_out(position.mint)
+        elif status == "rejected" and (
+            refusal == "slippage_exceeded"
+            or refusal.startswith("slippage_exceeded at CONFIRMING: ")
+        ):
+            # Replay returns the code and the paper feed formats OrderRejectedError.
+            # Keep the claim until this pass finishes, including competing rules.
+            self._slippage_rejections.add(ticket)
         self._sold.append(
             RuleSell(
                 mint=position.mint,
                 rule=reason,
                 status=status,
-                reason=str(result.get("reason") or ""),
+                reason=refusal,
             )
         )
 
@@ -405,4 +416,7 @@ class ExitRules:
             # The book is rebuilt from the ledger even when the pass raised, so the in-memory
             # positions match the rows the sells wrote.
             self._book.sync(self._store)
+            for ticket in self._slippage_rejections:
+                self._book.release_ticket(ticket)
+            self._slippage_rejections.clear()
         return list(self._sold)
