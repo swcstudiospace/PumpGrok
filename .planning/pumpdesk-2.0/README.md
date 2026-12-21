@@ -56,9 +56,9 @@ the parts that supervise, talk and remember run on a platform built to stay up:
 - PumpMuse v5 is the open milestone (`.planning/STATE.md`,
   `.planning/milestones/v5-MILESTONE-AUDIT.md`): the 4-week paper run (to about
   2026-12-30), the backtest loop and the live-path remainder. 2.0 does not
-  touch the running paper desk. Phases 2.0-P0 to 2.0-P2 in ROADMAP.md are research, build and
-  spike work that can run beside v5; 2.0-P3 onward starts after v5 closes,
-  unless the owner decides otherwise (RISKS.md, question Q1).
+  touch the running paper desk. Owner decision 2026-12-21: 2.0 starts after
+  v5 closes (after the paper run and the v5 audit). No phase of this plan,
+  2.0-P0 included, starts before then (RISKS.md, question Q1).
 - The public roadmap (`docs/ROADMAP.md`) stays the outward-facing statement.
   This plan is the internal engineering view of its Planned and Under review
   items plus the platform rewrite.

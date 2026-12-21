@@ -10,7 +10,7 @@ phases in ROADMAP.md.
 |---|---|---|
 | P2-BASE-01 | Measure the current desk's L1 to L3 latency in event mode | Report with p50, p99, p99.9 per stage, machine, Python version and fixture; script committed so the run repeats |
 | P2-BASE-02 | Record the architecture decisions as ADRs | ADRs 0005 onward merged, each with its reversal gate |
-| P2-BASE-03 | Record owner answers to RISKS.md Q1 to Q4 | Answers quoted with date in `.planning/STATE.md` |
+| P2-BASE-03 | Record owner answers to RISKS.md Q1 to Q4 (Q1 answered 2026-12-21: after v5) | Answers quoted with date in `.planning/STATE.md` |
 
 ## Build (P1)
 

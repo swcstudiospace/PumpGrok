@@ -16,7 +16,7 @@
 | RK-10 | Paid data licences forbid the planned use | Medium | Medium | Licence note before integration (P2-HEDGE-05) |
 | RK-11 | HFT activity drifts into prohibited behaviour | Medium | Severe | Section 2 limits as tests; shadow mode first; human amendment gate |
 | RK-12 | Profit share is a regulated financial service | High | Severe | Section 3 gate: legal advice before any build |
-| RK-13 | Distraction from v5 (paper run to about 2026-12-30) | Medium | Medium | P0 to P2 touch no runtime code; P3 onward after v5 closes unless Q1 says otherwise |
+| RK-13 | Distraction from v5 (paper run to about 2026-12-30) | Medium | Medium | Owner decision 2026-12-21 (Q1): no 2.0 phase starts until v5 closes |
 | RK-14 | Sub-10 ms RPC round trip read as faster trading results | Medium | Medium | Reports show L5 and L6 side by side; no return claims (clause 8) |
 
 ## 2. HFT module: manipulation limits and live gate
@@ -79,7 +79,7 @@ relay or onboarding.
 
 | Id | Question | Plan default if unanswered |
 |---|---|---|
-| Q1 | Start 2.0 now beside v5, or after v5 closes? | P0 to P2 now (no runtime change), P3 onward after v5 |
+| Q1 | Start 2.0 now beside v5, or after v5 closes? | ANSWERED 2026-12-21 by the owner: after v5 |
 | Q2 | Accept Rattle, a research preview with a "not for production" warning, for the core, with the P2 go/no-go and Rust fallback? | Yes, gated by P2 |
 | Q3 | For the core binding, which matters more: the executable-level proof (Port) or the shortest call (NIF)? | Port default, NIF opt-in for HFT only |
 | Q4 | Version naming: product "PumpDesk 2.0" versus package 0.1.0 and internal milestones v2 to v5 | Package becomes 2.0.0 at M2 cutover; internal milestone named v6 |

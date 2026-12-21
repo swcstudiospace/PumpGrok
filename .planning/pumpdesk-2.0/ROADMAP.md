@@ -22,7 +22,7 @@ RISKS.md.
 
 **Goal**: measure what exists before changing it, and record the decisions the
 rest of the plan depends on.
-**Depends on**: nothing; docs and measurement only, can run beside v5.
+**Depends on**: v5 closed (paper run and v5 audit done); owner decision 2026-12-21, RISKS.md Q1.
 **Requirements**: P2-BASE-01, P2-BASE-02, P2-BASE-03
 **Exit criteria**:
 1. A latency report for the current Python desk in event mode over the smoke
@@ -31,8 +31,8 @@ rest of the plan depends on.
 2. ADRs drafted under `docs/adr/` (0005 onward) for: Bazel adoption, Rattle
    core with Rust fallback, Port default with NIF opt-in, Temporal off the hot
    path, OTP host. Each ADR lists the go/no-go gate that would reverse it.
-3. Owner answers recorded for RISKS.md questions Q1 to Q4 (sequencing, Rattle
-   appetite, binding default, versioning).
+3. Owner answers recorded for RISKS.md questions Q2 to Q4 (Rattle appetite,
+   binding default, versioning); Q1 (sequencing) is already answered.
 
 ## 2.0-P1 Bazel monorepo foundation
 
@@ -80,7 +80,7 @@ it, before anything depends on it.
 ## 2.0-P3 Core expansion
 
 **Goal**: the rest of the pure trading core in Rattle (or Rust on NO-GO).
-**Depends on**: P2 decision; v5 closed (or Q1 answered otherwise).
+**Depends on**: P2 decision.
 **Requirements**: P2-CORE-06 to P2-CORE-09
 **Exit criteria**:
 1. RiskBudget, the pure RiskEngine checks, the reducer fold and baseline
