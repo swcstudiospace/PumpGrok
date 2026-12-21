@@ -589,13 +589,69 @@ async def _record_session(
     max_age_s: float,
     max_observations: int,
     portal_ws_url: str,
+    session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
 ) -> Path:
     pinned = PinnedClock(clock)
     recorder = recorder_factory(dataset_dir, clock=pinned)
     recorder.record_frame({"stream": CONFIG_STREAM, "payload": {"watch_capacity": WATCH_CAPACITY}})
-    rpc = RecordingJsonRpc(endpoint, transport, recorder, pinned)
+    # PumpPortal and the RPC logs websocket send nothing until a subscription
+    # frame is written to the socket, so the sockets are persistent sessions
+    # behind the routed transport (as in _serve): subscriptions go over the
+    # websockets, plain RPC reads over HTTP. Bare read-only sockets that never
+    # subscribed left every live recording silent and unsealable.
+    factory = (
+        session_factory
+        if session_factory is not None
+        else lambda url: feed_transport.WebsocketSession(url, clock=clock)
+    )
+    routed = feed_transport.RoutedReadTransport(
+        http=transport,
+        portal=factory(portal_ws_url),
+        logs=factory(_ws_url(endpoint)),
+    )
+    rpc = RecordingJsonRpc(endpoint, routed, recorder, pinned)
     started = pinned.monotonic()
     deadline = started + duration_s
+    try:
+        await _record_subscribed(
+            dataset_dir,
+            pinned=pinned,
+            arrivals=clock,
+            deadline=deadline,
+            mints=mints,
+            recorder=recorder,
+            rpc=rpc,
+            routed=routed,
+            endpoint=endpoint,
+            budget=budget,
+            limits=limits,
+            rng_seed=rng_seed,
+            max_age_s=max_age_s,
+            max_observations=max_observations,
+        )
+    finally:
+        await routed.aclose()
+    return dataset_dir
+
+
+async def _record_subscribed(
+    dataset_dir: Path,
+    *,
+    pinned: PinnedClock,
+    arrivals: Clock,
+    deadline: float,
+    mints: frozenset[str] | None,
+    recorder: LiveRecorder,
+    rpc: RecordingJsonRpc,
+    routed: feed_transport.RoutedReadTransport,
+    endpoint: str,
+    budget: RiskBudget,
+    limits: EngineLimits,
+    rng_seed: int,
+    max_age_s: float,
+    max_observations: int,
+) -> None:
+    """Subscribe both feeds on their sockets, pump arrivals until ``deadline``, then seal."""
     with tempfile.TemporaryDirectory() as scratch:
         scratch_path = Path(scratch)
         root = await build_live_paper_root(
@@ -623,8 +679,22 @@ async def _record_session(
                 price=root.prices,
             )
             portal_frames, logs_frames = _PushFrames(), _PushFrames()
-            cursor = scratch_path / "feed-cursor.sqlite"
-            with closing(SourceSupervisor(pinned, make_rng(rng_seed), path=cursor)) as supervisor:
+            # One supervisor per feed, as in _serve: the pump pins the shared
+            # clock to each arrival in turn and arrivals interleave across the
+            # two sockets, so a supervisor shared by both feeds would see the
+            # other feed's earlier arrivals as non-monotonic frame timestamps.
+            with (
+                closing(
+                    SourceSupervisor(
+                        pinned, make_rng(rng_seed), path=scratch_path / "portal-feed-cursor.sqlite"
+                    )
+                ) as portal_supervisor,
+                closing(
+                    SourceSupervisor(
+                        pinned, make_rng(rng_seed), path=scratch_path / "logs-feed-cursor.sqlite"
+                    )
+                ) as logs_supervisor,
+            ):
                 # One metadata book per session, shared by both feeds: the
                 # portal feed deposits creation evidence, the logs feed
                 # deposits buyer evidence and stamps it onto recorded ticks.
@@ -633,7 +703,7 @@ async def _record_session(
                     boundary=boundary,
                     frames=portal_frames,
                     clock=pinned,
-                    supervisor=supervisor,
+                    supervisor=portal_supervisor,
                     mintbook=mintbook,
                     bridge=bridge,
                     limiter=limiter,
@@ -643,33 +713,29 @@ async def _record_session(
                     boundary=boundary,
                     frames=logs_frames,
                     clock=pinned,
-                    supervisor=supervisor,
+                    supervisor=logs_supervisor,
                     watch=watch,
                     bridge=bridge,
                     limiter=limiter,
                     metadata=metadata,
                 )
+                await _subscribe_with_retry(portal, logs, clock=pinned, deadline=deadline)
                 await _pump(
                     clock=pinned,
-                    arrivals=clock,
+                    arrivals=arrivals,
                     deadline=deadline,
                     portal=portal,
                     logs=logs,
                     recorder=recorder,
                     portal_frames=portal_frames,
                     logs_frames=logs_frames,
-                    portal_socket=feed_transport.open_websocket(
-                        portal_ws_url, stream=PORTAL_STREAM
-                    ),
-                    logs_socket=feed_transport.open_websocket(
-                        _ws_url(endpoint), stream=LOGS_STREAM
-                    ),
+                    portal_socket=routed.portal_frames(),
+                    logs_socket=routed.logs_frames(),
                     mints=mints,
                 )
             recorder.seal(portal.gaps, logs.gaps)
         finally:
             root.close()
-    return dataset_dir
 
 
 def record_session(
@@ -687,11 +753,14 @@ def record_session(
     max_age_s: float = _MAX_AGE_S,
     max_observations: int = _MAX_OBSERVATIONS,
     portal_ws_url: str | None = None,
+    session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
 ) -> Path:
     """Record a paper session into ``dataset_dir`` and seal it.
 
-    Runs for ``duration_s`` on ``clock``, or until both frame sources end.
-    Returns the sealed directory.
+    Subscribes on the portal and logs websockets, then runs for ``duration_s``
+    on ``clock``, or until both frame sources end. Returns the sealed directory.
+    ``session_factory`` builds the websocket session for a URL; tests pass a
+    scripted one, and the default opens a real read-only socket.
     """
     if isinstance(duration_s, bool) or not isinstance(duration_s, (int, float)) or duration_s <= 0:
         raise ValueError("duration_s must be positive")
@@ -711,6 +780,7 @@ def record_session(
             max_age_s=max_age_s,
             max_observations=max_observations,
             portal_ws_url=portal_url,
+            session_factory=session_factory,
         )
     )
 
