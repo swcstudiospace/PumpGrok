@@ -1,6 +1,6 @@
 ---
 name: desk-risk-limits
-description: Interview the user, write, and enforce the capital and loss rules for the PumpGrok desk. Produces risk-limits.md. Used primarily by RISK and CHIEF.
+description: Interview the user, write, and enforce the capital and loss rules for the PumpDesk desk. Produces risk-limits.md. Used primarily by RISK and CHIEF.
 bots:
   - bot-02-risk
   - bot-00-chief
