@@ -1,0 +1,26 @@
+name: Host adapter request
+description: Ask for PumpDesk support on a new agent host, or report a host loading problem
+title: "[host] "
+labels: ["host-support"]
+body:
+  - type: input
+    id: host-name
+    attributes:
+      label: Host name and version
+      placeholder: "e.g. DotAgents, Cue, or a specific runtime release"
+    validations:
+      required: true
+  - type: textarea
+    id: format
+    attributes:
+      label: Host plugin or skill format
+      description: Link to the host's public docs for its plugin, skill or rules format, if one exists.
+    validations:
+      required: false
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What happens today
+      description: What loads, what does not, and any error text (no secrets, no .env contents).
+    validations:
+      required: true

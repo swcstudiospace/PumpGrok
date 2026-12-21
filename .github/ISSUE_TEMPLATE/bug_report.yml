@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a defect in the desk, its skills, its CLI or its docs
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do not include private keys, seed phrases,
+        wallet files or `.env` contents in this issue. For anything
+        security-relevant, follow SECURITY.md instead of filing publicly.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Operator CLI / Python helpers
+        - Skills or agent instructions
+        - Host plugin manifests
+        - Documentation
+        - Replay / paper engine
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The command or flow you ran, and what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Minimal steps or a replay fixture path. Paper/research mode only.
+    validations:
+      required: false
+  - type: input
+    id: host
+    attributes:
+      label: Host and version
+      placeholder: "Claude Code 2.x / Cursor / Grok Bot / Muse"
+    validations:
+      required: false

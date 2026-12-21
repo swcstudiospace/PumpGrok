@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose a capability, skill, tool or doc improvement
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests must respect the desk constitution: no code path that
+        moves real funds, no return claims, and detection on observed
+        public signals only (no coordinated buying, wash trades, volume
+        generation or social posting).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or gap
+      description: What can the desk not do today, and why does it matter?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What you would like to see, and which seat(s) or host(s) it touches.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and paper-mode impact
+      description: How the proposal behaves in research and paper mode, and what could go wrong.
+    validations:
+      required: false
