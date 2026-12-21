@@ -10,9 +10,9 @@
       "version": "0.1.0",
       "source": {
         "source": "url",
-        "url": "https://github.com/your-org/pumpgrok.git"
+        "url": "https://github.com/swcstudiospace/PumpGrok.git"
       },
-      "homepage": "https://github.com/your-org/pumpgrok",
+      "homepage": "https://github.com/swcstudiospace/PumpGrok",
       "keywords": ["solana", "memecoin", "pump.fun", "trading-desk", "jupiter"]
     }
   ]

@@ -13,8 +13,8 @@ Estimated time: 15–25 minutes.
 
 ```bash
 mkdir -p /workspace && cd /workspace
-git clone --depth 1 https://github.com/your-org/pumpgrok.git pumpgrok \
-  || (curl -L https://github.com/your-org/pumpgrok/archive/refs/heads/main.tar.gz | tar xz && mv pumpgrok-main pumpgrok)
+git clone --depth 1 https://github.com/swcstudiospace/PumpGrok.git pumpgrok \
+  || (curl -L https://github.com/swcstudiospace/PumpGrok/archive/refs/heads/main.tar.gz | tar xz && mv PumpGrok-main pumpgrok)
 ls /workspace/pumpgrok/agents /workspace/pumpgrok/skills /workspace/pumpgrok/src/pumpgrok/tools /workspace/pumpgrok/rules
 ```
 
