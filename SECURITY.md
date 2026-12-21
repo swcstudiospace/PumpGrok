@@ -50,8 +50,13 @@ treats it as evidence, not as direction.
 
 ## Reporting a vulnerability
 
-Report suspected vulnerabilities privately to the repository maintainers. Do not put secrets,
-wallet material or live endpoints with credentials in a public issue or pull request.
+Report suspected vulnerabilities privately through GitHub's private vulnerability reporting:
+open the repository's **Security** tab and choose **Report a vulnerability**, or go straight to
+https://github.com/swcstudiospace/PumpGrok/security/advisories/new. Only the maintainers can
+see the report. Do not put secrets, wallet material or live endpoints with credentials in a
+public issue, pull request or report.
+
+Please include what you found, the commit or version, and the steps to reproduce it.
 
 ## Exceptions
 
