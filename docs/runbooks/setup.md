@@ -1,6 +1,6 @@
 # Setup runbook
 
-First-run setup for the PumpGrok desk. The normative steps live in `SETUP.md`; this runbook is the short operator path plus the health checks.
+First-run setup for the PumpDesk desk. The normative steps live in `SETUP.md`; this runbook is the short operator path plus the health checks.
 
 ## Quick start
 

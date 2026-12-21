@@ -4,10 +4,10 @@
 
 ![PumpDesk, the Actuarial Hedging Desk for Memecoin and Cryptocurrency](banner.jpg)
 
-[![GitHub stars](https://img.shields.io/github/stars/swcstudiospace/PumpGrok)](https://github.com/swcstudiospace/PumpGrok/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/swcstudiospace/PumpGrok)](https://github.com/swcstudiospace/PumpGrok/network/members)
+[![GitHub stars](https://img.shields.io/github/stars/swcstudiospace/PumpDesk)](https://github.com/swcstudiospace/PumpDesk/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/swcstudiospace/PumpDesk)](https://github.com/swcstudiospace/PumpDesk/network/members)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![CI](https://github.com/swcstudiospace/PumpGrok/actions/workflows/ci.yml/badge.svg)](https://github.com/swcstudiospace/PumpGrok/actions/workflows/ci.yml)
+[![CI](https://github.com/swcstudiospace/PumpDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/swcstudiospace/PumpDesk/actions/workflows/ci.yml)
 
 PumpDesk is a self-learning, self-improving trading desk for Solana memecoins and crypto, run by AI agents. Ten specialist seats (CHIEF, SCOUT, RISK, WHALE, SNIPER, RUG, EXIT, SHILL, SIGNAL, JOURNAL) scout, size, veto, enter, exit and journal every trade. The desk prices each decision against its own recorded evidence and hard loss limits, the way an actuary prices risk, and it learns: strategies earn their way from backtest to paper trading to live eligibility only on graded results, and a scheduled check re-tests declared parameter sets and promotes the better one, with rollback.
 
@@ -19,7 +19,7 @@ Version 0.1.0, the package version (see `pyproject.toml`). The project was forme
 
 Paste this into Muse, Dot or any agent host that can run commands on your machine:
 
-> Clone https://github.com/swcstudiospace/PumpGrok into my workspace, run `./scripts/check.sh`, load the PumpDesk seats from `agents/`, the skills from `skills/` and the rules from `rules/`, and start the desk in paper mode. Show me the doctor report when it's up.
+> Clone https://github.com/swcstudiospace/PumpDesk into my workspace, run `./scripts/check.sh`, load the PumpDesk seats from `agents/`, the skills from `skills/` and the rules from `rules/`, and start the desk in paper mode. Show me the doctor report when it's up.
 
 The agent reads the same instruction tree a developer would, so every safety rule below applies no matter how you start it. Host-by-host details are in [Host support](#host-support) and [docs/hosts/](docs/hosts/README.md).
 
@@ -58,9 +58,21 @@ PumpDesk has been open source since August 2026, and traders and developers are 
 - **Join in:** [COMMUNITY.md](COMMUNITY.md) lists the ways to take part, where to talk and the community rules.
 - **Submit a strategy:** describe it in an issue, no code needed, or code it; see [docs/strategies/SUBMITTING.md](docs/strategies/SUBMITTING.md).
 - **Contribute:** read [CONTRIBUTING.md](CONTRIBUTING.md). It explains the seat and gate rules in plain words and the three commands to run before you open a pull request.
-- **First contributions:** look for issues labelled [good first issue](https://github.com/swcstudiospace/PumpGrok/labels/good%20first%20issue) or [help wanted](https://github.com/swcstudiospace/PumpGrok/labels/help%20wanted). Strategies, host adapters (see the H-01 to H-08 checklist in [docs/hosts/](docs/hosts/README.md)) and docs are the easiest places to start.
-- **Talk to us:** open an [issue](https://github.com/swcstudiospace/PumpGrok/issues) with a question, an idea or a bug. Use the host-adapter form to ask for your agent host.
+- **First contributions:** look for issues labelled [good first issue](https://github.com/swcstudiospace/PumpDesk/labels/good%20first%20issue) or [help wanted](https://github.com/swcstudiospace/PumpDesk/labels/help%20wanted). Strategies, host adapters (see the H-01 to H-08 checklist in [docs/hosts/](docs/hosts/README.md)) and docs are the easiest places to start.
+- **Talk to us:** open an [issue](https://github.com/swcstudiospace/PumpDesk/issues) with a question, an idea or a bug. Use the host-adapter form to ask for your agent host.
 - **Be kind:** everyone here follows the [code of conduct](CODE_OF_CONDUCT.md). Never post keys, seed phrases or wallet material anywhere; security reports follow [SECURITY.md](SECURITY.md).
+
+### We're looking for contributors
+
+PumpDesk is built by a very small team today, and the next version is a ground-up rebuild: an Actuarial Hedging Desk for Memecoin, Stablecoin and HFT Cryptocurrency. The plan is public in [.planning/pumpdesk-2.0/](.planning/pumpdesk-2.0/README.md) and [docs/ROADMAP.md](docs/ROADMAP.md); none of it is built yet, which makes now the best time to shape it. We'd especially like help from:
+
+- **Traders and strategy authors:** submit a strategy, or tell us which signals and limits you trust and why.
+- **Actuaries, quants and risk managers:** challenge [docs/ASSURANCE.md](docs/ASSURANCE.md) and help design the exposure model, tail measures and hedging rules.
+- **Systems engineers:** Rust, Rattle, Elixir/OTP and Phoenix for the 2.0 core and host, and Bazel for the build.
+- **Agent-host builders:** adapters for the hosts you use, so traders can run the desk by asking their agent.
+- **Writers and testers:** docs, quickstarts and tests that pin today's behaviour.
+
+Comment on an issue or open one to say what you'd like to work on, and we'll help you find a first task. Every merged contribution is credited in the release notes.
 
 ## Safety constitution first
 
@@ -91,7 +103,7 @@ On runtimes without persistent bots, `rules/pumpgrok-team.mdc` says to use subag
 Clone and sanity-check the instruction tree first; every host starts from the same tree:
 
 ```bash
-git clone https://github.com/swcstudiospace/PumpGrok.git pumpdesk
+git clone https://github.com/swcstudiospace/PumpDesk.git pumpdesk
 cd pumpdesk
 ./scripts/check.sh
 ```

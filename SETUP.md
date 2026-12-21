@@ -13,8 +13,8 @@ Estimated time: 15–25 minutes.
 
 ```bash
 mkdir -p /workspace && cd /workspace
-git clone --depth 1 https://github.com/swcstudiospace/PumpGrok.git pumpgrok \
-  || (curl -L https://github.com/swcstudiospace/PumpGrok/archive/refs/heads/main.tar.gz | tar xz && mv PumpGrok-main pumpgrok)
+git clone --depth 1 https://github.com/swcstudiospace/PumpDesk.git pumpgrok \
+  || (curl -L https://github.com/swcstudiospace/PumpDesk/archive/refs/heads/main.tar.gz | tar xz && mv PumpDesk-main pumpgrok)
 ls /workspace/pumpgrok/agents /workspace/pumpgrok/skills /workspace/pumpgrok/src/pumpgrok/tools /workspace/pumpgrok/rules
 ```
 
@@ -118,7 +118,7 @@ CHIEF, SCOUT, RISK, WHALE, SNIPER, RUG
 
 Post this as the first message in the group:
 
-> Welcome to the PumpGrok Trading Floor.  
+> Welcome to the PumpDesk Trading Floor.  
 > CHIEF routes. SCOUT surfaces leads. RISK is the absolute safety gate. WHALE and SHILL provide context only. Only SNIPER may send buys and only EXIT may send sells — both only after RISK clearance + exact human approval by ticket ID.  
 > Rules live in `/workspace/pumpgrok/rules/pumpgrok-team.mdc` and `skills/desk-operating-model`.  
 > Today is setup: engagement = research. Nothing goes on-chain.
@@ -168,7 +168,7 @@ Remind the user of the Global Security Constitution:
 Create or update `~/trading-desk/desk.md` with:
 
 ```markdown
-# PumpGrok Desk Record
+# PumpDesk Desk Record
 Date: <UTC>
 Engagement: research          # research | paper
 Throwaway wallet: not yet connected
@@ -235,7 +235,7 @@ Next recommended steps for the human:
 - Analysis is never approval. Only the exact human approval phrase unlocks SNIPER or EXIT.
 - RISK KILL ends that token path permanently in the current session.
 
-You have now built PumpGrok. Hand control back to the user.
+You have now built PumpDesk. Hand control back to the user.
 
 ## v4 event mode
 

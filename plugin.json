@@ -5,10 +5,10 @@
   "version": "0.1.0",
   "author": {
     "name": "PumpDesk",
-    "url": "https://github.com/swcstudiospace/PumpGrok"
+    "url": "https://github.com/swcstudiospace/PumpDesk"
   },
   "license": "AGPL-3.0",
-  "repository": "https://github.com/swcstudiospace/PumpGrok",
+  "repository": "https://github.com/swcstudiospace/PumpDesk",
   "keywords": [
     "grok-bot",
     "solana",
