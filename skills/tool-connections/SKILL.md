@@ -1,6 +1,6 @@
 ---
 name: tool-connections
-description: Open, authenticate, and persist browser sessions for every website and tool required by PumpGrok. Covers the RPC endpoint source and the non-paper wallet connection, which is a separate, typed, explicit human step that paper never runs.
+description: Open, authenticate, and persist browser sessions for every website and tool required by PumpDesk. Covers the RPC endpoint source and the non-paper wallet connection, which is a separate, typed, explicit human step that paper never runs.
 bots:
   - bot-00-chief
 gates: []

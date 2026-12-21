@@ -1,6 +1,6 @@
 ---
 name: desk-folders-and-journal
-description: Standard directory layout and append-only journal conventions for PumpGrok. Ensures every Bot writes to the same predictable locations.
+description: Standard directory layout and append-only journal conventions for PumpDesk. Ensures every Bot writes to the same predictable locations.
 bots:
   - bot-00-chief
   - bot-09-journal

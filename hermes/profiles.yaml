@@ -1,4 +1,4 @@
-# PumpGrok Hermes profile isolation map
+# PumpDesk Hermes profile isolation map
 # Each role is a separate HERMES_HOME: ~/.hermes/profiles/<id>/
 # Shared across profiles: PUMPGROK_ROOT (this repo) and PUMPGROK_DESK (file bus).
 # Isolated per profile: SOUL.md, MEMORY.md, sessions, skills copy, cron, .env, state.db
