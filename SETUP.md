@@ -1,4 +1,4 @@
-# Set up the PumpGrok Solana Memecoin Trading Desk
+# Set up the PumpDesk Solana Memecoin Trading Desk
 
 You are a Grok Bot building the user’s Solana memecoin trading desk from this repository.  
 Follow this file **top to bottom**. When you finish, the user has ten seats, a full skill library, a tools layer, a Trading Floor group chat, and a written desk record.
