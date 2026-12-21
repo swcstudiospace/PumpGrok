@@ -118,19 +118,10 @@ for path in (
         err(f"{path} is not executable")
 
 # ------------------------------------------------------------------
-# Placeholder organisation: `your-org` may remain only in the allowlisted manifests and
-# setup docs until STRUCT-007 supplies the real organisation. The allowlist is a ceiling:
-# a placeholder outside it fails. An allowlisted file that no longer contains the
-# placeholder is reported as a notice, not a failure, so the owning seat (bot-00-chief)
-# can replace the URLs in its own pull request; the follow-up RISK pull request then
-# empties the list, which bans the placeholder everywhere (G-1 single-seat sequencing).
+# Placeholder organisation: `your-org` is banned everywhere. STRUCT-007 is complete: the
+# manifests and setup docs carry the real repository URL (OSS upgrade Wave 6).
 # ------------------------------------------------------------------
 PLACEHOLDER = "your-org"
-PLACEHOLDER_ALLOWLIST = {
-    ".claude-plugin/marketplace.json",
-    ".grok-plugin/marketplace.json",
-    "SETUP.md",
-}
 PLACEHOLDER_SKIP_DIRS = {"docs", "var", "node_modules", "__pycache__"}
 PLACEHOLDER_SKIP_FILES = {"scripts/check.sh"}  # names the placeholder it checks for
 
@@ -154,11 +145,8 @@ for path in _walk_text_files():
         continue
     if PLACEHOLDER in text:
         placeholder_hits.add(path)
-for path in sorted(placeholder_hits - PLACEHOLDER_ALLOWLIST):
-    err(f"{path}: contains placeholder '{PLACEHOLDER}' outside the STRUCT-007 allowlist")
-for path in sorted(PLACEHOLDER_ALLOWLIST - placeholder_hits):
-    print(f"notice: {path}: on the '{PLACEHOLDER}' allowlist but no longer contains it; "
-          "the next scripts/check.sh change removes the entry")
+for path in sorted(placeholder_hits):
+    err(f"{path}: contains placeholder '{PLACEHOLDER}'; use the real repository URL")
 
 # ------------------------------------------------------------------
 # No emoji in instruction files, including the planning docs (research Pitfall 10)
