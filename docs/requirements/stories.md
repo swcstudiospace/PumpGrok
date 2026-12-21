@@ -1,5 +1,7 @@
 # User stories - PumpGrok outstanding milestones (T1482-req)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Backlog for v4 Phases 11-14, Phase 17, sweeps B00-B09 and L1-P1.
 Each story carries its MoSCoW class and a point estimate.
 Stories are independent units: INVEST check I passes only with zero

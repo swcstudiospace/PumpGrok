@@ -1,5 +1,7 @@
 # Decision log (ultrathink graph ut-f45d0da218-7d301dfb)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 ## n4 Sequencing and overlap
 
 - Unblocked current phases: none. All v3 phases (6-10) are COMPLETE with `passed` verification. The only open unit is the Phase 6 ship (PR #71, draft, `DIRTY`).

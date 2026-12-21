@@ -1,5 +1,7 @@
 # GSD inventory (Wave 1, ultrathink graph ut-f45d0da218-7d301dfb)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Source records are read-only: `.planning/` (ROADMAP.md, STATE.md, MILESTONES.md, phases/, milestones/v2-phases/). This file is the run-level index and points at them. Branch `bot-00-chief/phase-6-integrity`, HEAD `323abf0`.
 
 ## Milestones

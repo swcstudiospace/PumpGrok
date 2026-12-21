@@ -1,5 +1,7 @@
 # Traceability matrix - T1482-req
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Story to criterion links (one per criterion in docs/acceptance.md):
 
 | Requirement | Artifact |

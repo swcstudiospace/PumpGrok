@@ -1,5 +1,7 @@
 # Events and Grok
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 This library is not wired into the supervisor. No gateway is built in this phase.
 There is no mainnet router, no devnet client, and no book size in this document.
 

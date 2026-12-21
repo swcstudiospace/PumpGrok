@@ -3,6 +3,8 @@ This file describes the design at the time, not current behaviour.
 
 # interfaces - Core Python interfaces for the pumpgrok desk
 
+> Status: historical record from October 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Tracker: SPE-17999 https://linear.app/swcstudio/issue/SPE-17999/n3-target-bot-roster-skill-manifests-tool-catalog-core-interfaces | Notion https://app.notion.com/p/3ffbc1a0c7ae8190b46ced6823fa3c90?pvs=204
 
 Design document only. Defines the Python 3.12 signatures (D1) for `src/pumpgrok/core/`

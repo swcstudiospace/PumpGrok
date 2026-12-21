@@ -3,6 +3,8 @@ This file describes the design at the time, not current behaviour.
 
 # MIGRATION_MAP - old-to-new module mapping and keep/move/replace decisions
 
+> Status: historical record from October 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../README.md) and [docs/ROADMAP.md](ROADMAP.md).
+
 Tracker: SPE-17996 https://linear.app/swcstudio/issue/SPE-17996/n2-old-to-new-module-mapping-and-keepmovereplace-decisions | Notion https://app.notion.com/p/3ffbc1a0c7ae813290dfd11526829596?pvs=204
 
 Scope: every file tracked at `feat/grokbot-desk-merge` HEAD `8f7ae72` (command: `git log --oneline -1` ->

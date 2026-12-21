@@ -1,5 +1,7 @@
 # Architecture blueprint - PumpGrok outstanding milestones (T1482-arch)
 
+> Status: historical record from November 2026. It describes the desk as it was then, under the project's former name PumpGrok. For the current desk see [README.md](../../README.md) and [docs/ROADMAP.md](../ROADMAP.md).
+
 Version 1.0. Status: accepted design. Owner: A03. Contract:
 `docs/architecture/contracts/pumpgrok-gateway.yaml` v1.0.0 (ADR-0003).
 Requirements: `docs/requirements/spec.md` (26 stories US-001..US-026,

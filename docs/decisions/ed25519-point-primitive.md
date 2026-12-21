@@ -1,5 +1,7 @@
 # Ed25519 point-validation primitive: review record
 
+> Status: accepted, still in force. Written under the project's former name PumpGrok. `cryptography` is still not in `uv.lock`, and option A below was built: a stdlib RFC 8032 decoder in [src/pumpgrok/core/ed25519_point.py](../../src/pumpgrok/core/ed25519_point.py).
+
 Plan: 14-06 (checkpoint:decision), requirement ONB-06.
 Owner: bot-02-risk (RISK). Governing files: `ownership.yaml` (`pyproject.toml`, `uv.lock` owned by bot-02-risk).
 Scope of this record: the choice of primitive for the ONB-06 curve-point check. It does not touch wallet or settings code.

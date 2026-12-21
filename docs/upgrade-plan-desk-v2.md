@@ -3,6 +3,8 @@ This file describes the design at the time, not current behaviour.
 
 # pumpgrok Desk v2 - Upgrade Plan (phased migration plan and GSD idea document)
 
+> Status: historical plan from October 2026. It describes the plan as it was written then, under the project's former name PumpGrok. For the current desk see [README.md](../README.md) and [docs/ROADMAP.md](ROADMAP.md).
+
 Tracker: SPE-18002 https://linear.app/swcstudio/issue/SPE-18002/n8-wave-ordered-execution-plan | Notion https://app.notion.com/p/3ffbc1a0c7ae8157b613fe1ff0b0bca2?pvs=204
 
 Status: design document. Nothing in this file has been built. Every runtime claim is a
@@ -750,7 +752,7 @@ PAPER-007, RISK-002, RISK-005. Plus the engagement-level retirement (R16): STRUC
 | Trading Floor membership: chief, scout, risk, whale, sniper, rug in channel; exit, shill, signal, journal in DM | `docs/ROSTER.md` section 2, R11 | as D3 |
 | Report format and delivery (markdown sections of PAPER-006; Telegram delivery via chief profile to the allowlisted chat ids) | `docs/design/paper-engine.md` section 8.3, R39 | markdown to stdout + `var/journal/`; Telegram when `alerts.telegram` is configured |
 | Seat cadences, restart budget (5/h), blind flatten 300 s, soak memory bound (20 MB) | `docs/design/paper-engine.md` sections 6.2, 6.4, 9, R25 | as listed, REVIEW |
-| Organisation name replacing `your-org` in manifests, GitHub URL for `[project.urls]` | `docs/MIGRATION_MAP.md` Unverified Items 5, `docs/FOUNDATION_STACK.md` U-9 | `swcstudiospace` (remote `origin https://github.com/swcstudiospace/PumpGrok.git`, `docs/DISCOVERY.md:25`) |
+| Organisation name replacing `your-org` in manifests, GitHub URL for `[project.urls]` | `docs/MIGRATION_MAP.md` Unverified Items 5, `docs/FOUNDATION_STACK.md` U-9 | `swcstudiospace` (remote `origin https://github.com/swcstudiospace/PumpDesk.git`, `docs/DISCOVERY.md:25`) |
 | Coverage threshold | `docs/FOUNDATION_STACK.md` U-5 | none |
 
 ## 9. Contradictions found (reported, not resolved)
