@@ -156,3 +156,6 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 fail_under = 89.9
+# Compare the total to fail_under at two decimals. With the default (0), the total is
+# rounded to a whole number first, so anything from 89.5% passed a "89.9%" floor.
+precision = 2
