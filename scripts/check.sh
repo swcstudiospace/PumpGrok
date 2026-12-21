@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lints the PumpGrok repository's instruction files.
+# Lints the PumpDesk repository's instruction files.
 # Stdlib Python only; no network. Keep this file ASCII (research Pitfall 10).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -186,5 +186,5 @@ if errors:
 
 print(f"ok: {len(skills)} skills, {len([a for a in agents if not a.endswith('README.md')])} agents, "
       f"{len(md_files) + len(planning_files)} markdown files checked")
-print("PumpGrok repository structure looks healthy.")
+print("PumpDesk repository structure looks healthy.")
 PY
