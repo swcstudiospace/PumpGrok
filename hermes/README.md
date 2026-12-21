@@ -1,4 +1,4 @@
-# Hermes runtime for PumpGrok
+# Hermes runtime for PumpDesk
 
 Isolated profiles plus a file-bus cron state machine. Fits a headless VPS
 that already runs Hermes Agent. Hermes Desktop is a laptop client pointed
@@ -99,7 +99,7 @@ human approval.
 ## Install on the existing VPS
 
 ```bash
-cd /path/to/PumpGrok
+cd /path/to/PumpDesk
 chmod +x scripts/hermes-bootstrap.sh scripts/hermes-install-cron.sh \
          scripts/hermes-verify-isolation.sh
 
@@ -141,7 +141,7 @@ hermes gateway restart            # or however this box already runs it
 Smoke:
 
 ```bash
-cd /path/to/PumpGrok && uv run pumpgrok state status --seat chief
+cd /path/to/PumpDesk && uv run pumpgrok state status --seat chief
 hermes -p scout cron list
 hermes -p scout cron run scout-pipeline
 ```

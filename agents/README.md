@@ -1,6 +1,6 @@
 # Agents
 
-Eight specialist Bots that form the **PumpGrok** Solana memecoin trading desk.
+Ten specialist seats that form the **PumpDesk** trading desk.
 
 | File       | Name   | Job                          | Writes to Exchange |
 |------------|--------|------------------------------|--------------------|
@@ -12,8 +12,10 @@ Eight specialist Bots that form the **PumpGrok** Solana memecoin trading desk.
 | rug.md     | RUG    | Post-Entry Safety Monitor    | No                 |
 | exit.md    | EXIT   | Position Manager             | Yes                |
 | shill.md   | SHILL  | Sentiment & Velocity         | No                 |
+| signal.md  | SIGNAL | Momentum Scorer              | No                 |
+| journal.md | JOURNAL| Post-Trade Ledger            | No                 |
 
-All eight roles consume grokbot-pipeline evidence via `pumpgrok scout pipeline --candidates`. SNIPER and EXIT remain the only exchange writers.
+SNIPER and EXIT are the only seats that could ever write to an exchange, and in this release every write is a paper fill. `pumpgrok scout pipeline --candidates` is registered but not implemented yet (see the README's Capabilities section).
 
 Each file contains:
 - YAML frontmatter (name, title, description, seat, skills, writes_to_exchange)

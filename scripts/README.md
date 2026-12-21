@@ -1,6 +1,6 @@
 # Scripts
 
-Validation and helper scripts for the PumpGrok repository.
+Validation and helper scripts for the PumpDesk repository.
 
 | Script | Purpose |
 |--------|---------|

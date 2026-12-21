@@ -217,7 +217,7 @@ if [[ ${DRY_RUN} -eq 0 ]]; then
   mkdir -p "${DESK}"/{proposals,briefs,leads,research,journal,incidents,positions,watch}
   if [[ ! -f "${DESK}/desk.md" ]]; then
     cat > "${DESK}/desk.md" <<EOF
-# PumpGrok Desk Record
+# PumpDesk Desk Record
 Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)
 Engagement: research
 Halt: false
