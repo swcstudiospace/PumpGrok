@@ -23,8 +23,8 @@ pumpgrok = "pumpgrok.cli:main"
 pumpdesk = "pumpgrok.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/swcstudiospace/PumpGrok"
-Repository = "https://github.com/swcstudiospace/PumpGrok"
+Homepage = "https://github.com/swcstudiospace/PumpDesk"
+Repository = "https://github.com/swcstudiospace/PumpDesk"
 
 [build-system]
 requires = ["uv_build>=0.13.4,<0.14.0"]

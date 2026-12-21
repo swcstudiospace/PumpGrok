@@ -1,10 +1,12 @@
-# PumpGrok architecture
+# PumpDesk architecture
 
-Maintainer map of this repository. PumpGrok is an instruction pack plus small CLIs that never sign or send; they write only local files, mainly under `var/`. It is not a long-running application.
+Maintainer map of this repository. PumpDesk (formerly PumpGrok; the package, CLI, `PUMPGROK_*` variables and file paths keep the `pumpgrok` name) is an instruction pack plus a Python 3.12 package, `src/pumpgrok/`: CLI verbs, a supervised ten-seat paper desk, a tool registry and a deterministic replay. The desk package never signs or sends; it writes only local files, mainly under `var/`.
+
+Direction (planned, not built): PumpDesk is positioned as the Actuarial Hedging Desk for Memecoin and Cryptocurrency. The desk does not hedge today. The hedging layer is planned in `docs/ROADMAP.md`, and a proposed ground-up 2.0 rebuild (memecoin, stablecoin and HFT cryptocurrency; Bazel, Rattle, Elixir/OTP) is planned in `.planning/pumpdesk-2.0/`, not yet adopted into `.planning/ROADMAP.md`. Nothing in this map describes 2.0.
 
 ## Overview
 
-PumpGrok turns a host agent runtime into a ten-seat Solana memecoin trading desk.
+PumpDesk turns a host agent runtime into a ten-seat Solana memecoin trading desk.
 
 | Layer | What it is | What it is not |
 |-------|------------|----------------|
@@ -15,29 +17,28 @@ PumpGrok turns a host agent runtime into a ten-seat Solana memecoin trading desk
 | Screening engine (`src/pumpgrok/engine/`) | Port of the vendored grokbot-pumpfun engine; the replay CLI uses only its pure helpers (`engine/pipeline.py`, `engine/monitor.py`). `vendor/grokbot-pumpfun/` is absent from this checkout; formerly vendored (see `docs/VENDOR_PIN.md`) | Signers, senders, or wallets; no trade subscription |
 | Plugin manifests | How Cursor / Claude Code / Grok Build / Grok Bot discover the pack | A deployable service |
 
-This tree runs no always-on services behind the desk. The process that “runs” the desk is the host (Grok Bot, Cursor, Claude Code, or Grok Build). The one long-running form is `pumpgrok run --mode paper --serve --replay <dataset>`: it replays a recorded dataset in a loop while serving read-only `/healthz` and `/metrics` (paper-only; the compose `pumpgrok` service runs this form). Humans approve every spend by exact ticket ID. Only SNIPER may send buys; only EXIT may send sells.
+The process that "runs" the desk agents is the host (Grok Bot, Cursor, Claude Code, or Grok Build). The repo's own long-running forms run only on request: `pumpgrok run --mode paper --serve --replay <dataset>` replays a recorded dataset in a loop while serving read-only `/healthz` and `/metrics` (paper-only; the compose `pumpgrok` service runs this form), and the compose `desk-gateway` service serves the paper tool registry over HTTP (`services/desk-gateway/`). The `desk-signer` service (`services/desk-signer/`) is the dormant live path: it sits behind the compose profile `live` and is never started with the paper desk. Humans approve every spend by exact ticket ID. Only SNIPER may send buys; only EXIT may send sells.
 
 ## System context
 
 External systems named in skills or tools:
 
-| System | How PumpGrok uses it |
+| System | How PumpDesk uses it |
 |--------|----------------------|
 | Jupiter Swap API `https://api.jup.ag/swap/v2/order` (`QUOTE_URL`; never `/execute`) | Informational exec-side quote only; never swap/send |
-| Solana bonding curve (on-chain reserves) | `market.price` spot read via `getAccountInfo` on the curve account (ASSUMED layout); the only price the fill model uses |
-| Solana bonding curve (on-chain reserves) | `market.price` spot read via `getAccountInfo` on the curve account (ASSUMED layout). Paper fills and marks read the curve through the paper adapter's `_read_curve` port and price with `execution/curve_math.py` |
+| Solana bonding curve (on-chain reserves) | `market.price` spot read via `getAccountInfo` on the curve account, decoded by `tools/onchain/curve_layout.py` (49-byte layout VERIFIED by human review; the 166-byte layout is refused). Paper fills and marks read the curve through the paper adapter's `_read_curve` port and price with `execution/curve_math.py`; it is the only price the fill model uses |
 | Solana JSON-RPC (default `https://api.mainnet-beta.solana.com`) | `onchain.authorities` (`getAccountInfo`), `onchain.priority_fee` (`getRecentPrioritizationFees`), `onchain.top_holders` (`getTokenLargestAccounts`) |
 | `PUMPGROK_RPC__ENDPOINTS` | Same RPC methods; SETUP.md mentions a private RPC (Helius, QuickNode, etc.) as an operator choice |
 | Browser sites (tool-connections / discovery) | X / Twitter, pump.fun, gmgn.ai, jupiter.ag, Photon / Axiom, solscan.io, rugcheck.xyz — opened by the human/host browser, not by these Python tools |
 | x.ai Grok API, pump.fun frontend REST, PumpPortal WS | Endpoints are declared in `src/pumpgrok/config/settings.py` (`ws_url`, x.ai `base_url`). Clients that remain in the package: the PumpPortal websocket consumer `LaunchMonitor.stream` (`src/pumpgrok/engine/monitor.py`) and the x.ai client `GrokAgent._call` (`src/pumpgrok/engine/agents/base.py`, used by the auditor, timing, narrative and checker agents). The offline replay CLI path calls neither `LaunchMonitor.stream` nor `GrokAgent._call`; it imports only pure helpers from `engine/monitor.py`. The in-tree REST analyzer (`src/pumpgrok/engine/analyzer.py`) and the pump.fun read client (`src/pumpgrok/tools/social/client.py`) call pump.fun REST; the read client is not registered as a tool. |
 
-No server database, message bus, or secrets manager is referenced. Tools take no API keys as arguments; the modules that read environment variables are listed in the configuration table. The operator paper ledger is one SQLite file, `var/ledger.sqlite`; each recorded-data replay run writes its own ledger under `var/replay/<dataset>/ledger.sqlite`. There are no `os.environ` / `.env` readers in the instruction pack's own files; the retired vendor engine (absent from this checkout; see `docs/VENDOR_PIN.md`) kept its own `GROKBOT_*` environment contract outside PumpGrok and desk files.
+No server database, external message broker, or secrets manager is referenced (the v4 event bus is in-process; see the last section). Tools take no API keys as arguments; the modules that read environment variables are listed in the configuration table. The operator paper ledger is one SQLite file, `var/ledger.sqlite`; each recorded-data replay run writes its own ledger under `var/replay/<dataset>/ledger.sqlite`. There are no `os.environ` / `.env` readers in the instruction pack's own files; the retired vendor engine (absent from this checkout; see `docs/VENDOR_PIN.md`) kept its own `GROKBOT_*` environment contract outside PumpDesk and desk files.
 
 ```mermaid
 flowchart LR
   Human[Human operator]
   Host[Host agent runtime]
-  Pack[PumpGrok pack]
+  Pack[PumpDesk pack]
   Desk["$HOME/trading-desk files (operator host folder)"]
   Jup[Jupiter quote API]
   Rpc[Solana JSON-RPC]
@@ -53,7 +54,7 @@ flowchart LR
 
 ## Containers or processes
 
-Only one repo process ever runs as a service, and only on request: `pumpgrok run --mode paper --serve --replay <dataset>` replays a recorded dataset in a loop and serves read-only `/healthz` and `/metrics` (paper-only; the compose `pumpgrok` service runs this form). The one-shot `run --mode paper --once --replay <dataset>` form runs a single cycle and exits.
+The desk process runs as a service only on request: `pumpgrok run --mode paper --serve --replay <dataset>` replays a recorded dataset in a loop and serves read-only `/healthz` and `/metrics` (paper-only; the compose `pumpgrok` service runs this form). The one-shot `run --mode paper --once --replay <dataset>` form runs a single cycle and exits.
 
 | Runtime | How it is started | Responsibility |
 |---------|-------------------|----------------|
@@ -61,7 +62,9 @@ Only one repo process ever runs as a service, and only on request: `pumpgrok run
 | `pumpgrok <verb>` | One-shot CLI from the repo root (`uv run pumpgrok ...`) | Structured reads / paper journal appends |
 | `./scripts/check.sh` | One-shot from the repo root | Offline lint of instruction files |
 | Screening engine dry-run (retired vendor process) | `skills/grokbot-pipeline` describes the procedure; the vendor process is absent from this checkout (see `docs/VENDOR_PIN.md`) | Screening evidence only; signs nothing, sends nothing |
-| Human wallet (throwaway, outside this repo) | Screen hand-off only (`tool-connections`) | Actual signing; never handled by PumpGrok files |
+| `desk-gateway` (compose service, on request) | `docker compose up -d desk-gateway` or `make gateway` | Paper tool registry over HTTP on the host loopback (`services/desk-gateway/`); live mode refused |
+| `desk-signer` (compose profile `live`, dormant) | Only by a human, under `docs/runbooks/go_live.md` | The one process that may hold a signing key; never started with the paper desk |
+| Human wallet (throwaway, outside this repo) | Screen hand-off only (`tool-connections`) | Actual signing; never handled by PumpDesk files |
 
 `rules/pumpgrok-team.mdc`: if the host has no persistent Bots or group chats, use subagents or role-labelled passes and state which fallback is active. Do not invent a Bot-creation API.
 
@@ -107,16 +110,36 @@ Each directory has one `SKILL.md` whose frontmatter `name` must match the direct
 | Bootstrap | pumpgrok-setup, tool-connections, desk-operating-model, desk-folders-and-journal |
 | Process and risk | desk-trade-lifecycle, desk-risk-limits, desk-execution-protocol, risk-audit, desk-monitoring, desk-post-trade-review, desk-incident-response, desk-strategy-lab |
 | Domain | discovery-tools, jupiter-routing, position-monitoring, holder-and-flow-analysis, social-sentiment, solana-market-data, solana-api-reference, solana-rpc-and-wallet, browser-ops |
+| Desk tools and evidence | grokbot-pipeline, momentum-signals, safety-scoring, paper-broker, portfolio-ledger, daily-report, replay-and-backtest, verification-receipts, desk-doctor, hermes-cron-desk, rpc-hygiene |
+| Safety operations | key-custody, kill-switch, live-gate-procedure |
+
+35 skill directories in all (`skills/README.md` is the index, not a skill).
 
 `desk-operating-model` is the constitution. `desk-trade-lifecycle` is the ticket procedure. `risk-audit` and `jupiter-routing` are the critical domain skills (`rules/pumpgrok-team.mdc`).
 
 ### Tools (`src/pumpgrok/tools/`)
 
-All tools: registry-resolved, JSON on stdout, fail closed (`ok: false` + error), no private keys, no signing, no sends. Operator verbs call them through guarded seats; `pumpgrok tools <id> --help` prints one input schema.
+All tools: registry-resolved (`build_operator_registry` in `src/pumpgrok/tools/__init__.py`), JSON on stdout, fail closed (`ok: false` + error), no private keys, no signing, no transaction sends (`notify.alert` sends operator alerts only, through an allowlist in `tools/notify/allowlist.py`). Operator verbs call them through guarded seats; `pumpgrok tools <id> --help` prints one input schema.
+
+The catalog holds 37 tools in nine namespaces (`tools/social/client.py` is a read client, not a registered tool):
+
+| Namespace | Tool ids |
+|-----------|----------|
+| `desk` | brief, docs_search, doctor, event_emit, memory_recall, memory_retain, ownership_resolve, receipt_check |
+| `exec` | cancel, place, positions, quote, simulate (paper fills only; `quote` is informational) |
+| `journal` | append, render_report |
+| `market` | holders_snapshot, liquidity, ohlcv, price, trades |
+| `notify` | alert |
+| `onchain` | authorities, deployer_history, large_transfers, lp_status, priority_fee, token_metadata, top_holders |
+| `portfolio` | exposure, ledger_read, ledger_write, pnl |
+| `risk` | check_limits, drawdown, halt_status, kill_switch |
+| `safety` | score_report |
+
+Selected tools and their outbound calls:
 
 | Tool id | Outbound call or write | Port module |
 |--------|------------------------|------|
-| `market.price` | RPC `getAccountInfo` on the bonding-curve account (ASSUMED layout); no Jupiter path in this module | `tools/market/price.py` |
+| `market.price` | RPC `getAccountInfo` on the bonding-curve account (verified 49-byte layout); no Jupiter path in this module | `tools/market/price.py` |
 | `onchain.authorities` | RPC `getAccountInfo` jsonParsed | `tools/onchain/authorities.py` |
 | `onchain.priority_fee` | RPC `getRecentPrioritizationFees` | `tools/onchain/priority_fee.py` |
 | `onchain.top_holders` | RPC `getTokenLargestAccounts` | `tools/onchain/top_holders.py` |
@@ -168,7 +191,7 @@ Retry behavior that **is** implemented as policy (instructions, not code): on un
 
 Tool-level errors: HTTP/RPC exceptions become `{"ok": false, "error": ...}` JSON and the process exits 1. Ticket IDs are allocated by `pumpgrok ticket next` (`src/pumpgrok/ledger/tickets.py`), with a bounded retry on UNIQUE collisions (`MAX_ATTEMPTS`).
 
-Engagement levels (`desk-operating-model`): **research** (no money), **paper** (`pumpgrok run --mode paper --once --replay <dir>` writes its ledger to `var/replay/<dataset>/ledger.sqlite`; the operator paper ledger is `var/ledger.sqlite`; `pumpgrok paper buy|sell` refuses with code `unavailable` until the Phase 4 curve reader is verified, see `src/pumpgrok/cli/codes.py`). There is no higher level on this desk. Daily loss >= 5% of wallet equity -> CHIEF posts `FLOOR HALTED - DAILY LOSS LIMIT` and refuses new entries until the human resets.
+Engagement levels (`desk-operating-model`): **research** (no money), **paper** (`pumpgrok run --mode paper --once --replay <dir>` writes its ledger to `var/replay/<dataset>/ledger.sqlite`; the operator paper ledger is `var/ledger.sqlite`; `pumpgrok paper buy|sell` refuses with code `unavailable` because no curve price source is bound on the CLI, see `_TRADE_UNAVAILABLE` in `src/pumpgrok/cli/codes.py`). There is no higher engagement level on this desk; the dormant live path is gated separately by the nine live-gate preconditions (`src/pumpgrok/execution/live/live_gate.py`) and a human arm (`docs/runbooks/go_live.md`), and `pumpgrok run --mode live` exits 3 until they all hold. Daily loss >= 5% of wallet equity -> CHIEF posts `FLOOR HALTED - DAILY LOSS LIMIT` and refuses new entries until the human resets.
 
 ## Persistence
 
@@ -198,20 +221,17 @@ This repository itself stores instruction files, plugin JSON, Python helpers, th
 
 | Mechanism | Where |
 |-----------|--------|
-| `PUMPGROK_RPC__ENDPOINTS` | `tools/onchain/authorities.py`, `tools/onchain/priority_fee.py`, `tools/onchain/top_holders.py` (`RpcSettings` in `src/pumpgrok/config/settings.py`) |
-| `--desk` | `paper_sim.py` (default `/workspace/trading-desk`) |
-| Quote params | `jupiter_quote.py` flags |
-| Desk record | `/workspace/trading-desk/desk.md` (engagement, public address, RPC note) |
-| Risk numbers | `/workspace/trading-desk/risk-limits.md` from the RISK/CHIEF interview |
-| `GROKBOT_*` environment variables | Vendored engine only (`vendor/grokbot-pumpfun`, e.g. `GROKBOT_GROK_API_KEY`); never stored in PumpGrok or trading-desk files |
+| `PUMPGROK_*` settings | `src/pumpgrok/config/settings.py` (precedence: CLI > env > `PUMPGROK_CONFIG` TOML > `PUMPGROK_PROFILE` overlay > defaults; unknown names and key-like names refused at startup) |
+| `PUMPGROK_RPC__ENDPOINTS` | `tools/onchain/authorities.py`, `tools/onchain/priority_fee.py`, `tools/onchain/top_holders.py` (`RpcSettings` in `src/pumpgrok/config/sections/core.py`) |
 | `PUMPGROK_DESK` | `scripts/hermes-bootstrap.sh`, `scripts/hermes-install-cron.sh`, `scripts/hermes-verify-isolation.sh` (default `${HOME}/trading-desk`; their `--desk` flag overrides it) |
 | Quote params | `src/pumpgrok/tools/market/jupiter.py` (`QUOTE_URL`) |
 | Desk record | `$HOME/trading-desk/desk.md` (engagement, public address, RPC note) |
 | Risk numbers | `$HOME/trading-desk/risk-limits.md` from the RISK/CHIEF interview |
-| `GROKBOT_*` environment variables | None read by this tree; the retired vendor engine used them (see `docs/VENDOR_PIN.md`); never stored in PumpGrok or desk files |
+| `GROKBOT_*` environment variables | None read by this tree; the retired vendor engine used them (see `docs/VENDOR_PIN.md`); never stored in PumpDesk or desk files |
 | `JUPITER_API_KEY` | `tools/market/jupiter.py` |
 | Telegram bot token | Variable named by `TELEGRAM_ENV_VAR` in `tools/notify/telegram.py` |
 | `PUMPGROK_KILLSWITCH` | `tools/risk/halt_status.py`, `tools/risk/kill_switch.py` |
+| `PUMPGROK_LIVE_ENABLE`, `PUMPGROK_CONFIRMATION_KEY` | Live gate (`src/pumpgrok/execution/live/live_gate.py`) and the human-only `live confirm` verb (`src/pumpgrok/cli/verbs_ops.py`); doctor and onboarding report them by name only. Both unset by default, so the gate stays shut |
 
 Do not put seed phrases, private keys, or live RPC credentials in git. Connection is screen hand-off; only the public address is recorded. The tool modules that read environment variables are listed in the table above.
 
@@ -223,11 +243,11 @@ Do not put seed phrases, private keys, or live RPC credentials in git. Connectio
 
 **Write boundary.** `scripts/check.sh` expects only `sniper` and `exit` to set `writes_to_exchange: true` (soft check).
 
-**Observability.** Instruction-level: UTC-timestamped sourced evidence, ticket IDs in the journal, CHIEF desk status. `run --serve` serves read-only `/healthz` and `/metrics` on 127.0.0.1 (`src/pumpgrok/doctor.py`, `src/pumpgrok/cli/verbs_state.py`). No tracing code.
+**Observability.** Instruction-level: UTC-timestamped sourced evidence, ticket IDs in the journal, CHIEF desk status. `run --serve` serves read-only `/healthz`, `/readyz` and `/metrics` through `HealthServer` (`src/pumpgrok/supervisor/health.py`), bound to `health.host` (default 127.0.0.1; the compose service sets 0.0.0.0 inside the container and publishes on the host loopback only); `pumpgrok doctor` probes them (`src/pumpgrok/doctor.py`). No tracing code.
 
-**Feature flags.** None. Engagement level in `desk.md` is the mode switch.
+**Feature flags.** No generic flag system. The switches are the engagement level in `desk.md`, the execution mode (`--mode`, default paper), the supervisor wake mode (`--wake-mode` / `events.wake_mode`, default cadence) and `[live] enabled` (every overlay ships it false).
 
-**Validation.** `scripts/check.sh`: YAML frontmatter on agents and skills, skill `name` matches directory, constitution phrase spot-check, `rules/pumpgrok-team.mdc` exists, Hermes helper scripts executable, no emoji in markdown / `.mdc`. Stdlib Python only; no network. `uv run pytest tests/test_tools_cli.py` covers tool CLI contracts.
+**Validation.** `scripts/check.sh`: YAML frontmatter on agents and skills, skill `name` matches directory, constitution phrase spot-check, `rules/pumpgrok-team.mdc` exists, `docs/VENDOR_PIN.md` records the vendor pin, Hermes helper scripts executable, no placeholder organisation name anywhere, no emoji in markdown / `.mdc` (including `.planning/`). Stdlib Python only; no network. `uv run pytest tests/test_tools_cli.py` covers tool CLI contracts.
 
 ## Change guidance
 
@@ -244,12 +264,13 @@ Keep the tool registry read/prepare-only. Keep RISK KILL non-overridable. Keep S
 
 ## Unknowns
 
-- Plugin manifests `plugin.json` and `pyproject.toml` carry `https://github.com/swcstudiospace/PumpGrok` URLs. `plugin.json` carries `"license": "AGPL-3.0"` and `pyproject.toml` carries `AGPL-3.0-only`, matching the root [LICENSE](LICENSE) (GNU Affero General Public License v3.0 for Spectrum Web Co LLC / swcstudiospace). The two marketplace manifests and `SETUP.md` still carry a placeholder organisation name, which `scripts/check.sh` allowlists until the real organisation is supplied.
-- `jupiter-routing` shows `priority_fee` percentile/multiplier inputs (default multiplier 1.2); the retired fee-cap flag is removed.
+- The repository is now `https://github.com/swcstudiospace/PumpDesk` (renamed from PumpGrok). `pyproject.toml` carries the PumpDesk URLs; `plugin.json` and the two marketplace manifests may still carry the former `swcstudiospace/PumpGrok` URL, which GitHub redirects. No placeholder organisation name remains (`scripts/check.sh` bans it). `plugin.json` carries `"license": "AGPL-3.0"` and `pyproject.toml` carries `AGPL-3.0-only`, matching the root [LICENSE](LICENSE) (GNU Affero General Public License v3.0 for Spectrum Web Co LLC / swcstudiospace).
+- `onchain.priority_fee` takes percentile/multiplier inputs (defaults 50 and 1.2, `tools/onchain/priority_fee.py`); `jupiter-routing` caps the estimate with the `max_micro_lamports` field; the retired fee-cap flag is removed.
+- Hedging, stablecoin support, HFT and profit sharing are not built, and the live path is built but dormant. They are planned or under review in `docs/ROADMAP.md` and `.planning/pumpdesk-2.0/`, and any later code lands through the owning seats.
 - Whether a given host actually creates ten seats and a Trading Floor group depends on that host. This repo only supplies files and SETUP.md instructions.
 
 ## v4 event mode and hosted runtime
 
-Event mode replaces cadence polling with bus dispatch (`wake_mode=event`). Doctor v4 (`src/pumpgrok/doctor.py`) reports bus, sources, Grok windows, stages, kills, and attestation read-only. Health (`supervisor/health.py`) and metrics (`supervisor/metrics_events.py`) carry event, strategy, and promotion sections; alert rules (`docs/observability/alerts.yaml`) reference only registry metrics. The hosted surface (`supervisor/health_server.py`) serves `/livez`, `/readyz`, and `/metrics` with loopback defaults, 401-gated metrics beyond loopback, and a replay-demo label; ledger backup/restore verifies the hash chain before replacing (`ledger/backup.py`, `pumpgrok ledger backup|restore`).
+Event mode replaces cadence polling with bus dispatch (`wake_mode=event`). Doctor v4 (`src/pumpgrok/doctor.py`) reports bus, sources, Grok windows, stages, kills, and attestation read-only. Health (`supervisor/health.py`) and metrics (`supervisor/metrics_events.py`) carry event, strategy, and promotion sections; alert rules (`docs/observability/alerts.yaml`) reference only registry metrics. The hosted surface (`HostedHealthServer` in `supervisor/health_server.py`) defines `/livez`, `/readyz`, and `/metrics` with loopback defaults, 401-gated metrics beyond loopback, and a replay-demo label; `run --serve` itself binds `HealthServer` from `supervisor/health.py` (see Cross-cutting); ledger backup/restore verifies the hash chain before replacing (`ledger/backup.py`, `pumpgrok ledger backup|restore`).
 
 The bus report carries depth and the lane map; per-source states are `live`, `stale`, `resyncing`, `disconnected`, or `unknown`, with reconnect and resync handled by `datafeed/resync.py` and reported read-only. Staleness windows mirror the event runtime (`STALE_AFTER_S` in `risk/feed_health.py`); behavior is described here, thresholds live in the owning file. The registry adds per-strategy P/L counters and a stage gauge that emit in event mode only (`supervisor/metrics_events.py`); alert expressions resolve against the registry families (`docs/observability/alerts.yaml`). The event-mode soak suite rides nightly CI (`PUMPGROK_REQUIRE_SOAK=1` with `-m slow` in `.github/workflows/ci.yml`).

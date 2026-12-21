@@ -1,9 +1,18 @@
 # The PumpDesk community
 
-PumpDesk is built in the open by traders and developers. You don't need
-to write code to take part: a well-tested strategy, a sharp question
-from a risk professional, or a clear bug report moves the desk forward
-as much as a pull request.
+PumpDesk (formerly PumpGrok) is built in the open by traders and
+developers. You don't need to write code to take part: a well-tested
+strategy, a sharp question from a risk professional, or a clear bug
+report moves the desk forward as much as a pull request. The project has
+one active contributor today, so every new contributor counts.
+
+Today PumpDesk is a paper-first Solana memecoin desk that limits losses;
+it does not hedge and does not trade live by default. The actuarial
+hedging layer ([docs/ROADMAP.md](docs/ROADMAP.md)) and the proposed 2.0
+rebuild for memecoin, stablecoin and HFT cryptocurrency trading
+([.planning/pumpdesk-2.0/](.planning/pumpdesk-2.0/README.md)) are
+planned, not built, and the place to help shape them is the issue
+tracker.
 
 ## Ways to take part
 
@@ -18,7 +27,7 @@ as much as a pull request.
 ## Where to talk
 
 - **GitHub Issues** are the place for questions, ideas, bugs and strategy
-  submissions today: <https://github.com/swcstudiospace/PumpGrok/issues>.
+  submissions today: <https://github.com/swcstudiospace/PumpDesk/issues>.
 - **Discord** is planned for strategy discussion and a bot that posts the
   desk's paper reports. The invite link will be added here when the
   server opens.

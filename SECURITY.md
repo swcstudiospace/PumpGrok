@@ -2,13 +2,22 @@
 
 ## Posture
 
-PumpGrok is a paper-trading desk. It runs in paper mode by default and can never move real
-funds: the only enabled execution adapter is the paper adapter, and `pumpgrok run --mode live`
-exits 3 until every precondition of the live gate holds.
+PumpDesk (formerly PumpGrok; the Python package and CLI are still named `pumpgrok`) is a
+paper-trading desk. It runs in paper mode by default and no agent or seat can move real funds:
+the only enabled execution adapter is the paper adapter, and `pumpgrok run --mode live` exits 3
+until every one of the nine live-gate preconditions holds
+(`src/pumpgrok/execution/live/live_gate.py`). The live path is built but dormant; only a human
+can arm it (`docs/runbooks/go_live.md`). The desk does not hedge, and the planned hedging layer
+and the 2.0 rebuild (`docs/ROADMAP.md`, `.planning/pumpdesk-2.0/`) are not built.
 
 ## Key custody
 
 Key custody: no key material exists in paper mode; nothing to custody.
+
+The desk package holds no key and no signing symbol. The dormant live path keeps signing in a
+separate desk-signer process (`services/desk-signer/`, compose profile `live`, never started
+with the paper desk); its key is placed by the human and never enters the desk process, a seat,
+a chat or a desk file (`rules/pumpgrok-team.mdc`, clause 1).
 
 The desk never requests, accepts, stores, prints or reasons about seed phrases, private keys or
 recovery phrases. The settings model has no wallet-key field. Startup refuses environment names
@@ -19,8 +28,10 @@ names, and it reports names and locations only, never values.
 
 ## Secrets handling
 
-- Operator configuration arrives only as `PUMPGROK_*` environment variables, or through the
-  optional `.env` file that compose injects at run time (`required: false`).
+- Operator configuration arrives only as `PUMPGROK_*` environment variables. The package never
+  reads a `.env` file itself (`src/pumpgrok/config/settings.py`).
+- `docker-compose.yml` mounts `./.secrets/pumpgrok.env` into its services as the compose secret
+  `pumpgrok_env`. Keep that file on the host only; never commit it.
 - `.env` is gitignored and excluded from the image by `.dockerignore`. No secret is passed as a
   build argument, and nothing is baked into the image.
 - `.env.example` carries placeholders only and must pass the secrets gate (G-3).
@@ -30,10 +41,15 @@ names, and it reports names and locations only, never values.
 ## Container
 
 - The runtime user is non-root (`pumpgrok`, system account).
-- The image contains the installed package, the smoke replay fixture and nothing else from the
-  repository. `vendor/`, `.git`, `.planning/`, `var/` and `tests/` (except the fixture) are excluded.
+- The image contains the installed package and the read-only files it needs at run time: the
+  smoke replay fixture, `contracts/tool-rosters`, `ownership.yaml`, `ci/gates`, `docs`,
+  `skills`, the desk-gateway source and `.planning/STATE.md` (see `Dockerfile`). `.env`,
+  `.git`, `vendor/`, `var/`, `.receipts`, the rest of `.planning/` and `tests/` (except the
+  fixture) are excluded by `.dockerignore`.
 - The image's one-shot replay command is read-only with respect to its inputs. Its ledger output
-  goes to `/app/var` inside the container.
+  goes to `/app/var` inside the container, the only writable path in the image. The compose
+  services run with a read-only root filesystem, all capabilities dropped and
+  `no-new-privileges`, and publish ports on the host loopback only (`docker-compose.yml`).
 
 ## Untrusted content
 
@@ -52,7 +68,7 @@ treats it as evidence, not as direction.
 
 Report suspected vulnerabilities privately through GitHub's private vulnerability reporting:
 open the repository's **Security** tab and choose **Report a vulnerability**, or go straight to
-https://github.com/swcstudiospace/PumpGrok/security/advisories/new. Only the maintainers can
+https://github.com/swcstudiospace/PumpDesk/security/advisories/new. Only the maintainers can
 see the report. Do not put secrets, wallet material or live endpoints with credentials in a
 public issue, pull request or report.
 

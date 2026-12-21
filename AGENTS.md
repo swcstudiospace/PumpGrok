@@ -1,8 +1,13 @@
-# PumpGrok desk: instructions for coding agents
+# PumpDesk desk: instructions for coding agents
 
-PumpGrok is a ten-seat, paper-first Solana trading desk (`src/pumpgrok/`), packaged in the
-programming-desk shape: path ownership, verification receipts, gates G-1..G-7, contracts and prompt
-assembly. Engagement levels are `research | paper` only (R16). No code path can move real funds.
+PumpDesk (formerly PumpGrok; the package `src/pumpgrok/`, the `pumpgrok` CLI, `PUMPGROK_*`
+variables and file paths keep the old name) is a ten-seat, paper-first Solana trading desk,
+packaged in the programming-desk shape: path ownership, verification receipts, gates G-1..G-7,
+contracts and prompt assembly. Engagement levels are `research | paper` only (R16). No agent or
+seat can move real funds: the live path is built but dormant, and `pumpgrok run --mode live`
+exits 3 until all nine live-gate preconditions hold. The desk does not hedge; the hedging layer
+(`docs/ROADMAP.md`) and the proposed 2.0 rebuild (`.planning/pumpdesk-2.0/`) are planned, not
+built.
 
 New here? Start with [CLAUDE.md](CLAUDE.md), the codebase map (stack, layout, commands,
 architecture); this file holds the operating rules.
@@ -51,7 +56,9 @@ prefix. Open a draft pull request. Do not merge, force-push or delete branches w
 
 No completion claim without a receipt under `.receipts/<seat>/<task-id>.json`. Record the commands
 you ran and their exit codes, and list what you did not verify. A seat never approves its own
-work. Receipts are gitignored; track one with `git add -f`.
+work. Receipts are gitignored except `.receipts/bot-0*/v4-p*.json` (`.gitignore`), so name yours
+with the `v4-p` prefix and track it with `git add -f`. The receipt's `branch` field must name the
+branch it ships on (`.github/workflows/gates.yml`).
 
 ## Secrets
 
@@ -62,12 +69,15 @@ variables by name only. G-3 is `python3 ci/gates/check_secrets.py`.
 
 ```bash
 uv sync --frozen --group dev
-make lint typecheck test audit   # canonical suite (CI runs the same)
+make check                       # canonical suite: lint, typecheck, test, audit, generated files, check.sh
 ./scripts/check.sh               # instruction-file lint, no network
-docker compose run --rm pumpgrok # one skip-only replay cycle, exits 0
+uv run pumpgrok run --mode paper --once --replay tests/fixtures/replay/smoke   # one offline paper cycle
 ```
 
-Use `uv run` for Python commands. The replay is the only executable path in Phase 1.
+Use `uv run` for Python commands. The container form of the one-shot cycle is
+`docker compose run --rm pumpgrok run --mode paper --once --replay tests/fixtures/replay/smoke`;
+the compose `pumpgrok` service on its own runs the long-running `--serve` loop
+(`docker-compose.yml`).
 
 ---
 
@@ -77,15 +87,15 @@ Generated and maintained sections follow. The GSD marker blocks below are kept v
 
 ## Project
 
-**PumpGrok Desk v2**
+**PumpDesk v4 (formerly PumpGrok Desk)**
 
-PumpGrok is a Solana memecoin (pump.fun launch) trading desk: ten LLM-backed seats (chief, scout, risk, whale, sniper, rug, exit, shill, signal, journal) plus a catalog of read-only and paper-write tools and a library of skills, packaged in the shape of programming-desk (`ownership.yaml`, receipts, gates G-1..G-7, contracts, prompt assembly, skill manifests) as a Python 3.12 package `src/pumpgrok/`. It is built for the operator who wants the desk to run autonomously in paper mode for the first 2-4 weeks, under an asyncio supervisor, against live Solana data, recording everything in an append-only ledger and replaying deterministically from fixtures. It can never move real funds: the only enabled execution adapter is a `PaperAdapter`, live adapters are disabled stubs behind a nine-precondition gate, and private keys never enter the system.
+PumpDesk (formerly PumpGrok) is a Solana memecoin (pump.fun launch) trading desk: ten LLM-backed seats (chief, scout, risk, whale, sniper, rug, exit, shill, signal, journal) plus a catalog of read-only and paper-write tools and a library of skills, packaged in the shape of programming-desk (`ownership.yaml`, receipts, gates G-1..G-7, contracts, prompt assembly, skill manifests) as a Python 3.12 package `src/pumpgrok/`. It is built for the operator who wants the desk to run autonomously in paper mode for the first 2-4 weeks, under an asyncio supervisor, against live Solana data, recording everything in an append-only ledger and replaying deterministically from fixtures. No agent and no seat can move real funds: the only enabled execution adapter is a `PaperAdapter`, the live path (a segregated desk-signer process) is built but dormant behind a nine-precondition gate and a human arm, and private keys never enter the desk process.
 
 **Core Value:** The desk runs autonomously in paper mode for 2-4 weeks and produces honest, replayable reports; no agent and no seat can move real funds; only the desk-signer process moves real funds, and only inside an arm record a human created (constitution clause 2).
 
 ### Constraints
 
-- **Security**: Paper-only hard default; `execution.mode` defaults to `paper`, `PaperAdapter` is the only enabled adapter, live adapters raise `LiveGateError`, and `pumpgrok run --mode live` exits 3 unless all nine R21 preconditions hold (precondition 8, a registered live adapter, never holds in this milestone) - the core value depends on no code path being able to move real funds.
+- **Security**: Paper-only hard default; `execution.mode` defaults to `paper`, `PaperAdapter` is the only enabled adapter, live adapters raise `LiveGateError`, and `pumpgrok run --mode live` exits 3 unless all nine R21 preconditions hold (precondition 1 needs `[live] enabled = true`, which every overlay ships false, and precondition 7 needs a human confirmation record) - the core value depends on no code path being able to move real funds.
 - **Security**: 1. **No private keys in the desk.** Apart from the desk-signer key described below, never request, accept, store, print, or reason about seed phrases, private keys, or recovery phrases. Only a dedicated throwaway wallet ≤ $200 USDC + SOL for fees is used. Connection is performed by the human via screen hand-off only. The desk process holds no key and no signing symbol. The desk-signer process holds one signing key: the human places its key file, it is readable only by the signer's own uid, it is never committed to git, and it is never printed, logged, or sent to any seat, chat or desk file.; forbidden config names abort startup, secrets arrive only via env, and an AST test fails on signing symbols outside the live stub - the security constitution (`rules/pumpgrok-team.mdc`) is kept verbatim except as amended by the approved amendment record.
 - **Compliance**: Detect and trade on observed public signals only; no coordinated buying, wash trades, volume generation, shilling, social posting or wallet UI automation - D7/R39, enforced by `tests/safety/test_no_manipulation_tools.py` and the `notify.alert` allowlist.
 - **Compliance**: Constitution clauses are enforced in code, not prose: ticket format `SOL-YYYYMMDD-NNN`, exact human approval phrase, single-send idempotency, RISK `KILL` non-overridable, 5% daily-loss `FLOOR HALTED` with human-only clear - D9, R5, R22, R23.
@@ -134,6 +144,7 @@ Read these before the first edit. Each linked file is the rule; a summary elsewh
 
 ## v4 event mode
 
-Agents on the desk operate under `wake_mode` (cadence default, event dispatch optional). Doctor v4 sections are read-only status text; agents never treat doctor output as an order to act. Live mode is always refused (exit 3).
+Agents on the desk operate under `wake_mode` (cadence default, event dispatch optional). Doctor v4 sections are read-only status text; agents never treat doctor output as an order to act. Live mode is refused (exit 3) on every
+default start; only a human arm under `docs/runbooks/go_live.md` can meet the nine preconditions.
 
 Doctor v4 covers bus depth and lanes, per-source states (`live`, `stale`, `resyncing`, `disconnected`, `unknown`), Grok budget windows, strategy stages, kills, and signer attestation by name and source only. `var/health.json` carries the `events`, `strategies`, and `promotion` sections; per-strategy P/L counters and the stage gauge emit in event mode only (`src/pumpgrok/supervisor/metrics_events.py`). The event-mode soak suite rides nightly CI (`PUMPGROK_REQUIRE_SOAK=1` with `-m slow`).
