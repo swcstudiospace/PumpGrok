@@ -129,6 +129,7 @@ class Supervisor:
         cycle_observer: Callable[[str, float, str], None] | None = None,
         seat_cadences: Mapping[str, float] | None = None,
         wake_mode: str = "cadence",
+        fixture_exit_poll_s: float | None = None,
     ) -> None:
         unknown = set(cycles) - set(ROSTER)
         if unknown:
@@ -143,6 +144,8 @@ class Supervisor:
         self._rng = rng
         self._mode = mode
         self._source = source
+        self._fixture_exit_poll_s = fixture_exit_poll_s if source == "replay" else None
+        self._next_fixture_exit: float | None = None
         self._correlation_id = correlation_id
         self._notifier = notifier
         self._degraded = degraded if degraded is not None else DegradedState()
@@ -336,11 +339,18 @@ class Supervisor:
         next seat starts (deterministic on a fixture clock). ``heartbeats=False`` skips the
         cadence staleness check, which a one-shot replay does not use.
         """
-        self._emit_rollover(self._clock.now())
+        tick_at = self._clock.now()
+        self._emit_rollover(tick_at)
         outcomes: dict[str, str] = {}
         for seat in ROSTER:
             if not self._timer_due(seat, self._clock.now()):
                 continue  # not due this tick: no outcome is reported, as before
+            if seat == "bot-06-exit" and self._fixture_exit_poll_s is not None:
+                # Earlier seats advance the virtual clock. Schedule against the
+                # recording's stamp so their latency cannot skip the next poll.
+                if self._next_fixture_exit is not None and tick_at < self._next_fixture_exit:
+                    continue
+                self._next_fixture_exit = tick_at + self._fixture_exit_poll_s
             outcomes[seat] = await self._await_cycle(seat)
         await self._end_of_tick(heartbeats=heartbeats)
         return outcomes

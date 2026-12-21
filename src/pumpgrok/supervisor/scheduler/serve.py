@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -319,6 +320,22 @@ class _ServeRules:
         self.loaded = active
 
 
+def _restore_attempts(trading: _ReplayTrading, store: LedgerStore) -> None:
+    """Keep previously placed buys ineligible on a resumed timeline."""
+    # A BUY is attempted only when the resumed ledger already holds its OrderPlaced row:
+    # same side and mint, and the same ts_utc as the candidate stamp. Others stay eligible.
+    placed: set[tuple[str, float]] = set()
+    for row in store.read(types=["OrderPlaced"], limit=None):
+        payload = row.get("payload") or {}
+        if payload.get("side") == "buy":
+            placed.add((str(payload.get("mint", "")), parse_ts_utc(str(row["ts_utc"]))))
+    trading.attempted.update(
+        i
+        for i, candidate in enumerate(trading.candidates)
+        if candidate.verdict.decision == BUY and (candidate.token.mint, candidate.ts) in placed
+    )
+
+
 def _build_serve(
     dataset_dir: str | Path,
     filter_cfg: Any,
@@ -332,8 +349,17 @@ def _build_serve(
     limits: EngineLimits | None = None,
     active_set: ParamSet | None = None,
     wake_mode: str = "cadence",
+    gap_policy: bool = False,
+    exit_poll_s: float | None = None,
 ) -> _ServeParts:
-    """Build the serve parts over a replayed ledger; see :func:`build_serve_replay`."""
+    """Build the serve parts over a replayed ledger; see :func:`build_serve_replay`.
+
+    The recording drives EXIT on every tick unless the caller opts into a
+    minimum interval. The gap-policy caller must also segment the timeline
+    and flatten at crossings, as in ``_drive_replay_timeline``.
+    """
+    if exit_poll_s is not None and (not math.isfinite(exit_poll_s) or exit_poll_s <= 0):
+        raise ValueError("exit_poll_s must be finite and positive")
     run_replay(
         dataset_dir,
         filter_cfg,
@@ -341,6 +367,7 @@ def _build_serve(
         ledger_path=ledger_path,
         active_set=active_set,
         resume_existing=True,
+        gap_policy=gap_policy,
     )
     runtime = open_replay_runtime(
         dataset_dir,
@@ -363,18 +390,9 @@ def _build_serve(
         ):
             runtime.clock.advance_to(resumed_at)
         trading = _replay_trading(runtime)
-        # A BUY is attempted only when the resumed ledger already holds its OrderPlaced row:
-        # same side and mint, and the same ts_utc as the candidate stamp. Others stay eligible.
-        placed: set[tuple[str, float]] = set()
-        for row in store.read(types=["OrderPlaced"], limit=None):
-            payload = row.get("payload") or {}
-            if payload.get("side") == "buy":
-                placed.add((str(payload.get("mint", "")), parse_ts_utc(str(row["ts_utc"]))))
-        trading.attempted.update(
-            i
-            for i, candidate in enumerate(trading.candidates)
-            if candidate.verdict.decision == BUY and (candidate.token.mint, candidate.ts) in placed
-        )
+        if gap_policy:
+            _apply_gap_policy(trading, runtime.dataset)
+        _restore_attempts(trading, store)
         degraded = DegradedState()
         seat_filter = filter_cfg
         if active_set is not None:
@@ -426,6 +444,7 @@ def _build_serve(
             budget=budget,
             cycle_observer=metrics.observe,
             seat_cadences=FIXTURE_SEAT_CADENCES,
+            fixture_exit_poll_s=exit_poll_s,
             wake_mode=wake_mode,
         )
         rules = _ServeRules(
