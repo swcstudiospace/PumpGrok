@@ -1,7 +1,7 @@
 [project]
 name = "pumpgrok"
 version = "0.1.0"
-description = "PumpGrok: autonomously supervised, paper-trading-by-default Solana memecoin desk (pump.fun / Jupiter / Solana RPC / x.ai Grok)"
+description = "PumpDesk: autonomously supervised, paper-trading-by-default Solana memecoin desk for AI agent hosts (pump.fun / Jupiter / Solana RPC)"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "AGPL-3.0-only" }
@@ -20,6 +20,7 @@ dependencies = [
 
 [project.scripts]
 pumpgrok = "pumpgrok.cli:main"
+pumpdesk = "pumpgrok.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/swcstudiospace/PumpGrok"
