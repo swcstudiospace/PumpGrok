@@ -78,3 +78,27 @@ max = 86400
 [strategy.mean_reversion.deviation_bps]
 min = 0
 max = 10000
+
+[strategy.trade_flow_imbalance.window_seconds]
+min = 2
+max = 600
+
+[strategy.trade_flow_imbalance.imbalance_bps]
+min = 1
+max = 10000
+
+[strategy.buyer_acceleration.window_seconds]
+min = 2
+max = 600
+
+[strategy.buyer_acceleration.extra_buyers]
+min = 1
+max = 10000
+
+[strategy.bonding_curve_momentum.window_seconds]
+min = 2
+max = 600
+
+[strategy.bonding_curve_momentum.progress_bps]
+min = 1
+max = 10000

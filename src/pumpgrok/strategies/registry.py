@@ -1,9 +1,7 @@
 """Static strategy registry (STR-01, D-01).
 
-The registry holds exactly the four D-01 ids and refuses unknown ids: an
-unregistered strategy cannot be instantiated through this surface. The
-mapping is static by design (a class registry, never a plugin loader), so
-adding a fifth strategy is a code change visible in review.
+Only registered strategies can be instantiated through this surface.
+Adding a strategy requires a reviewed change to the static registry.
 """
 
 from __future__ import annotations
@@ -12,18 +10,18 @@ import importlib
 from collections.abc import Callable
 from typing import Any, cast
 
-from pumpgrok.strategies.base import STRATEGY_IDS, bounds_for
+from pumpgrok.strategies.base import STRATEGY_IDS, STRATEGY_MODULES, bounds_for
 
 __all__ = ["STRATEGY_IDS", "get_strategy_bounds", "is_known_strategy", "registered_ids"]
 
 
-def registered_ids() -> tuple[str, str, str, str]:
-    """The four registered ids in declaration order."""
+def registered_ids() -> tuple[str, ...]:
+    """All registered ids in declaration order."""
     return STRATEGY_IDS
 
 
 def is_known_strategy(strategy_id: str) -> bool:
-    """Whether an id is one of the four registered strategies."""
+    """Whether an id is registered."""
     return strategy_id in STRATEGY_IDS
 
 
@@ -42,11 +40,7 @@ def resolve_factory(strategy_id: str) -> Callable[..., Any]:
     module_name = (
         "pumpgrok.strategies.legacy"
         if strategy_id == "legacy_screening"
-        else {
-            "momentum_breakout": "pumpgrok.strategies.momentum_breakout",
-            "new_launch_sniper": "pumpgrok.strategies.new_launch_sniper",
-            "mean_reversion": "pumpgrok.strategies.mean_reversion",
-        }[strategy_id]
+        else STRATEGY_MODULES[strategy_id]
     )
     module = importlib.import_module(module_name)
     cls_name = {
@@ -54,6 +48,9 @@ def resolve_factory(strategy_id: str) -> Callable[..., Any]:
         "momentum_breakout": "MomentumBreakoutStrategy",
         "new_launch_sniper": "NewLaunchSniperStrategy",
         "mean_reversion": "MeanReversionStrategy",
+        "trade_flow_imbalance": "TradeFlowImbalanceStrategy",
+        "buyer_acceleration": "BuyerAccelerationStrategy",
+        "bonding_curve_momentum": "BondingCurveMomentumStrategy",
     }[strategy_id]
     factory = getattr(module, cls_name, None)
     if factory is None:

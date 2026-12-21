@@ -15,6 +15,7 @@ so the scale is invisible to them beyond never being zero on real data.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,15 +29,29 @@ class Tick:
     ts: float
     mint: str
     price_lamports: int
-    buyers: int = 0
+    buyers: int | None = None
     created_ts: float | None = None
-    curve_progress: float = 0.0
+    curve_progress: float | None = None
+    # Executed SOL volume since the preceding tick. Unknown is distinct from zero.
+    buy_lamports: int | None = None
+    sell_lamports: int | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.price_lamports, bool) or not isinstance(self.price_lamports, int):
             raise ValueError("price_lamports must be integer lamports")
+        if not math.isfinite(self.ts):
+            raise ValueError("tick timestamp must be finite")
         if not self.mint:
             raise ValueError("a Tick names a mint")
+        for value in (self.buyers, self.buy_lamports, self.sell_lamports):
+            if value is not None and (type(value) is not int or value < 0):
+                raise ValueError("buyers and trade amounts must be nonnegative integers")
+        if (self.buy_lamports is None) != (self.sell_lamports is None):
+            raise ValueError("trade amounts must be provided together")
+        if self.curve_progress is not None and (
+            type(self.curve_progress) not in (int, float) or not 0 <= self.curve_progress <= 1
+        ):
+            raise ValueError("curve_progress must be a fraction from zero to one")
 
     @property
     def age_seconds(self) -> float:
@@ -88,9 +103,11 @@ def load_tape(dataset_dir: str | Path) -> Tape:
                 ts=float(item["ts"]),
                 mint=str(item["mint"]),
                 price_lamports=int(item["price_lamports"]),
-                buyers=int(item.get("buyers", 0)),
+                buyers=item.get("buyers"),
                 created_ts=(None if item.get("created_ts") is None else float(item["created_ts"])),
-                curve_progress=float(item.get("curve_progress", 0.0)),
+                curve_progress=item.get("curve_progress"),
+                buy_lamports=item.get("buy_lamports"),
+                sell_lamports=item.get("sell_lamports"),
             )
         )
     manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))

@@ -1,0 +1,87 @@
+{
+  "task_id": "v4-p23-flow",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/v4-p23-flow",
+  "approved_by": "bot-00-chief",
+  "approval_note": "Independent CHIEF review approved the paper implementation and verified 22 targeted tests plus both recordings, bounds and unchanged default exposure.",
+  "commands": [
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv sync --frozen --group dev",
+      "exit_code": 0,
+      "output_tail": "Frozen dependencies synced"
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" make lint typecheck audit",
+      "exit_code": 0,
+      "output_tail": "All checks passed. No known vulnerabilities found."
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run pytest -q tests/backtest/test_flow.py tests/strategies tests/backtest/test_strategy_replay.py tests/cli/test_strategy_backtest.py tests/risk/test_strategy_slice.py tests/upgrade/test_paramset_strategy.py",
+      "exit_code": 0,
+      "output_tail": "120 tests passed"
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" ./scripts/check.sh",
+      "exit_code": 0,
+      "output_tail": "PumpGrok repository structure looks healthy."
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run pumpgrok run --mode paper --once --replay tests/fixtures/replay/smoke",
+      "exit_code": 0,
+      "output_tail": "trades filled=2 not_filled=1"
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run pumpgrok backtest --mode paper --fixture flow --params tests/fixtures/replay/flow/params.json --strategy compare",
+      "exit_code": 0,
+      "output_tail": "Paper replay 2026-10-15T00:00:00Z to 2026-10-15T00:15:00Z (recorded), trials=6, seed=20260101, params=80e4a769e02eb7a10678a0e454342657a15fd029d336a9dc6d5e87c6c2be53ac\ndataset_digest: ecfecddb86a920c77598e5bcd120a3a6832864a25f12243e237c16350d46a131\nata_rent_epoch: 1033\nata_rent_lamports: 1488440\nata_rent_source: offline-pinned: owner decision 2026-11-15, public docs (SIMD-0437); replay only\nbase_fee_lamports: 5000\ncost_basis: fee model v2\nfee_model: v2\nnetwork_cost_lamports: 9000\nvenue_fee_bps: 100\nstrategy signals entries rejected closed wins open net_lamports\nmean_reversion 120 20 53 20 4 0 -20322318\nmomentum_breakout 70 20 38 20 5 0 -11691399\nnew_launch_sniper 170 20 60 20 6 0 13952458\ntrade_flow_imbalance 29 20 5 20 6 0 -19471602\nbuyer_acceleration 20 19 0 19 6 0 -1213143\nbonding_curve_momentum 35 20 13 20 6 0 -5228395\nNet includes open positions at mark or cost."
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" uv run pumpgrok backtest --mode paper --fixture flow-later --params tests/fixtures/replay/flow/params.json --strategy compare",
+      "exit_code": 0,
+      "output_tail": "Paper replay 2026-10-15T06:00:00Z to 2026-10-15T06:15:00Z (recorded), trials=6, seed=20260101, params=80e4a769e02eb7a10678a0e454342657a15fd029d336a9dc6d5e87c6c2be53ac\ndataset_digest: 158f08a4c06643d9d0cbab03a695611db30fb6655c31a8493ebf81a170b7b803\nata_rent_epoch: 1033\nata_rent_lamports: 1488440\nata_rent_source: offline-pinned: owner decision 2026-11-15, public docs (SIMD-0437); replay only\nbase_fee_lamports: 5000\ncost_basis: fee model v2\nfee_model: v2\nnetwork_cost_lamports: 9000\nvenue_fee_bps: 100\nstrategy signals entries rejected closed wins open net_lamports\nmean_reversion 60 20 23 20 5 0 -3595523\nmomentum_breakout 46 20 19 20 6 0 23573934\nnew_launch_sniper 94 20 23 20 5 0 3044845\ntrade_flow_imbalance 23 17 3 16 6 1 -2860550\nbuyer_acceleration 14 12 2 12 3 0 -22691711\nbonding_curve_momentum 24 17 5 17 9 0 16163635\nNet includes open positions at mark or cost."
+    },
+    {
+      "cmd": "PYTHONPATH=\"$PWD/src:$PWD\" make lint typecheck test audit",
+      "exit_code": 0,
+      "output_tail": "Required test coverage of 89.9% reached. Total coverage: 90.03%. No known vulnerabilities found."
+    }
+  ],
+  "claims": [
+    {
+      "claim": "Frozen project dependencies installed.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Lint, type checks and dependency audit passed.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Strategy windows, bounds, isolation, baseline slices, ticketed delayed paper fills, fees, exits and legacy parity verified.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Instruction and structure checks passed.",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "Paper smoke replay exercised entry and exit.",
+      "evidence_command_index": 4
+    },
+    {
+      "claim": "Six isolated paper trials over the first recording ran with fee model v2.",
+      "evidence_command_index": 5
+    },
+    {
+      "claim": "Six trials on the later recording ran with the same settings. One position remained open.",
+      "evidence_command_index": 6
+    },
+    {
+      "claim": "Canonical non-soak suite passed in the local workspace including its pre-existing Spot changes.",
+      "evidence_command_index": 7
+    }
+  ],
+  "unverified": [
+    "Docker compose run --rm pumpgrok exited 1 because the local Docker daemon was unavailable. The native paper smoke passed.",
+    "Two separate 15-minute windows from one day cannot establish daily profitability or continuous portfolio behavior. No live execution, soak test or promotion."
+  ]
+}

@@ -26,8 +26,8 @@ class MemeFilter:
 
     def admits(self, tick: Tick) -> bool:
         """Whether a tick passes every rule (each rule flips at its bound)."""
-        if tick.buyers < self.min_unique_buyers:
+        if tick.buyers is None or tick.buyers < self.min_unique_buyers:
             return False
         if tick.age_seconds < self.min_age_seconds:
             return False
-        return not tick.curve_progress > self.max_curve_progress
+        return tick.curve_progress is not None and tick.curve_progress <= self.max_curve_progress

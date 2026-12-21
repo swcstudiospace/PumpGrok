@@ -1,4 +1,4 @@
-"""STR-01: the registry holds exactly the four D-01 ids and refuses others."""
+"""STR-01: the registry holds the desk and flow ids and refuses others."""
 
 from __future__ import annotations
 
@@ -12,15 +12,18 @@ from pumpgrok.strategies.registry import (
 )
 
 
-def test_exactly_four_ids() -> None:
+def test_registered_ids() -> None:
     assert registered_ids() == (
         "legacy_screening",
         "momentum_breakout",
         "new_launch_sniper",
         "mean_reversion",
+        "trade_flow_imbalance",
+        "buyer_acceleration",
+        "bonding_curve_momentum",
     )
     assert registered_ids() == STRATEGY_IDS
-    assert len(set(STRATEGY_IDS)) == 4
+    assert len(set(STRATEGY_IDS)) == 7
 
 
 def test_unknown_id_refused() -> None:

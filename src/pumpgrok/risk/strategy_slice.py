@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.ledger.reducer import PositionView
-from pumpgrok.strategies.base import STRATEGY_IDS
+from pumpgrok.strategies.base import BASELINE_IDS
 
 if TYPE_CHECKING:
     from pumpgrok.ledger.store import LedgerStore
@@ -48,8 +48,8 @@ __all__ = [
 
 DEFAULT_SLICE_CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "strategy_slices.toml"
 
-#: One configured weight per registered strategy: 0.20 with a 0.20 reserve.
-DEFAULT_WEIGHTS: dict[str, Decimal] = dict.fromkeys(STRATEGY_IDS, Decimal("0.20"))
+#: One configured weight per original desk strategy: 0.20 with a 0.20 reserve.
+DEFAULT_WEIGHTS: dict[str, Decimal] = dict.fromkeys(BASELINE_IDS, Decimal("0.20"))
 DEFAULT_RESERVE = Decimal("0.20")
 
 STRATEGY_KILL_RE_PREFIX = "RISK verdict=KILL strategy="

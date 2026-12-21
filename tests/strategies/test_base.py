@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from pumpgrok.strategies.base import (
+    STRATEGY_IDS,
     Intent,
     bounds_for,
     code_digest,
@@ -37,9 +38,7 @@ def _toml_strategy_bounds() -> dict[str, dict[str, tuple[int, int]]]:
 
 def test_declared_bounds_equal_toml_sections_exactly() -> None:
     """D-02: BOUNDS in code equals [strategy.<ID>.<PARAM>] in the TOML."""
-    declared = {
-        sid: bounds_for(sid) for sid in ("momentum_breakout", "new_launch_sniper", "mean_reversion")
-    }
+    declared = {sid: bounds_for(sid) for sid in STRATEGY_IDS if sid != "legacy_screening"}
     assert declared == _toml_strategy_bounds()
     assert declared["momentum_breakout"] == {"breakout_bps": (0, 10000)}
     assert bounds_for("legacy_screening") == {}
@@ -47,7 +46,9 @@ def test_declared_bounds_equal_toml_sections_exactly() -> None:
 
 def test_load_bounds_strategy_sections_match_declared() -> None:
     bounds = load_bounds()
-    for sid in ("momentum_breakout", "new_launch_sniper", "mean_reversion"):
+    for sid in STRATEGY_IDS:
+        if sid == "legacy_screening":
+            continue
         declared = bounds_for(sid)
         assert set(bounds.strategy[sid]) == set(declared)
         for param, (lo, hi) in declared.items():

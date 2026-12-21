@@ -1,7 +1,7 @@
 """Human-invoked strategy backtest (REC-03).
 
 One run through the strategy replay runtime, with no timer. The report
-prints the run's realized net. The v3 verb is not this module.
+prints the change in marked paper equity. The v3 verb is not this module.
 """
 
 from __future__ import annotations
@@ -10,32 +10,70 @@ import argparse
 import sys
 
 from pumpgrok.backtest.manifest import dataset_digest
-from pumpgrok.backtest.strategy_run import run_strategy
-from pumpgrok.cli.backtest import _backtest_dataset
+from pumpgrok.backtest.strategy_run import DEFAULTS, run_strategy
+from pumpgrok.cli.backtest import _backtest_dataset, _backtest_params
 from pumpgrok.cli.codes import EXIT_OK
-from pumpgrok.cli.errors import _say
+from pumpgrok.cli.errors import UsageError, _say
 from pumpgrok.config.settings import Settings
 from pumpgrok.execution.fees import PAPER_DEFAULT_FEE_MODEL, FeeModelV2
+from pumpgrok.replay.fixtures import verify_manifest
 from pumpgrok.strategies.registry import is_known_strategy, registered_ids
+from pumpgrok.upgrade.params import ParamSet
 
 
 def strategy_backtest_verb(args: argparse.Namespace, settings: Settings) -> int:
-    """Run one registered strategy and print the realized net.
-
-    The call is human-invoked through the strategy replay runtime with
-    no sleep and no timer. The report is printed either way.
-    """
+    """Evaluate one strategy or the six signal strategies in isolation."""
     strategy_id = str(getattr(args, "strategy", "") or "")
-    _require_strategy(strategy_id)
+    if strategy_id != "compare":
+        _require_strategy(strategy_id)
+    ids = tuple(DEFAULTS) if strategy_id == "compare" else (strategy_id,)
     dataset = _backtest_dataset(str(args.fixture))
-    result = run_strategy(dataset.directory, strategy_id, seed=settings.replay.seed)
-    report = render_strategy_report(
-        dataset.name,
-        dataset_digest(dataset.directory),
-        strategy_id,
-        result.net_lamports,
+    manifest = verify_manifest(dataset.directory)
+    digest = dataset_digest(dataset.directory)
+    _, mapping = _backtest_params(getattr(args, "params", None))
+    try:
+        config = ParamSet.model_validate(mapping)
+    except ValueError as exc:
+        raise UsageError("invalid paper replay parameter set") from exc
+    results = [
+        run_strategy(dataset.directory, sid, seed=settings.replay.seed, params=config)
+        for sid in ids
+    ]
+    _say(
+        sys.stdout,
+        (
+            f"Paper replay {manifest.recorded_from_utc} to {manifest.recorded_to_utc} "
+            f"({manifest.provenance or 'unspecified'}), trials={len(ids)}, "
+            f"seed={settings.replay.seed}, params={config.content_hash}"
+        ),
     )
-    _say(sys.stdout, report)
+    if digest != dataset_digest(dataset.directory):
+        raise UsageError("dataset changed during comparison")
+    if strategy_id == "compare":
+        _say(sys.stdout, f"dataset_digest: {digest}")
+        for key, value in _fee_rows():
+            _say(sys.stdout, f"{key}: {value}")
+        _say(sys.stdout, "strategy signals entries rejected closed wins open net_lamports")
+        for row in results:
+            _say(
+                sys.stdout,
+                f"{row.strategy_id} {len(row.intents)} {row.entries} "
+                f"{row.rejected} {row.closed} {row.wins} {row.open_positions} {row.net_lamports}",
+            )
+    else:
+        result = results[0]
+        _say(
+            sys.stdout,
+            render_strategy_report(dataset.name, digest, strategy_id, result.net_lamports),
+        )
+        if strategy_id in DEFAULTS:
+            _say(
+                sys.stdout,
+                f"signals={len(result.intents)} entries={result.entries} "
+                f"rejected={result.rejected} closed={result.closed} wins={result.wins} "
+                f"open={result.open_positions}",
+            )
+    _say(sys.stdout, "Net includes open positions at mark or cost.")
     return EXIT_OK
 
 
@@ -59,7 +97,7 @@ def render_strategy_report(
     parts.extend(f"{key}: {value}\n" for key, value in _fee_rows())
     parts.append("## Result\n")
     parts.append(f"net_lamports: {net_lamports}\n")
-    parts.append("note: realized history only; no forward-looking statements\n")
+    parts.append("note: simulated history only\n")
     body = "".join(parts)
     body.encode("ascii")
     return body
