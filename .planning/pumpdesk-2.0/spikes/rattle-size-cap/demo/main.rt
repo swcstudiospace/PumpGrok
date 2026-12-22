@@ -1,0 +1,45 @@
+//! Runs the size cap on a few cases and prints each result, for a quick look by eye.
+//!
+//! This program is built with `rattle build --unproved` (see README.md): its own `main`
+//! is not proved, since printing needs `#[unconfined]`. The contracts of `size_cap`
+//! are proved separately, by the theorem step. Each line also checks the expected
+//! value and prints `ok` or `MISMATCH`.
+
+use size_cap::{cap_trade_size, trade_cap};
+
+#[unconfined]
+fn show(name: &str, requested: u64, equity: u64, want_size: u64, want_capped: bool) -> bool {
+    let (size, capped) = cap_trade_size(requested, equity);
+    let ok = size == want_size && capped == want_capped;
+    println!(
+        "{:<28} requested={:>22} equity={:>22} cap={:>20} -> size={:>20} capped={:<5} {}",
+        name,
+        requested,
+        equity,
+        trade_cap(equity),
+        size,
+        capped,
+        if ok { "ok" } else { "MISMATCH" }
+    );
+    ok
+}
+
+#[unconfined]
+fn main() -> u8 {
+    const SOL: u64 = 1_000_000_000;
+    let mut all = true;
+    // 10 SOL paper equity (docs/RISK_POLICY.md): the cap is 0.2 SOL.
+    all = show("within cap", SOL / 10, 10 * SOL, SOL / 10, false) && all;
+    all = show("exactly at cap", SOL / 5, 10 * SOL, SOL / 5, false) && all;
+    all = show("one lamport over cap", SOL / 5 + 1, 10 * SOL, SOL / 5, true) && all;
+    all = show("far over cap", 5 * SOL, 10 * SOL, SOL / 5, true) && all;
+    all = show("zero equity", SOL, 0, 0, true) && all;
+    all = show("zero request", 0, 10 * SOL, 0, false) && all;
+    // Rounds down like int(Decimal("0.02") * 149) = int(2.98) = 2.
+    all = show("rounds down (149 lamports)", 1_000, 149, 2, true) && all;
+    all = show("equity under 50 lamports", 1, 49, 0, true) && all;
+    // The largest equity: equity * 200 would overflow a u64, the split form does not.
+    // floor((2^64 - 1) * 200 / 10000) = 368934881474191032.
+    all = show("max u64 equity", u64::MAX, u64::MAX, 368_934_881_474_191_032, true) && all;
+    if all { 0 } else { 1 }
+}
