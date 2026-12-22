@@ -134,7 +134,52 @@ def _record_tool(
     return EXIT_OK
 
 
+def _record_seat_tools(
+    args: argparse.Namespace, settings: Settings, decision: str, phrase_verb: str
+) -> int:
+    """Record one decision for every roster tool of one seat behind a single confirmation.
+
+    The same gate as a single tool applies: an interactive terminal, the operator account and
+    the exact phrase `<allow|deny> <seat> all`. Each tool gets its own bound ledger entry
+    through `record_tool_choice`, so `list`, `revoke` and `doctor` read them as usual.
+    """
+    _check_seat(args.seat)
+    tools = sorted(roster_tool_names(oc.DEFAULT_CONTRACTS_DIR, args.seat))
+    if not tools:
+        raise UsageError(f"the roster of {args.seat} lists no tools")
+    label = _confirm(f"{phrase_verb} {args.seat} all")
+    now = _utc_now()
+    store = LedgerStore(PAPER_LEDGER_PATH)
+    try:
+        ensure_paper_genesis(store, settings.risk)
+        for tool in tools:
+            oc.record_tool_choice(
+                store,
+                seat=args.seat,
+                tool=tool,
+                decision=decision,
+                now=now,
+            )
+    finally:
+        store.close()
+    _say(
+        sys.stdout,
+        json.dumps(
+            {
+                "seat": args.seat,
+                "tools": tools,
+                "decision": decision,
+                "by": label,
+                "count": len(tools),
+            }
+        ),
+    )
+    return EXIT_OK
+
+
 def _access(args: argparse.Namespace, settings: Settings) -> int:
+    if args.all_tools:
+        return _record_seat_tools(args, settings, args.decision, args.decision)
     return _record_tool(args, settings, args.decision, args.decision)
 
 
