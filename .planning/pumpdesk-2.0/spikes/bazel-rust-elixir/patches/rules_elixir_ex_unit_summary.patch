@@ -1,0 +1,19 @@
+ex_unit_test decides pass or fail by grepping the last lines of ExUnit's
+summary for "0 failure" and "N test". Elixir 1.20 prints a new summary
+("Result: 1 passed"), so every test is reported as failed. Also accept the
+new all-passed line. Failures still fail: elixir exits non-zero (pipefail),
+and "Result: 1/2 passed" does not match the new pattern.
+
+--- a/private/ex_unit_test.bzl
++++ b/private/ex_unit_test.bzl
+@@ -87,8 +87,8 @@
+     {srcs_args} \\
+     | tee test.log
+ set +x
+-tail -n 4 test.log | grep -E --silent "0 failure"
+-tail -n 4 test.log | grep -E --silent "[0-9] test"
++tail -n 4 test.log | grep -E --silent "0 failure|^Result: [1-9][0-9]* passed$"
++tail -n 4 test.log | grep -E --silent "[0-9] test|^Result: [1-9][0-9]* passed$"
+ rm test.log
+ """.format(
+             maybe_install_erlang = maybe_install_erlang(ctx, short_path = True),

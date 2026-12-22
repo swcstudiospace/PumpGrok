@@ -1,0 +1,81 @@
+# BUILD file laid over the Rust toolchain that is already installed on the
+# host (rustup "stable", Rust 1.100.1). It mirrors the BUILD file rules_rust
+# writes for a downloaded toolchain, so rules_rust does not download rustc.
+load("@rules_rust//rust:toolchain.bzl", "rust_stdlib_filegroup", "rust_toolchain")
+
+TRIPLE = "x86_64-unknown-linux-gnu"
+
+filegroup(
+    name = "rustc",
+    srcs = ["bin/rustc"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "rustc_lib",
+    srcs = glob(
+        [
+            "bin/*.so",
+            "lib/*.so*",
+            "lib/rustlib/" + TRIPLE + "/bin/*.so",
+            "lib/rustlib/" + TRIPLE + "/codegen-backends/*.so",
+            "lib/rustlib/" + TRIPLE + "/lib/*.so*",
+            "lib/rustlib/" + TRIPLE + "/lib/*.rmeta",
+        ],
+        allow_empty = True,
+    ),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "rustdoc",
+    srcs = ["bin/rustdoc"],
+    visibility = ["//visibility:public"],
+)
+
+rust_stdlib_filegroup(
+    name = "rust_std",
+    srcs = glob(
+        [
+            "lib/rustlib/" + TRIPLE + "/lib/*.o",
+            "lib/rustlib/" + TRIPLE + "/lib/*.rlib",
+            "lib/rustlib/" + TRIPLE + "/lib/*.rmeta",
+            "lib/rustlib/" + TRIPLE + "/lib/*.so*",
+            "lib/rustlib/" + TRIPLE + "/lib/*.a",
+            "lib/rustlib/" + TRIPLE + "/lib/self-contained/**",
+        ],
+        allow_empty = True,
+    ),
+    visibility = ["//visibility:public"],
+)
+
+rust_toolchain(
+    name = "rust_toolchain_impl",
+    binary_ext = "",
+    default_edition = "2021",
+    dylib_ext = ".so",
+    exec_triple = TRIPLE,
+    rust_doc = ":rustdoc",
+    rust_std = ":rust_std",
+    rustc = ":rustc",
+    rustc_lib = ":rustc_lib",
+    staticlib_ext = ".a",
+    stdlib_linkflags = ["-ldl", "-lpthread"],
+    target_triple = TRIPLE,
+    version = "1.100.1",
+    visibility = ["//visibility:public"],
+)
+
+toolchain(
+    name = "rust_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":rust_toolchain_impl",
+    toolchain_type = "@rules_rust//rust:toolchain_type",
+)

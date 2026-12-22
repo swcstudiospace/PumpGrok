@@ -1,0 +1,40 @@
+"""Bazel spike for PumpDesk 2.0 (issue #270): one build for Rust and Elixir."""
+
+module(name = "pumpdesk_bazel_spike", version = "0.0.0")
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_rust", version = "0.76.2")
+
+# --- Rust -------------------------------------------------------------------
+# Use the Rust toolchain already installed on the host instead of letting
+# rules_rust download one. Root-module toolchains are tried first, so the
+# rules_rust default (download) toolchains are never selected or fetched.
+new_local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "new_local_repository")
+
+new_local_repository(
+    name = "local_rust",
+    build_file = "//toolchains:local_rust.BUILD.bazel",
+    path = "/data/dev/rustup/toolchains/stable-x86_64-unknown-linux-gnu",
+)
+
+register_toolchains("@local_rust//:rust_toolchain")
+
+# --- Elixir -----------------------------------------------------------------
+# rules_elixir (with rules_erlang) finds the Elixir and Erlang/OTP already on
+# PATH and uses them as an "external" toolchain; nothing is downloaded.
+bazel_dep(name = "rules_elixir", version = "1.1.0")
+
+# Small patch (two grep patterns) so ex_unit_test understands Elixir 1.20's new test summary.
+# See patches/rules_elixir_ex_unit_summary.patch and README.md.
+single_version_override(
+    module_name = "rules_elixir",
+    patch_strip = 1,
+    patches = ["//patches:rules_elixir_ex_unit_summary.patch"],
+    version = "1.1.0",
+)
+
+# rules_erlang 3.16.0 (needed by rules_elixir) asks for rules_go 0.41.0 and
+# gazelle 0.33.0, which no longer load on Bazel 9 (CcInfo was removed from
+# Starlark globals). Asking for newer releases here makes Bazel pick them.
+bazel_dep(name = "rules_go", version = "0.66.0", repo_name = "io_bazel_rules_go")
+bazel_dep(name = "gazelle", version = "0.55.0", repo_name = "bazel_gazelle")
