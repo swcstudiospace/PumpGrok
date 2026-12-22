@@ -1,0 +1,33 @@
+[package]
+name = "temporal-rust-restart"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+description = "PumpDesk 2.0 spike: a Temporal Rust SDK workflow that survives a worker SIGKILL and restart"
+license = "MIT"
+
+# Standalone crate: not part of any outer Cargo workspace.
+[workspace]
+
+[[bin]]
+name = "restart-worker"
+path = "src/bin/worker.rs"
+
+[[bin]]
+name = "restart-starter"
+path = "src/bin/starter.rs"
+
+# Exact pins. Do NOT enable the SDK's `testing` feature: it pulls in the
+# ephemeral-server code that downloads a Temporal server binary.
+[dependencies]
+temporalio-sdk = { version = "=1.4.0", default-features = false, features = ["envconfig"] }
+temporalio-client = { version = "=1.4.0", features = ["envconfig"] }
+temporalio-common = "=1.4.0"
+temporalio-macros = "=1.4.0"
+# The workflow/activity macros expand to paths in these two crates, so they must be direct deps.
+temporalio-workflow = "=1.4.0"
+futures = "0.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "fs", "io-util"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
