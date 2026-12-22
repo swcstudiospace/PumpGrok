@@ -1,0 +1,42 @@
+{
+  "approved_by": "human:SomeRandmGuyy (2026-12-23 AEDT: chose to have the 11 help wanted starter issues worked on, including #263)",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/pumpdesk-help-263",
+  "claims": [
+    {
+      "claim": "Adds one new document, docs/hedging/expected-shortfall-and-ruin.md, answering issue #263; it is marked as a proposal or research note and changes no code.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The repository linter exits 0 with the new document.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Ownership, receipt and diff gates G-1..G-7 pass on the committed diff.",
+      "evidence_command_index": 2
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "git diff --stat origin/main -- docs",
+      "exit_code": 0,
+      "note": "1 file added"
+    },
+    {
+      "cmd": "./scripts/check.sh",
+      "exit_code": 0,
+      "note": "linter healthy"
+    },
+    {
+      "cmd": "python3 ci/gates/run_all.py --bot bot-02-risk --base origin/main --receipt .receipts/bot-02-risk/v4-pumpdesk-help-263.json --strict",
+      "exit_code": 0,
+      "note": "G-1..G-7 pass on the committed diff; G-8 needs the project venv and runs in CI."
+    }
+  ],
+  "task": "Issue #263: design note on expected shortfall and ruin estimates",
+  "task_id": "v4-pumpdesk-help-263",
+  "unverified": [
+    "G-8 not run locally; the gates workflow runs it.",
+    "External sources were read on 2026-12-23; prices and terms marked 'not checked' in the document were not verified."
+  ]
+}
