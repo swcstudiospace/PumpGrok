@@ -213,8 +213,17 @@ def _add_onboarding(verbs: _VerbsAction, mode_option: _Parser) -> None:
         "init-key", help="create the operator key (interactive terminal, operator account)"
     )
     onboarding_cmd.add_parser("list", help="roster-derived tool choices and the RPC choice")
-    access = onboarding_cmd.add_parser("access", help="explicitly allow or deny a seat tool")
-    _add_seat_tool(access)
+    access = onboarding_cmd.add_parser(
+        "access", help="explicitly allow or deny a seat tool, or every roster tool of a seat"
+    )
+    access.add_argument("--seat", required=True, help="roster seat id, e.g. bot-04-sniper")
+    target = access.add_mutually_exclusive_group(required=True)
+    target.add_argument("--tool", default=None, help="a tool named in that seat's roster")
+    target.add_argument(
+        "--all-tools",
+        action="store_true",
+        help="every tool in that seat's roster, confirmed once with '<allow|deny> <seat> all'",
+    )
     decision = access.add_mutually_exclusive_group(required=True)
     decision.add_argument("--allow", dest="decision", action="store_const", const="allow")
     decision.add_argument("--deny", dest="decision", action="store_const", const="deny")
