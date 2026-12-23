@@ -1,0 +1,44 @@
+{
+  "approved_by": "human:SomeRandmGuyy (2026-12-23 AEDT: chose to have the 11 help wanted starter issues worked on, including #273)",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/pumpdesk-help-273",
+  "claims": [
+    {
+      "claim": "Adds a self-contained sandbox spike in .planning/pumpdesk-2.0/spikes/temporal-rust-restart/ for issue #273; nothing outside that folder changes and no desk code changes.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The spike's own check passes: PASS against temporal server start-dev (CLI 1.11.0, Server 1.33.0); cargo test 24 passed.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The repository linter exits 0 and gates G-1..G-7 pass on the committed diff.",
+      "evidence_command_index": 2
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "git diff --stat origin/main -- .planning/pumpdesk-2.0/spikes/temporal-rust-restart",
+      "exit_code": 0,
+      "note": "new files in the spike folder only"
+    },
+    {
+      "cmd": "cd .planning/pumpdesk-2.0/spikes/temporal-rust-restart && ./run-restart-test.sh",
+      "exit_code": 0,
+      "note": "PASS against temporal server start-dev (CLI 1.11.0, Server 1.33.0); cargo test 24 passed"
+    },
+    {
+      "cmd": "./scripts/check.sh && python3 ci/gates/run_all.py --bot bot-00-chief --base origin/main --receipt .receipts/bot-00-chief/v4-pumpdesk-help-273.json --strict",
+      "exit_code": 0,
+      "note": "linter healthy; G-1..G-7 pass; G-8 needs the project venv and runs in CI."
+    }
+  ],
+  "task": "Issue #273: Temporal Rust SDK spike surviving a worker restart",
+  "task_id": "v4-pumpdesk-help-273",
+  "unverified": [
+    "G-8 not run locally; the gates workflow runs it.",
+    "The spike's check is not run by CI; it was run on the maintainer's build machine.",
+    "Run once on a dev server with in-memory storage, not a production cluster.",
+    "The real history is not yet committed as a replay fixture."
+  ]
+}
