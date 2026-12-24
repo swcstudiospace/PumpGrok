@@ -212,6 +212,9 @@ class WebsocketSession:
             tuple[Callable[[dict[str, object]], bool], asyncio.Future[dict[str, object]]] | None
         ) = None
         self._send_lock = asyncio.Lock()
+        # Set while the socket is connected with its subscriptions replayed
+        # (and once closed, so that waiters wake).
+        self._ready = asyncio.Event()
         self._failure: BaseException | None = None
         self._subscriptions: list[
             tuple[dict[str, object], Callable[[dict[str, object]], bool]]
@@ -251,22 +254,26 @@ class WebsocketSession:
         return socket
 
     async def _ensure(self) -> Any:
-        if self._socket is not None:
-            return self._socket
+        """Return the live socket, opening the first one; refuse on a closed session."""
         if self._reader is not None:
             # The reader task owns recovery: it is between sockets (backing
             # off or resubscribing). Wait for it to re-establish the socket
             # instead of opening a competing one with its own reader.
             while self._socket is None and not self._closed:
                 await self._clock.sleep(0.05)
+        if self._closed:
+            raise ConnectionError("websocket session is closed")
+        if self._socket is not None:
             return self._socket
         socket = await self._open()
         self._reader = asyncio.create_task(self._read())
+        self._ready.set()
         return socket
 
     async def _teardown(self) -> None:
         context, self._context = self._context, None
         self._socket = None
+        self._ready.clear()
         if context is not None:
             try:
                 await context.__aexit__(None, None, None)
@@ -278,28 +285,30 @@ class WebsocketSession:
         try:
             while not self._closed:
                 failure: BaseException | None = None
-                try:
-                    stream = self._socket.__aiter__()
-                    while True:
-                        try:
-                            message = await anext(stream)
-                        except StopAsyncIteration:
-                            break
-                        await self._dispatch(message)
-                        # A live frame proves the connection healthy: the
-                        # next drop starts the backoff from the initial delay
-                        # again (the SourceSupervisor stable-span shape).
-                        delay = BACKOFF_INITIAL_S
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:
-                    # Not a swallow: the drop is logged and the session
-                    # recovers below; frames() consumers see later frames,
-                    # never this failure.
-                    log.warning("websocket session read failed (%s)", type(exc).__name__)
-                    failure = exc
-                if self._is_closed():
-                    break
+                # No socket means the last reconnect failed: recover again.
+                if self._socket is not None:
+                    try:
+                        stream = self._socket.__aiter__()
+                        while True:
+                            try:
+                                message = await anext(stream)
+                            except StopAsyncIteration:
+                                break
+                            await self._dispatch(message)
+                            # A live frame proves the connection healthy: the
+                            # next drop starts the backoff from the initial delay
+                            # again (the SourceSupervisor stable-span shape).
+                            delay = BACKOFF_INITIAL_S
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        # Not a swallow: the drop is logged and the session
+                        # recovers below; frames() consumers see later frames,
+                        # never this failure.
+                        log.warning("websocket session read failed (%s)", type(exc).__name__)
+                        failure = exc
+                    if self._is_closed():
+                        break
                 delay = await self._recover(failure, delay)
         finally:
             waiter = self._waiter
@@ -352,6 +361,11 @@ class WebsocketSession:
             type(failure).__name__ if failure is not None else "closed",
             delay,
         )
+        # A response awaited on the dropped socket cannot arrive. Fail it now,
+        # so its sender releases the send lock that resubscribing needs.
+        waiter, self._waiter = self._waiter, None
+        if waiter is not None and not waiter[1].done():
+            waiter[1].set_exception(ConnectionError("websocket dropped before its response"))
         await self._teardown()
         await self._clock.sleep(delay)
         next_delay = min(delay * BACKOFF_FACTOR, BACKOFF_MAX_S)
@@ -366,6 +380,7 @@ class WebsocketSession:
             log.warning("websocket session reconnect failed (%s)", type(exc).__name__)
             await self._teardown()
             return next_delay
+        self._ready.set()
         self._reconnects += 1
         return next_delay
 
@@ -407,24 +422,43 @@ class WebsocketSession:
         *,
         is_response: Callable[[dict[str, object]], bool],
     ) -> dict[str, object]:
-        """Write ``frame`` and return the first inbound frame ``is_response`` accepts."""
-        async with self._send_lock:
-            if all(frame != recorded for recorded, _ in self._subscriptions):
-                self._subscriptions.append((frame, is_response))
-            socket = await self._ensure()
-            future: asyncio.Future[dict[str, object]] = asyncio.get_running_loop().create_future()
-            self._waiter = (is_response, future)
-            try:
-                await socket.send(json.dumps(frame))
-                async with self._clock.timeout(_ACK_TIMEOUT_S):
-                    return await future
-            finally:
-                if self._waiter is not None and self._waiter[1] is future:
-                    self._waiter = None
+        """Write ``frame`` and return the first inbound frame ``is_response`` accepts.
+
+        While the reader is reconnecting, waits for it before taking the send
+        lock, which resubscribing holds. Raises ConnectionError when the session
+        is closed or the socket drops before the response.
+        """
+        while True:
+            if self._reader is not None:
+                await self._ready.wait()
+            async with self._send_lock:
+                if self._reader is not None and not self._ready.is_set():
+                    continue  # dropped again while waiting for the lock
+                if all(frame != recorded for recorded, _ in self._subscriptions):
+                    self._subscriptions.append((frame, is_response))
+                socket = await self._ensure()
+                future: asyncio.Future[dict[str, object]] = (
+                    asyncio.get_running_loop().create_future()
+                )
+                self._waiter = (is_response, future)
+                try:
+                    await socket.send(json.dumps(frame))
+                    async with self._clock.timeout(_ACK_TIMEOUT_S):
+                        return await future
+                finally:
+                    if self._waiter is not None and self._waiter[1] is future:
+                        self._waiter = None
 
     async def frames(self) -> AsyncIterator[object]:
         """Yield data frames in arrival order across reconnects; end on close."""
-        await self._ensure()
+        if not self._closed:
+            try:
+                await self._ensure()
+            except ConnectionError:
+                if not self._closed:
+                    raise
+        if self._closed and self._reader is None and self._data.empty():
+            return
         while True:
             item = await self._data.get()
             if item is _END:
@@ -440,6 +474,7 @@ class WebsocketSession:
             await asyncio.gather(self._reader, return_exceptions=True)
             self._reader = None
         await self._teardown()
+        self._ready.set()
 
 
 def _is_portal_ack(payload: dict[str, object]) -> bool:

@@ -92,7 +92,7 @@ async def test_interleaved_crossing_ticks_drop_and_count_out_of_order(tmp_path: 
         router=SimpleNamespace(route=_no_route),
     )
     order_box: dict[str, Any] = {}
-    handler = feed_loop._make_trader_handler({"desk": desk}, {}, {}, order_box)
+    handler = feed_loop._make_trader_handler({"desk": desk}, {}, order_box)
     try:
         # Two mints, interleaved deliveries whose timestamps cross: the
         # second delivery (mint B at +50) steps, then mint A's older tick
@@ -134,7 +134,7 @@ def test_handler_guard_is_serialised_under_concurrent_delivery(tmp_path: Path) -
             router=SimpleNamespace(route=_no_route),
         )
         order_box: dict[str, Any] = {}
-        handler = feed_loop._make_trader_handler({"desk": desk}, {}, {}, order_box)
+        handler = feed_loop._make_trader_handler({"desk": desk}, {}, order_box)
         try:
             await asyncio.gather(
                 handler(_tick_event("MintA", _BASE_TS + 100.0)),

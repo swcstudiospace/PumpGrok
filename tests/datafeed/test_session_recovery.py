@@ -199,6 +199,55 @@ async def test_failed_connect_neither_poisons_the_session_nor_breaks_aclose() ->
     assert attempts == 2
 
 
+async def test_send_during_a_reconnect_waits_and_succeeds() -> None:
+    """A subscribe issued while the socket is down is sent on the new socket."""
+
+    def replies_1(frame: dict[str, object]) -> list[object]:
+        return [*_portal_replies(frame), _DIE]
+
+    socket_1 = _FakeSocket(replies_1)
+    socket_2 = _FakeSocket(_portal_replies)
+    backing_off, resume = asyncio.Event(), asyncio.Event()
+
+    class _HeldClock(WallClock):
+        async def sleep(self, seconds: float) -> None:
+            if seconds >= 1.0:
+                backing_off.set()
+                await resume.wait()
+            else:
+                await asyncio.sleep(0)
+
+    session = WebsocketSession(
+        _PORTAL_URL, clock=_HeldClock(), connect_fn=_connect_sequence([socket_1, socket_2])
+    )
+    try:
+        await session.send({"method": "subscribeNewToken"}, is_response=_is_ack)
+        await asyncio.wait_for(backing_off.wait(), 2.0)
+        pending = asyncio.create_task(
+            session.send({"method": "subscribeMigration"}, is_response=_is_ack)
+        )
+        await asyncio.sleep(0)
+        resume.set()
+        ack = await asyncio.wait_for(pending, 2.0)
+    finally:
+        await session.aclose()
+    assert ack["message"] == "Successfully subscribed: subscribeMigration"
+    assert [frame["method"] for frame in socket_2.sent] == [
+        "subscribeNewToken",
+        "subscribeMigration",
+    ]
+
+
+async def test_send_on_a_closed_session_is_refused() -> None:
+    session = WebsocketSession(
+        _PORTAL_URL, connect_fn=_connect_sequence([_FakeSocket(_portal_replies)])
+    )
+    await session.send({"method": "subscribeNewToken"}, is_response=_is_ack)
+    await session.aclose()
+    with pytest.raises(ConnectionError, match="closed"):
+        await session.send({"method": "subscribeMigration"}, is_response=_is_ack)
+
+
 async def test_aclose_after_a_failed_connect_does_not_raise() -> None:
     """aclose() on a session whose only connect failed must be clean."""
 

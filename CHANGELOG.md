@@ -27,6 +27,10 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
   `pumpgrok` command, and `docs/RENAME.md` records the migration. The
   Python package name, the `PUMPGROK_*` environment variables, the plugin
   machine names and the AGPL-3.0 licence are unchanged.
+- `live serve` now obeys the operator kill latch (`var/desk/KILLSWITCH`,
+  including `FLATTEN`) and the operator ledger's halt and kill rows. Its exit
+  rules run on a timer as well as on ticks, and a websocket session waits out
+  a reconnect before sending.
 - The GitHub repository was renamed to **swcstudiospace/PumpDesk** on
   2026-12-21; old links, stars and forks redirect, and a source tarball now
   unpacks to `PumpDesk-main`. Install links in the manifests and SETUP point
