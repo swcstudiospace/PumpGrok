@@ -42,7 +42,11 @@ class FakeTransport:
 
 
 def _policy() -> Policy:
-    return Policy(wallet_atas=frozenset({"ATA-1"}), blockhash=FixedBlockhashSource(BLOCKHASH))
+    return Policy(
+        wallet_atas=frozenset({"ATA-1"}),
+        destinations=frozenset({"DST"}),
+        blockhash=FixedBlockhashSource(BLOCKHASH),
+    )
 
 
 def test_fake_transport_satisfies_the_protocol() -> None:
@@ -133,6 +137,7 @@ def test_approved_frame_flows_through_server_with_fake_transport(tmp_path: Path)
     fake = FakeTransport()
     server = _server(tmp_path, fake)
     policy = _policy()
+    lamports = 500
     frame = Frame(
         frame_id="f-3",
         nonce=1,
@@ -142,15 +147,16 @@ def test_approved_frame_flows_through_server_with_fake_transport(tmp_path: Path)
                 name="transfer",
                 source="SRC",
                 destination="DST",
-                amount_lamports=500,
+                amount_lamports=lamports,
             ),
         ),
     )
     frame = replace(frame, final_bytes=policy.canonical_bytes(frame, blockhash=BLOCKHASH))
-    checked, approved = server._checked_frame(
+    checked, approved, spend = server._checked_frame(
         {"nonce": "n-1", "frame": frame.to_mapping()}, handshake="n-1"
     )
     assert checked.frame_id == "f-3"
-    result = server._store.attempt(checked.frame_id, approved, fake.send)
+    assert spend.lamports == lamports
+    result = server._store.attempt(checked.frame_id, approved, fake.send, spend)
     assert result.outcome is SendOutcome.CONFIRMED
     assert fake.calls == [approved]

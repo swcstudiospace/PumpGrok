@@ -1,4 +1,4 @@
-# No secrets in the image. Every PUMPGROK_* value arrives at run time (compose env_file or -e);
+# No secrets in the image. Every PUMPGROK_* value arrives at run time (compose secrets or -e);
 # nothing from .env is copied in (see .dockerignore). Pinned bases: python:3.12-slim, uv 0.13.4.
 
 FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS builder

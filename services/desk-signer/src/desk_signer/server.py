@@ -11,6 +11,8 @@ Message types, desk to signer:
   single send call, answering ``result`` or ``refused``.
 
 Connections are served sequentially: one frame at a time, never concurrently.
+A failure while handling one message is answered ``refused`` and closes that
+connection only; the listener keeps serving.
 A submit on a connection that never completed the handshake is refused, and
 the listener binds loopback only (any other host is refused before bind).
 """
@@ -18,18 +20,22 @@ the listener binds loopback only (any other host is refused before bind).
 from __future__ import annotations
 
 import json
+import logging
 import socket
 import struct
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from typing import Any, Final
 
 from desk_signer.attest import Attestation, build_attestation, fresh_nonce
 from desk_signer.nonce import NonceRejected, NonceWindow
 from desk_signer.policy import Frame, FrameRejected, Policy, allowlist_digest
-from desk_signer.store import FrameAlreadySettled, SignedStore
+from desk_signer.store import FrameAlreadySettled, SignedStore, Spend
 from desk_signer.transport import SendTransport
 from pumpgrok.core.errors import PumpgrokError
 from pumpgrok.core.signer_protocol import SEND_ORDER, SendOutcome, SendResult
+
+_LOG = logging.getLogger(__name__)
 
 #: Hosts considered loopback for the bind refusal (gateway precedent).
 LOOPBACK_HOSTS: Final[frozenset[str]] = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -82,6 +88,10 @@ def is_loopback_host(host: str) -> bool:
     return host.strip().lower() in LOOPBACK_HOSTS
 
 
+def _utc_day() -> str:
+    return datetime.now(UTC).date().isoformat()
+
+
 def validate_bind_host(host: str) -> None:
     """Refuse any non-loopback bind before a socket is created."""
     if not is_loopback_host(host):
@@ -116,7 +126,7 @@ def decode_message(conn: socket.socket) -> dict[str, Any]:
         raise ConnectionError(f"message length {length} is outside 1..1MiB")
     try:
         raw = json.loads(_recv_exact(conn, length).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ConnectionError(f"message is not JSON: {exc}") from exc
     if not isinstance(raw, dict):
         raise ConnectionError("message is not a JSON object")
@@ -138,6 +148,7 @@ class SignerServer:
         send: SendFn | None = None,
         timeout: float = 5.0,
         transport: SendTransport | None = None,
+        today: Callable[[], str] = _utc_day,
     ) -> None:
         if transport is not None:
             if send is not None:
@@ -158,6 +169,7 @@ class SignerServer:
         self._store = store
         self._send = send
         self._timeout = timeout
+        self._today = today
         self._listener: socket.socket | None = None
         self._stopping = False
 
@@ -216,9 +228,14 @@ class SignerServer:
         while not self._stopping:
             try:
                 message = decode_message(conn)
-            except ConnectionError:
+            except OSError:  # peer gone or idle past the timeout
                 break
-            reply = self._dispatch(message, handshake)
+            try:
+                reply = self._dispatch(message, handshake)
+            except Exception:  # one bad message must not stop the listener
+                _LOG.exception("signer failed handling a message; refused")
+                self._stop_after_reply(conn, {"type": "refused", "reason": "internal signer error"})
+                break
             if reply is None:
                 break
             next_handshake, payload = reply
@@ -227,6 +244,13 @@ class SignerServer:
                 conn.sendall(encode_message(payload))
             except OSError:
                 break
+
+    @staticmethod
+    def _stop_after_reply(conn: socket.socket, payload: dict[str, Any]) -> None:
+        try:
+            conn.sendall(encode_message(payload))
+        except OSError:
+            _LOG.warning("peer left before the refusal was delivered")
 
     def _dispatch(
         self, message: dict[str, Any], handshake: str | None
@@ -246,12 +270,12 @@ class SignerServer:
 
     def _submit(self, message: dict[str, Any], handshake: str | None) -> dict[str, Any]:
         try:
-            frame, approved = self._checked_frame(message, handshake)
+            frame, approved, spend = self._checked_frame(message, handshake)
         except _Refused as exc:
             return exc.refusal
         steps = ["signed_row_fsync"]
         try:
-            result: SendResult = self._store.attempt(frame.frame_id, approved, self._send)
+            result: SendResult = self._store.attempt(frame.frame_id, approved, self._send, spend)
         except FrameAlreadySettled as exc:
             return {"type": "refused", "reason": str(exc)}
         steps.append("send")
@@ -264,8 +288,10 @@ class SignerServer:
             "type": "result",
         }
 
-    def _checked_frame(self, message: dict[str, Any], handshake: str | None) -> tuple[Frame, bytes]:
-        """Gate one submit frame; return it with its policy-approved bytes."""
+    def _checked_frame(
+        self, message: dict[str, Any], handshake: str | None
+    ) -> tuple[Frame, bytes, Spend]:
+        """Gate one submit frame; return it, its approved bytes and its daily spend."""
         if handshake is None or message.get("nonce") != handshake:
             raise _Refused("attestation required before submit")
         raw_frame = message.get("frame")
@@ -284,7 +310,18 @@ class SignerServer:
         decision = self._policy.evaluate(frame)
         if not decision.allowed:
             raise _Refused(f"{decision.step}: {decision.reason}", step=decision.step)
-        return frame, decision.approved
+        spend = Spend(
+            day=self._today(),
+            lamports=sum(item.amount_lamports for item in frame.instructions),
+        )
+        total = self._store.lamports_signed_on(spend.day) + spend.lamports
+        if total > self._policy.max_daily_lamports:
+            raise _Refused(
+                f"deny_daily_cap: {total} lamports on {spend.day} exceeds "
+                f"{self._policy.max_daily_lamports}",
+                step="deny_daily_cap",
+            )
+        return frame, decision.approved, spend
 
     @staticmethod
     def parse_attestation_reply(payload: dict[str, Any]) -> Attestation:

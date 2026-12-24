@@ -1,4 +1,5 @@
-# CI: the canonical commands from the Makefile (make check: lint, typecheck, test, audit, drift).
+# CI: the canonical commands from the Makefile (make check: lint, typecheck, test, service
+# tests, audit, drift), plus a build of both container images.
 #
 # uv is installed through pip at the version that wrote uv.lock (0.13.4), so the lockfile is
 # honoured exactly. Runners are GitHub-hosted (ubuntu-latest). Pull requests from forks are
@@ -54,14 +55,22 @@ jobs:
           echo "Trusted pyproject.toml and Makefile overlay from origin/$BASE_REF"
 
       - name: Lint, typecheck, test, audit and drift checks
-        # Canonical suite: make lint typecheck test audit (Makefile check's prerequisites above).
+        # Canonical suite: make lint typecheck test audit test-services (the check prerequisites).
         run: make check
-
-      - name: idle-grok
-        run: uv run python ci/gates/check_idle_grok.py
 
       - name: Idle event desk makes zero Grok calls (G-8, EVT-12)
         run: make idle-grok
+
+  images:
+    name: Build container images
+    if: github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the desk and desk-signer images
+        run: docker compose --profile live build pumpgrok desk-signer
 
   soak:
     name: Nightly slow soak

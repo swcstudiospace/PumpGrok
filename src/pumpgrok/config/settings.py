@@ -17,8 +17,8 @@ raises :class:`ConfigError`; the CLI maps it to exit 1.
 
 There is intentionally no wallet key field and no Jito field anywhere in
 this model (STRUCT-008). Secrets arrive only as ``PUMPGROK_*`` env vars at
-run time; ``.env`` files are never read (compose ``env_file`` injects into
-the process environment instead).
+run time; ``.env`` files are never read (in containers the Docker secrets are
+loaded into the process environment by ``config.secret_files``).
 """
 
 from __future__ import annotations

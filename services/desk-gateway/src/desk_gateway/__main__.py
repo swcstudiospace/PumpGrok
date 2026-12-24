@@ -10,7 +10,9 @@ the operator's configuration. Process settings come from the environment:
   the kill latch and the ledger)
 - ``DESK_GATEWAY_REPO_ROOT`` (default: the checkout this module lives in)
 
-Per-seat bearer tokens come from ``DESK_GATEWAY_TOKEN_<SHORT>``. Exit codes: 0 after a clean
+Per-seat bearer tokens come from ``DESK_GATEWAY_TOKEN_<SHORT>``. In the container these
+and the ``PUMPGROK_*`` settings arrive as Docker secrets (``pumpgrok_env``,
+``desk_gateway_env``), loaded before anything reads the environment. Exit codes: 0 after a clean
 stop, 1 for bad configuration, 3 when live mode is requested (the CLI's live exit code).
 """
 
@@ -23,6 +25,7 @@ from pathlib import Path
 
 from desk_gateway.config import GatewayConfig, load_tokens, validate_gateway_bind, validate_tokens
 from desk_gateway.server import GatewayRefusedError, close_server, create_server
+from pumpgrok.config.secret_files import load_secret_env
 from pumpgrok.config.settings import ConfigError, Settings, current_profile, load_settings
 from pumpgrok.contracts.projection import default_contracts_dir, short_to_seat
 from pumpgrok.ledger.paths import DESK_DATA_DIR, PAPER_LEDGER_PATH
@@ -62,6 +65,7 @@ def _port(raw: str | None) -> int:
 def main() -> int:
     """Load settings, build the registry from them, and serve until interrupted."""
     try:
+        load_secret_env("pumpgrok_env", "desk_gateway_env")
         settings = load_settings()
     except ConfigError as exc:
         _say(str(exc))

@@ -36,6 +36,21 @@ What the operator sees per outcome:
 - A refused frame looks like this in the log: the frame id, the offending instruction index, and the rule that fired. The SIGNED row is absent for that frame, which is how the operator confirms nothing was signed.
 - The blockhash and the final transaction bytes are signer-owned and verified by the signer. The desk never supplies either.
 
+## Limits and reconcile
+
+- Every transfer must land on an address in `DESK_SIGNER_DESTINATIONS` or `DESK_SIGNER_WALLET_ATAS`. With both empty, every frame is refused.
+- All frames signed in one UTC day may total at most 5 SOL, whatever their outcome. The total is read from the durable store, so a restart does not reset it.
+- No port is published: the socket is reachable only from inside the signer container.
+- Under compose, the `DESK_SIGNER_*` settings come from `./.secrets/desk-signer.env`, mounted as the `desk_signer_env` Docker secret; the file must exist before the signer starts.
+
+Frames without a confirmed or failed row stay pending until an operator settles them from chain evidence. These commands need no key and send nothing:
+
+```bash
+docker compose run --rm desk-signer pending
+docker compose run --rm desk-signer reconcile --confirmed REF
+docker compose run --rm desk-signer reconcile --ref FRAME_ID=REF --failed REF
+```
+
 ## Restart behavior
 
 - The signer persists a high-water mark plus frame-id dedup across restarts. A restart replays nothing: frames already SIGNED are not re-signed, and confirmed frames are not resent.

@@ -8,6 +8,7 @@ __pycache__/
 dist/
 build/
 .env
+.secrets/
 .receipts/**/*.json
 !.receipts/**/.gitkeep
 !.receipts/bot-0*/v4-p*.json

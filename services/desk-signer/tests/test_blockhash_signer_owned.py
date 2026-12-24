@@ -15,7 +15,11 @@ SIGNER_BLOCKHASH = "BH-9"
 
 
 def _policy(blockhash: str = SIGNER_BLOCKHASH) -> Policy:
-    return Policy(wallet_atas=frozenset({"ATA-1"}), blockhash=FixedBlockhashSource(blockhash))
+    return Policy(
+        wallet_atas=frozenset({"ATA-1"}),
+        destinations=frozenset({"DST"}),
+        blockhash=FixedBlockhashSource(blockhash),
+    )
 
 
 def _frame() -> Frame:
