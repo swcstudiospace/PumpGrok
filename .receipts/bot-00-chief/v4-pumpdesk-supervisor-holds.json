@@ -1,0 +1,57 @@
+{
+  "task_id": "v4-pumpdesk-supervisor-holds",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/pumpdesk-supervisor-holds",
+  "approved_by": "pending: no approval or independent review yet; owner G-1 waiver by PR number and Greptile review follow on the PR",
+  "task": "Persist supervisor phase state across restarts, report timed-out gateway calls as unknown, and harden health and promotion writes",
+  "commands": [
+    {
+      "cmd": ".venv/bin/pytest tests/supervisor tests/desk tests/hosted tests/promotion tests/replay",
+      "exit_code": 0,
+      "note": "572 passed"
+    },
+    {
+      "cmd": "services/desk-gateway/.venv/bin/pytest services/desk-gateway/tests",
+      "exit_code": 0,
+      "note": "72 passed"
+    },
+    {
+      "cmd": ".venv/bin/ruff check and ruff format --check on the changed source and their test directories",
+      "exit_code": 0,
+      "note": "All checks passed"
+    },
+    {
+      "cmd": ".venv/bin/mypy src/",
+      "exit_code": 0,
+      "note": "Success: no issues found in 355 source files"
+    }
+  ],
+  "claims": [
+    {
+      "claim": "Buy candidates, seat restart budgets and failing exits are persisted phase nodes: a resumed serve does not place a past candidate again, a repeatedly failing exit is held, escalated once and reproposed, and an unknown sell stays held until a human resumes the exit seat.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "A gateway call that times out reports `unknown` (do not retry) instead of internal_error, and its late result is logged.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "/livez answers 200 while the loop runs, silent health clients are dropped, a missing genesis equity no longer aborts the supervisor tick, and a promotion stage row and its transition are appended in one batch.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The unused HostedHealthServer and Supervisor.serve_forever are removed together with the tests that only covered them; shutdown_exit_code moves to lifecycle.py.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The src tree passes mypy.",
+      "evidence_command_index": 3
+    }
+  ],
+  "unverified": [
+    "Full make check (including the whole test suite and audit) was not run locally; CI runs it on the PR.",
+    "Restart behaviour was exercised by tests only, not by killing a running desk.",
+    "Not deployed."
+  ],
+  "rollback_plan": "Code and docs change on a seat branch; this PR deploys nothing. Rollback: git revert of the merge commit on main, then restart any process running the reverted code. Phase nodes live in the ledger meta table beside the hash chain; older code ignores them."
+}

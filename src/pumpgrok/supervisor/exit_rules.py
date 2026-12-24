@@ -9,6 +9,11 @@ single-send), so the desk does not sell it twice.
 A confirmed paper slippage rejection leaves the position eligible for a fresh
 rule decision on the next pass. It never resubmits the rejected order.
 A sell that raises is recorded with status ``error``; the pass goes on to the later positions.
+It is offered again on the next pass. After ``EXIT_HOLD_AFTER`` consecutive failures the
+exit is a persisted ``held`` node: it is escalated once and reproposed every
+``EXIT_RETRY_S`` seconds, or at once after a human resumes the exit seat. An ``unknown``
+sell is held with no retry time, so only that human resume reproposes it, even after a
+restart. A sell the venue answers clears the node.
 
 A position whose curve has completed (graduated) cannot take an ordinary order, so
 it is closed first, at its last pre-graduation reserves, with reason ``graduated``.
@@ -50,10 +55,19 @@ from pumpgrok.ledger.reducer import LedgerState, initial_state, reduce
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.replay.clock import Clock, parse_ts_utc
 from pumpgrok.replay.sources import FixtureCurveSource
+from pumpgrok.supervisor.phase_nodes import Phase, read_node, write_node
+from pumpgrok.supervisor.seat_relay import append_escalation
+from pumpgrok.supervisor.seat_restart import resume_after
 
 __all__ = ["ExitRules", "GapFlatten", "GraduateClose", "LedgerExitBook", "PlaceSell", "RuleSell"]
 
 log = logging.getLogger(__name__)
+
+EXIT_SEAT = "bot-06-exit"
+#: Consecutive failed sells before an exit is held and escalated.
+EXIT_HOLD_AFTER = 3
+#: A held exit is reproposed on this cadence: protection is delayed, never abandoned.
+EXIT_RETRY_S = 30.0
 
 #: ``(mint, ticket_id, token_units, rule)`` -> the place tool's output payload.
 PlaceSell = Callable[[str, str, int, str], Awaitable[dict[str, Any]]]
@@ -166,6 +180,10 @@ class LedgerExitBook:
     def ticket(self, mint: str) -> str:
         return self._tickets[mint]
 
+    def exit_node(self, mint: str) -> str:
+        """Phase node id of the tracked position's exit (one per opening)."""
+        return f"exit|{mint}|{self._identity.get(mint, 0)}"
+
     def hold_out(self, mint: str) -> None:
         """Stop offering the tracked position in ``mint`` whose sell the venue left unknown."""
         self._held_out.add((mint, self._identity[mint]))
@@ -257,8 +275,11 @@ class ExitRules:
         place_sell: PlaceSell,
         graduate: GraduateClose | None = None,
         gap_flatten: GapFlatten | None = None,
+        source: str = "paper",
     ) -> None:
         self._store = store
+        self._source = source
+        self._clock = clock
         self._curves = curves
         self._place_sell = place_sell
         self._graduate = graduate
@@ -283,9 +304,76 @@ class ExitRules:
             return None
         return _scaled_price(spot(snapshot.s_lamports, snapshot.t_units))
 
+    def _deferred(self, node_id: str) -> bool:
+        """Whether a held exit must not be offered yet.
+
+        An unreadable node does not block: protecting the position outranks bookkeeping.
+        """
+        try:
+            node = read_node(self._store, node_id)
+            if node is None or node["phase"] != "held":
+                return False
+            notes = self._store.read(types=["JournalNote"], limit=None)
+            if resume_after(notes, EXIT_SEAT, int(node["floor"])):
+                write_node(self._store, node_id, "active", failures=0)
+                return False
+            resume_at = node["resume_at"]
+            return resume_at is None or self._clock.now() < float(resume_at)
+        except Exception as exc:
+            log.warning("exit node %s unreadable: %s", node_id, exc)
+            return False
+
+    def _hold(self, node_id: str, *, rule: str, reason: str, failures: int, retry: bool) -> None:
+        write_node(
+            self._store,
+            node_id,
+            "held",
+            rule=rule,
+            reason=reason,
+            failures=failures,
+            floor=self._store.count(),
+            resume_at=self._clock.now() + EXIT_RETRY_S if retry else None,
+        )
+
+    def _sell_failed(self, node_id: str, mint: str, rule: str, error: str) -> None:
+        """Count one raised sell; hold and escalate at ``EXIT_HOLD_AFTER`` in a row."""
+        try:
+            node = read_node(self._store, node_id)
+            failures = int(node.get("failures", 0)) + 1 if node else 1
+            if failures < EXIT_HOLD_AFTER:
+                write_node(self._store, node_id, "active", rule=rule, failures=failures)
+                return
+            self._hold(node_id, rule=rule, reason=error, failures=failures, retry=True)
+            if failures == EXIT_HOLD_AFTER:
+                append_escalation(
+                    self._store,
+                    self._clock,
+                    kind="exit_held",
+                    seat=EXIT_SEAT,
+                    detail=f"{rule} sell of {mint} held after {failures} failures: {error}",
+                    source=self._source,
+                    correlation_id="desk",
+                )
+        except Exception as exc:
+            log.warning("exit node %s not recorded: %s", node_id, exc)
+
+    def _sell_answered(self, node_id: str, rule: str, status: str) -> None:
+        """Record the venue's answer: ``unknown`` holds for a human, anything else clears."""
+        try:
+            if status == "unknown":
+                self._hold(node_id, rule=rule, reason="unknown", failures=0, retry=False)
+            elif read_node(self._store, node_id) is not None:
+                phase: Phase = "landed" if status == "filled" else "active"
+                write_node(self._store, node_id, phase, rule=rule, status=status, failures=0)
+        except Exception as exc:
+            log.warning("exit node %s not recorded: %s", node_id, exc)
+
     async def _sell(self, position: ExitPosition, price: int, reason: str) -> None:
         if self._book.strategy_sell_pending(position.mint):
             log.info("%s: a sell is pending; no second sell", position.mint[:8])
+            return
+        node_id = self._book.exit_node(position.mint)
+        if self._deferred(node_id):
             return
         ticket = self._book.ticket(position.mint)
         if not self._book.claim_ticket(ticket):
@@ -300,17 +388,19 @@ class ExitRules:
             result = {"status": "rejected", "reason": str(exc)}
         except Exception as exc:
             # One failing sell must not end the pass: later positions are still checked.
-            # The position is not held out and the ticket claim is released, so the next
-            # pass offers it again.
+            # The position is not held out and the ticket claim is released, so a later
+            # pass offers it again (on the held cadence once it keeps failing).
             name = type(exc).__name__
             log.warning("sell of %s failed: %s", position.mint[:8], name)
             self._book.release_ticket(ticket)
+            self._sell_failed(node_id, position.mint, reason, name)
             self._sold.append(
                 RuleSell(mint=position.mint, rule=reason, status="error", reason=name)
             )
             return
         status = str(result["status"])
         refusal = str(result.get("reason") or "")
+        self._sell_answered(node_id, reason, status)
         if status == "unknown":
             self._book.hold_out(position.mint)
         elif status == "rejected" and (
@@ -346,6 +436,9 @@ class ExitRules:
             reserves = self._curves.last_open_reserves(mint)
             if reserves is None:
                 continue
+            node_id = self._book.exit_node(mint)
+            if self._deferred(node_id):
+                continue
             ticket = self._book.ticket(mint)
             if not self._book.claim_ticket(ticket):
                 continue
@@ -356,11 +449,13 @@ class ExitRules:
                 name = type(exc).__name__
                 log.warning("graduation close of %s failed: %s", mint[:8], name)
                 self._book.release_ticket(ticket)
+                self._sell_failed(node_id, mint, "graduated", name)
                 self._sold.append(
                     RuleSell(mint=mint, rule="graduated", status="error", reason=name)
                 )
                 continue
             if row is not None:
+                self._sell_answered(node_id, "graduated", "filled")
                 self._sold.append(RuleSell(mint=mint, rule="graduated", status="filled", reason=""))
 
     def holding(self) -> bool:
@@ -387,6 +482,9 @@ class ExitRules:
                 ticket = self._book.ticket(mint)
                 if not self._book.claim_ticket(ticket):
                     continue
+                # A gap is crossed once, so a flatten is attempted even while the exit
+                # is held; a failure is still recorded on the position's node.
+                node_id = self._book.exit_node(mint)
                 try:
                     row = await self._gap_flatten(mint)
                 except Exception as exc:
@@ -394,11 +492,13 @@ class ExitRules:
                     name = type(exc).__name__
                     log.warning("gap flatten of %s failed: %s", mint[:8], name)
                     self._book.release_ticket(ticket)
+                    self._sell_failed(node_id, mint, "gap_flatten", name)
                     sold.append(
                         RuleSell(mint=mint, rule="gap_flatten", status="error", reason=name)
                     )
                     continue
                 if row is not None:
+                    self._sell_answered(node_id, "gap_flatten", "filled")
                     sold.append(RuleSell(mint=mint, rule="gap_flatten", status="filled", reason=""))
         finally:
             self._book.sync(self._store)

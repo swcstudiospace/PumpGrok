@@ -22,7 +22,9 @@ non-negative integer (400) and at most 1 MiB (413).
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
+import functools
 import hmac
 import json
 import logging
@@ -536,12 +538,7 @@ class _Handler(BaseHTTPRequestHandler):
                     return None, _error_result(exc.reason, exc.detail)
 
         future = asyncio.run_coroutine_threadsafe(_dispatch(), state["owner_loop"])
-        try:
-            output, error = future.result(timeout=_CALL_TIMEOUT_S)
-        except Exception:
-            # Envelope must never leak internals; the traceback stays server-side.
-            log.exception("tools/call failed")
-            return _error_result("internal_error", "internal error")
+        output, error = _await_call(future, dotted, cid)
         if error is not None:
             return error
         assert output is not None
@@ -560,6 +557,41 @@ class _Handler(BaseHTTPRequestHandler):
 
 _CALL_TIMEOUT_S = 120.0
 _CLOSE_TIMEOUT_S = 10.0
+
+
+def _await_call(
+    future: concurrent.futures.Future[Any], dotted: str, cid: object
+) -> tuple[Any | None, dict[str, Any] | None]:
+    """Wait for a dispatched call: its ``(output, error)``, or the error for no answer."""
+    try:
+        return future.result(timeout=_CALL_TIMEOUT_S)
+    except TimeoutError:
+        # The call keeps running and may still place an order, so the outcome is
+        # unknown, not failed (R18, single-send). Its eventual result is logged.
+        log.warning("tools/call timed out tool=%s correlation=%s", dotted, cid)
+        future.add_done_callback(functools.partial(_log_late_result, dotted, cid))
+        return None, _error_result(
+            "unknown",
+            "outcome unknown: the call is still running; do not retry, check the ledger",
+        )
+    except Exception:
+        # Envelope must never leak internals; the traceback stays server-side.
+        log.exception("tools/call failed")
+        return None, _error_result("internal_error", "internal error")
+
+
+def _log_late_result(tool: str, cid: object, future: concurrent.futures.Future[Any]) -> None:
+    """Log how a call that outlived its request ended."""
+    if future.cancelled():
+        log.warning("late tools/call cancelled tool=%s correlation=%s", tool, cid)
+        return
+    exc = future.exception()
+    if exc is not None:
+        log.error("late tools/call failed tool=%s correlation=%s", tool, cid, exc_info=exc)
+        return
+    output, error = future.result()
+    detail = error if output is None else output.model_dump(mode="json")
+    log.warning("late tools/call finished tool=%s correlation=%s result=%s", tool, cid, detail)
 
 
 def _start_owner_loop(  # noqa: PLR0913 - keyword-only wiring inputs, one call site

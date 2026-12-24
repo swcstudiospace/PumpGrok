@@ -6,8 +6,9 @@ vendor ``status()`` keys plus the supervisor additions from
 paper-engine.md 6.6 (autonomy level, ledger status/source, kill switch,
 breakers, per-seat freshness, equity, drawdown, data age). ``GET /readyz``
 returns ``200`` only after the ledger reconciled CONSISTENT and every seat
-completed one cycle. ``GET /metrics`` returns the Prometheus exposition bytes
-(Phase 5, OBS-003) with the exposition content type; only GET is served.
+completed one cycle. ``GET /livez`` returns ``200`` while the loop answers.
+``GET /metrics`` returns the Prometheus exposition bytes (Phase 5, OBS-003)
+with the exposition content type; only GET is served.
 
 ``run --serve`` binds this server on 127.0.0.1:``PUMPGROK_HEALTH__PORT``
 (serve mode only; ``--once``/``--replay`` force port 0 per INV-C-11) with the
@@ -36,6 +37,8 @@ log = logging.getLogger(__name__)
 
 #: Atomic rewrite cadence for var/health.json (virtual seconds).
 HEALTH_FILE_INTERVAL_S = 10.0
+#: Seconds, on the server's clock, a client has to send its request before it is dropped.
+READ_TIMEOUT_S = 5.0
 
 
 def build_status(
@@ -126,8 +129,11 @@ class HealthServer:
         get_status: Callable[[], Mapping[str, Any]],
         is_ready: Callable[[], bool],
         get_metrics: Callable[[], bytes] | None = None,
+        *,
+        read_timeout_s: float = READ_TIMEOUT_S,
     ) -> None:
         self._clock = clock
+        self._read_timeout_s = read_timeout_s
         self._get_status = get_status
         self._is_ready = is_ready
         self._get_metrics = get_metrics
@@ -151,9 +157,13 @@ class HealthServer:
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
-            request = await reader.read(65536)
+            async with self._clock.timeout(self._read_timeout_s):
+                request = await reader.read(65536)
             path = self._path_of(request)
-            if path == "/metrics":
+            if path == "/livez":
+                # Liveness only: answering at all proves the loop runs, halted or not.
+                self._respond(writer, 200, {"live": True})
+            elif path == "/metrics":
                 if self._method_of(request) != "GET":
                     self._respond(writer, 405, {"error": "method not allowed"})
                 elif self._get_metrics is None:
@@ -166,12 +176,14 @@ class HealthServer:
                     else:
                         self._respond_bytes(writer, 200, payload, EXPOSITION_CONTENT_TYPE)
             elif path == "/readyz":
-                code = 200 if self._is_ready() else 503
-                self._respond(writer, code, {"ready": self._is_ready()})
+                ready = self._is_ready()  # a full ledger verify: evaluate once
+                self._respond(writer, 200 if ready else 503, {"ready": ready})
             else:
                 status = dict(self._get_status())
                 code = 200 if is_ok(status) else 503
                 self._respond(writer, code, status)
+        except TimeoutError:
+            log.warning("health request read timed out")
         except Exception as exc:
             log.warning("health request failed: %s", exc)
         finally:

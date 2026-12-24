@@ -111,13 +111,13 @@ def test_crash_after_the_stage_row_does_not_advance_the_strategy_twice(
     clock = FixtureClock(start=START)
     store = _create(path)
     desk = _desk(store, clock, tmp_path)
-    real_append_transition = desk_module.append_transition
+    real_append_stage_change = desk_module.append_stage_change
 
     def _stage_then_crash(*args: Any, **kwargs: Any) -> None:
-        real_append_transition(*args, **kwargs)
-        raise SimulatedCrash("after the stage row")
+        real_append_stage_change(*args, **kwargs)
+        raise SimulatedCrash("after the stage change")
 
-    monkeypatch.setattr(desk_module, "append_transition", _stage_then_crash)
+    monkeypatch.setattr(desk_module, "append_stage_change", _stage_then_crash)
     evidence = _evidence("evt-1", "RUN-1")
     with pytest.raises(SimulatedCrash):
         desk.handle_evidence(evidence)

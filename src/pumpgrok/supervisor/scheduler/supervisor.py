@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import functools
 import hashlib
 import logging
 import math
@@ -250,11 +249,6 @@ class Supervisor:
             degraded=self._degraded,
         )
 
-    def _begin_tick(self) -> dict[str, str]:
-        """Record the day's rollover, then start every due seat; nothing is awaited."""
-        self._emit_rollover(self._clock.now())
-        return self._start_due()
-
     def _timer_due(self, seat: str, now: float) -> bool:
         """Timer start: any seat in cadence mode; only EVENT_TIMERS seats in event mode."""
         from pumpgrok.supervisor.scheduler import EVENT_TIMERS as _EVT  # noqa: PLC0415
@@ -302,35 +296,6 @@ class Supervisor:
         finally:
             if self._inflight.get(seat) is child:
                 del self._inflight[seat]
-
-    def _start_due(self) -> dict[str, str]:
-        """Start each due seat as its own task, in roster order, without awaiting it.
-
-        A seat whose previous cycle is still running is reported ``"busy"`` and
-        not started again, so one seat never overlaps itself.
-        """
-        now = self._clock.now()
-        outcomes: dict[str, str] = {}
-        for seat in ROSTER:
-            if not self._timer_due(seat, now):
-                continue
-            running = self._inflight.get(seat)
-            if running is not None and not running.done():
-                outcomes[seat] = "busy"
-                continue
-            child = self._spawn_cycle(seat)
-            self._inflight[seat] = child
-            child.add_done_callback(functools.partial(self._reap, seat))
-            outcomes[seat] = "started"
-        return outcomes
-
-    def _reap(self, seat: str, child: asyncio.Task[str]) -> None:
-        """Forget a finished seat task; log a cycle failure nobody awaited."""
-        if self._inflight.get(seat) is child:
-            del self._inflight[seat]
-        if child.cancelled() or child.exception() is None:
-            return
-        log.error("seat %s cycle task failed: %r", seat, child.exception())
 
     async def tick_once(self, *, heartbeats: bool = True) -> dict[str, str]:
         """One tick: run the due seats one after another in roster order, then end the tick.
@@ -684,15 +649,3 @@ class Supervisor:
         except Exception:
             return False
         return consistent and all(self.tasks[seat].cycles >= 1 for seat in self._timed_seats())
-
-    async def serve_forever(self) -> int:
-        """Tick until stop; shutdown owns snapshot/export/health instead.
-
-        Seat cycles run as background tasks: a slow cycle never delays the next
-        tick, and ``shutdown`` drains whatever is still running.
-        """
-        while not self._stop.is_set():
-            self._begin_tick()
-            await self._end_of_tick()
-            await self._clock.sleep(TICK_S)
-        return 0

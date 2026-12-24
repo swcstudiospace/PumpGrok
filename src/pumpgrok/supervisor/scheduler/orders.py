@@ -12,6 +12,7 @@ from pumpgrok.core.side_effect import SideEffect
 from pumpgrok.engine.pipeline import BUY
 from pumpgrok.logging.json import bind_seat
 from pumpgrok.supervisor.exit_rules import ExitRules, RuleSell
+from pumpgrok.supervisor.phase_nodes import Phase, write_node
 from pumpgrok.supervisor.scheduler.replay_runtime import (
     EXIT_SEAT,
     REPLAY_BUY_LAMPORTS,
@@ -28,6 +29,16 @@ from pumpgrok.supervisor.scheduler.replay_runtime import (
 from pumpgrok.supervisor.scheduler.supervisor import rollover_key
 
 log = logging.getLogger("pumpgrok.supervisor.scheduler")
+
+
+def buy_node(mint: str, ts: float) -> str:
+    """Phase node id of one BUY candidate."""
+    return f"buy|{mint}|{ts!r}"
+
+
+def _mark_buy(trading: _ReplayTrading, node_id: str, phase: Phase, **fields: Any) -> None:
+    if trading.store is not None:
+        write_node(trading.store, node_id, phase, **fields)
 
 
 async def _place_candidates(trading: _ReplayTrading) -> dict[str, Any]:
@@ -50,10 +61,12 @@ async def _place_candidates(trading: _ReplayTrading) -> dict[str, Any]:
         if candidate.verdict.decision != BUY or (index - 1) in trading.attempted:
             continue
         trading.attempted.add(index - 1)
+        node_id = buy_node(candidate.token.mint, candidate.ts)
         if trading.gap_windows and not entries_allowed(candidate.ts, trading.gap_windows):
             # BT-11 gap policy: no entries during a gap or its cooldown. The
             # attempt is recorded as refused and never reaches the place tool,
             # so no order rows are written for it.
+            _mark_buy(trading, node_id, "held", reason="gap_cooldown")
             trading.attempts.append(
                 _replay_trade(
                     trading.store,
@@ -65,26 +78,39 @@ async def _place_candidates(trading: _ReplayTrading) -> dict[str, Any]:
                 )
             )
             continue
-        if trading.refresh_marks is not None:
-            await trading.refresh_marks()
         mint = candidate.token.mint
-        decision_id = trading.ids.ulid()
-        payload = trading.place.spec.input_model.model_validate(
-            {
-                "ticket_id": REPLAY_TICKET,
-                "mint": mint,
-                "side": "buy",
-                "decision_id": decision_id,
-                "size_lamports": REPLAY_BUY_LAMPORTS,
-                "max_slippage_bps": REPLAY_SLIPPAGE_BPS,
-                "approval_id": f"apr-{trading.ids.ulid()}",
-            }
-        )
-        with bind_seat("bot-04-sniper"), bind_correlation(CorrelationId.new(trading.ids)):
-            settled = await _await_order(trading.clock, trading.place(payload))
+        # Claimed before any await: a restart never places this candidate a second time.
+        _mark_buy(trading, node_id, "active")
+        try:
+            if trading.refresh_marks is not None:
+                await trading.refresh_marks()
+            decision_id = trading.ids.ulid()
+            payload = trading.place.spec.input_model.model_validate(
+                {
+                    "ticket_id": REPLAY_TICKET,
+                    "mint": mint,
+                    "side": "buy",
+                    "decision_id": decision_id,
+                    "size_lamports": REPLAY_BUY_LAMPORTS,
+                    "max_slippage_bps": REPLAY_SLIPPAGE_BPS,
+                    "approval_id": f"apr-{trading.ids.ulid()}",
+                }
+            )
+            with bind_seat("bot-04-sniper"), bind_correlation(CorrelationId.new(trading.ids)):
+                settled = await _await_order(trading.clock, trading.place(payload))
+        except Exception as exc:
+            _mark_buy(trading, node_id, "held", reason=type(exc).__name__)
+            raise
         result = settled.model_dump(mode="json")
         outcome = str(result["status"])
         reason = str(result["reason"] or ("ok" if outcome == "filled" else ""))
+        _mark_buy(
+            trading,
+            node_id,
+            "landed" if outcome == "filled" else "held",
+            reason=reason or outcome,
+            decision_id=decision_id,
+        )
         trading.attempts.append(
             _replay_trade(
                 trading.store,
@@ -111,8 +137,9 @@ def _check_cycle_rows(rows: Sequence[Mapping[str, Any]]) -> None:
         elif row_type == "Escalation" and (row.get("payload") or {}).get("kind") in (
             "graduated",
             "gap_flatten",
+            "exit_held",
         ):
-            continue  # the exit seat closed a graduated or gap-flattened position
+            continue  # the exit seat closed a position, or held an exit that keeps failing
         else:
             raise RuntimeError(f"replay seat cycles wrote an unexpected {row_type} row")
 
@@ -246,6 +273,7 @@ def _replay_trading(runtime: ReplayRuntime) -> _ReplayTrading:
         place_sell=place_sell,
         graduate=close_graduated,
         gap_flatten=flatten_gap,
+        source="replay",
     )
     return trading
 

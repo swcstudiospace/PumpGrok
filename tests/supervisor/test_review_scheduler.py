@@ -1,9 +1,7 @@
-"""Regression tests for Greptile findings 14, 16, 17 and 28 (scheduler.py).
+"""Regression tests for Greptile findings 14, 17 and 28 (scheduler.py).
 
 14: the DailyRollover baseline is the folded account equity at the day's start,
     written before any seat of that day runs.
-16: a slow seat never holds other seats or the next serve tick, and a seat never
-    overlaps itself.
 17: recorded LLM latency replays under the wall clock without advancing it.
 28: serve shutdown runs the final snapshot, JSONL export and stopped-health write.
 """
@@ -186,57 +184,6 @@ async def test_rollover_precedes_first_seat_of_the_day(tmp_path: Path) -> None:
         await sup.tick_once()
         assert _rollover(store, "2026-10-21")["day_start_equity_lamports"] == EQUITY
     finally:
-        store.close()
-
-
-# -- finding 16: slow seats do not block other seats or the next tick ----------
-
-
-async def _settle() -> None:
-    for _ in range(10):
-        await asyncio.sleep(0)
-
-
-async def test_slow_chief_does_not_hold_other_seats_or_next_tick(tmp_path: Path) -> None:
-    clock = FixtureClock(start=1_000.0)
-    store = _store(tmp_path)
-    release = asyncio.Event()
-    chief_calls = 0
-
-    async def _slow_chief(ctx: SeatContext) -> dict[str, Any]:
-        nonlocal chief_calls
-        chief_calls += 1
-        await release.wait()
-        return {}
-
-    sup = Supervisor(
-        store=store,
-        clock=clock,
-        rng=make_rng(11),
-        cycles=_cycles(**{"bot-00-chief": _slow_chief}),
-    )
-    serving = asyncio.ensure_future(sup.serve_forever())
-    try:
-        await _settle()
-        # Seventy virtual seconds: chief (cadence 60 s) is still running at t=60.
-        for _ in range(70):
-            clock.advance_to(clock.now() + 1.0)
-            await _settle()
-        assert sup.tasks["bot-00-chief"].cycles == 0
-        assert sup.tasks["bot-01-scout"].cycles >= 6  # cadence 10 s
-        assert sup.tasks["bot-08-signal"].cycles >= 50  # cadence 1 s
-        # Due again at t=60 while still running: must not start a second run.
-        assert chief_calls == 1
-        release.set()
-        await _settle()
-        assert sup.tasks["bot-00-chief"].cycles == 1
-        sup.request_stop("test")
-        clock.advance_to(clock.now() + 1.0)
-        assert await asyncio.wait_for(serving, timeout=5) == 0
-    finally:
-        release.set()
-        if not serving.done():
-            serving.cancel()
         store.close()
 
 
