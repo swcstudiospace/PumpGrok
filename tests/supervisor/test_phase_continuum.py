@@ -13,7 +13,12 @@ from pumpgrok.execution.paper_adapter.models import CurveSnapshot
 from pumpgrok.ledger.store import LedgerStore, recreate_ledger_db
 from pumpgrok.replay.clock import FixtureClock, WallClock, format_ts_utc
 from pumpgrok.replay.rng import make_rng
-from pumpgrok.supervisor.exit_rules import EXIT_HOLD_AFTER, EXIT_RETRY_S, ExitRules
+from pumpgrok.supervisor.exit_rules import (
+    EXIT_HOLD_AFTER,
+    EXIT_RETRY_S,
+    ExitRules,
+    GapFlatten,
+)
 from pumpgrok.supervisor.health import HealthServer
 from pumpgrok.supervisor.phase_nodes import read_node, write_node
 from pumpgrok.supervisor.scheduler.orders import buy_node
@@ -136,8 +141,14 @@ def _open(store: LedgerStore, clock: FixtureClock) -> None:
     )
 
 
-def _rules(store: LedgerStore, clock: FixtureClock, venue: _Venue) -> ExitRules:
+def _rules(
+    store: LedgerStore,
+    clock: FixtureClock,
+    venue: _Venue,
+    gap_flatten: GapFlatten | None = None,
+) -> ExitRules:
     return ExitRules(
+        gap_flatten=gap_flatten,
         store=store,
         curves=_Curves(),  # type: ignore[arg-type]
         exits=CFG,
@@ -146,12 +157,12 @@ def _rules(store: LedgerStore, clock: FixtureClock, venue: _Venue) -> ExitRules:
     )
 
 
-def _resume_exit(store: LedgerStore, clock: FixtureClock) -> None:
+def _resume_exit(store: LedgerStore, clock: FixtureClock, key: str = "resume-exit") -> None:
     store.append(
         ts_utc=format_ts_utc(clock.now()),
         source="paper",
         correlation_id="desk",
-        idempotency_key="resume-exit",
+        idempotency_key=key,
         type="JournalNote",
         payload={
             "source": "paper",
@@ -190,6 +201,8 @@ async def test_unknown_sell_stays_held_after_restart_until_a_human_resumes(
     clock = FixtureClock(start=START)
     store = _store(tmp_path / "ledger.sqlite")
     _open(store, clock)
+    # A resume note older than the hold must not release it.
+    _resume_exit(store, clock, "resume-before-hold")
     await _rules(store, clock, _Venue("unknown")).check(clock.now())
 
     venue = _Venue("filled")
@@ -201,6 +214,23 @@ async def test_unknown_sell_stays_held_after_restart_until_a_human_resumes(
     _resume_exit(store, clock)
     await restarted.check(clock.now())
     assert venue.calls == 1
+    store.close()
+
+
+async def test_failed_gap_flatten_keeps_an_unknown_sell_held(tmp_path: Path) -> None:
+    clock = FixtureClock(start=START)
+    store = _store(tmp_path / "ledger.sqlite")
+    _open(store, clock)
+    await _rules(store, clock, _Venue("unknown")).check(clock.now())
+
+    async def flatten(_mint: str) -> dict[str, Any] | None:
+        raise RuntimeError("no last value")
+
+    venue = _Venue("filled")
+    restarted = _rules(store, clock, venue, flatten)
+    assert [sell.status for sell in await restarted.flatten_at_gap()] == ["error"]
+    await restarted.check(clock.now())
+    assert venue.calls == 0
     store.close()
 
 

@@ -313,8 +313,10 @@ class ExitRules:
             node = read_node(self._store, node_id)
             if node is None or node["phase"] != "held":
                 return False
-            notes = self._store.read(types=["JournalNote"], limit=None)
-            if resume_after(notes, EXIT_SEAT, int(node["floor"])):
+            floor = int(node["floor"])
+            # Only a note after the hold floor can resume it; this runs on every poll.
+            notes = self._store.read(since_seq=floor + 1, types=["JournalNote"], limit=None)
+            if resume_after(notes, EXIT_SEAT, floor):
                 write_node(self._store, node_id, "active", failures=0)
                 return False
             resume_at = node["resume_at"]
@@ -339,6 +341,10 @@ class ExitRules:
         """Count one raised sell; hold and escalate at ``EXIT_HOLD_AFTER`` in a row."""
         try:
             node = read_node(self._store, node_id)
+            if node is not None and node["phase"] == "held" and node["resume_at"] is None:
+                # An unknown sell waits for a human resume. A raising gap flatten must not
+                # turn that hold back to active, or the next pass would sell again.
+                return
             failures = int(node.get("failures", 0)) + 1 if node else 1
             if failures < EXIT_HOLD_AFTER:
                 write_node(self._store, node_id, "active", rule=rule, failures=failures)

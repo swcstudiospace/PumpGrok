@@ -24,12 +24,21 @@
       "cmd": ".venv/bin/mypy src/",
       "exit_code": 0,
       "note": "Success: no issues found in 355 source files"
+    },
+    {
+      "cmd": ".venv/bin/pytest tests/supervisor/test_phase_continuum.py",
+      "exit_code": 0,
+      "note": "7 passed; run after the later exit hold fix, the broader runs above predate it"
     }
   ],
   "claims": [
     {
       "claim": "Buy candidates, seat restart budgets and failing exits are persisted phase nodes: a resumed serve does not place a past candidate again, a repeatedly failing exit is held, escalated once and reproposed, and an unknown sell stays held until a human resumes the exit seat.",
       "evidence_command_index": 0
+    },
+    {
+      "claim": "A gap flatten that raises does not release the hold on an unknown sell.",
+      "evidence_command_index": 4
     },
     {
       "claim": "A gateway call that times out reports `unknown` (do not retry) instead of internal_error, and its late result is logged.",
