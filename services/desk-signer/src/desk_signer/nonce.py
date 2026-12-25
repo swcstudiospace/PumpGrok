@@ -92,6 +92,7 @@ class NonceWindow:
         return value
 
     def _persist(self, nonce: int) -> None:
+        self._state_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = self._state_path.with_name(self._state_path.name + ".tmp")
         with open(tmp_path, "w", encoding="utf-8") as handle:
             handle.write(str(nonce))

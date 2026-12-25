@@ -20,6 +20,13 @@
 # host ./var/ directory writable by the container user before the first `up`;
 # see docs/runbooks/start_stop.md. Do not paper over this with a compose user
 # mapping, which changes the security posture.
+# Secrets arrive as Docker secrets under /run/secrets, read from KEY=VALUE files in ./.secrets/
+# (gitignored, kept out of the build context), one scope per service: pumpgrok_env (desk
+# settings; pumpgrok, pumpgrok-replay and desk-gateway), desk_gateway_env
+# (DESK_GATEWAY_TOKEN_<SHORT>; desk-gateway only) and desk_signer_env (DESK_SIGNER_*;
+# desk-signer only). Each process loads its own scopes at start; `environment:` entries win.
+# A service does not start without its files (an empty file is enough for pumpgrok.env).
+#
 # Port split: the serve process binds PUMPGROK_HEALTH__HOST (0.0.0.0 in this
 # container) because Docker forwards published ports to the container IP, never
 # to its loopback; LAN safety comes from publishing the host loopback only
@@ -99,7 +106,8 @@ services:
 
   # Desk gateway (TOOL-010): the MCP JSON-RPC projection over the paper registry, served by
   # `python -m desk_gateway`. Paper only: live mode is refused at start (exit 3). Per-seat
-  # tokens arrive as DESK_GATEWAY_TOKEN_<SHORT> through .env, never baked into the image.
+  # tokens arrive as DESK_GATEWAY_TOKEN_<SHORT> through the desk_gateway_env secret,
+  # never baked into the image.
   # Published on the host loopback only; /healthz answers without a token.
   desk-gateway:
     build: .
@@ -118,8 +126,12 @@ services:
       PYTHONPATH: "/app/services/desk-gateway/src"
       DESK_GATEWAY_HOST: "0.0.0.0"
       DESK_GATEWAY_PORT: "8787"
+      # The gateway refuses a non-loopback bind unless something fronts it. Here that is
+      # Docker's port forwarder, published on the host loopback only (below).
+      DESK_GATEWAY_REVERSE_PROXY: "${DESK_GATEWAY_REVERSE_PROXY:-1}"
     secrets:
       - pumpgrok_env
+      - desk_gateway_env
     volumes:
       - pumpgrok-state:/app/var
     ports:
@@ -145,8 +157,9 @@ services:
   # Desk signer (LIV-08/LIV-18): the segregated single-send signing service, served by
   # `python -m desk_signer`. Dormant by default: behind the `live` profile, never in the
   # default run path and never auto-started with the paper desk. Keys arrive only through
-  # the signer process environment (DESK_SIGNER_ATTEST_KEY, DESK_SIGNER_BLOCKHASH), never
-  # baked into the image or carried in desk config. Loopback only: 127.0.0.1:8789.
+  # the signer process environment (DESK_SIGNER_ATTEST_KEY, DESK_SIGNER_BLOCKHASH, from
+  # the desk_signer_env secret), never baked into the image or carried in desk config. The
+  # socket binds the container's own loopback and no port is published.
   desk-signer:
     profiles: ["live"]
     build:
@@ -167,11 +180,9 @@ services:
       DESK_SIGNER_PORT: "${DESK_SIGNER_PORT:-8789}"
       DESK_SIGNER_DATA_DIR: "${DESK_SIGNER_DATA_DIR:-/app/var/desk-signer}"
     secrets:
-      - pumpgrok_env
+      - desk_signer_env
     volumes:
       - pumpgrok-state:/app/var
-    ports:
-      - "127.0.0.1:8789:8789"    # loopback only; length-prefixed JSON IPC
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "python", "-c", "import socket,struct,json;s=socket.create_connection(('127.0.0.1',8789),timeout=4);body=json.dumps({'type':'health'}).encode();s.sendall(struct.pack('!I',len(body))+body);print(s.recv(4))"]
@@ -196,3 +207,7 @@ volumes:
 secrets:
   pumpgrok_env:
     file: ./.secrets/pumpgrok.env
+  desk_gateway_env:
+    file: ./.secrets/desk-gateway.env
+  desk_signer_env:
+    file: ./.secrets/desk-signer.env

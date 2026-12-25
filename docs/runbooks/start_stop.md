@@ -20,6 +20,14 @@ docker compose down
 - The service keeps no restart policy for one-shot runs; a long-running serve form uses `unless-stopped`.
 - `down` stops the container. Ledger and logs persist in the host `./var/` bind mount.
 
+## Secret files
+
+Compose mounts `KEY=VALUE` files from `./.secrets/` on the host as Docker secrets; each service loads its own at start. A service does not start while one of its files is missing. The container users must be able to read them: `chmod 700 .secrets` and `chmod 444 .secrets/*.env`.
+
+- `pumpgrok.env`: `PUMPGROK_*` settings for `pumpgrok`, `pumpgrok-replay` and `desk-gateway`; it may be empty.
+- `desk-gateway.env`: one `DESK_GATEWAY_TOKEN_<SHORT>` per seat (at least 32 bytes, all different). Without them every seat answers 503.
+- `desk-signer.env`: the signer only; see `docs/runbooks/signer.md`.
+
 ## Rules that apply to start and stop
 
 - The container runs as the non-root `pumpgrok` user, while a host bind mount is owned by the host user. On Linux hosts, make the host `./var/` directory writable by the container user before the first `up`; do not paper over this with a compose user mapping, which changes the security posture.

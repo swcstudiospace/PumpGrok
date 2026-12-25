@@ -1,0 +1,78 @@
+{
+  "task_id": "v4-pumpdesk-build-signer",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/pumpdesk-build-signer",
+  "approved_by": "pending: no approval or independent review yet; owner G-1 waiver by PR number and Greptile review follow on the PR",
+  "task": "Repair the desk-signer image build and CI, scope compose secrets per service, and add signer destination, daily-cap and reconcile safeguards",
+  "commands": [
+    {
+      "cmd": "services/desk-signer/.venv/bin/pytest services/desk-signer/tests",
+      "exit_code": 0,
+      "note": "55 passed"
+    },
+    {
+      "cmd": "services/desk-gateway/.venv/bin/pytest services/desk-gateway/tests",
+      "exit_code": 0,
+      "note": "71 passed"
+    },
+    {
+      "cmd": ".venv/bin/pytest tests/config tests/cli",
+      "exit_code": 0,
+      "note": "188 passed"
+    },
+    {
+      "cmd": ".venv/bin/ruff check and ruff format --check on the changed source, tests/config and services/desk-signer/tests",
+      "exit_code": 0,
+      "note": "All checks passed; 42 files already formatted"
+    },
+    {
+      "cmd": ".venv/bin/mypy src/pumpgrok/config services/desk-signer/src",
+      "exit_code": 0,
+      "note": "Success: no issues found in 19 source files"
+    },
+    {
+      "cmd": "bash scripts/assemble-prompts.sh --check",
+      "exit_code": 0,
+      "note": "assembled prompts clean"
+    },
+    {
+      "cmd": ".venv/bin/python scripts/generate-templates.py --check",
+      "exit_code": 0,
+      "note": "agent files clean"
+    },
+    {
+      "cmd": ".venv/bin/python -m pytest tests/safety",
+      "exit_code": 0,
+      "note": "333 passed, including the signer import allowlist"
+    }
+  ],
+  "claims": [
+    {
+      "claim": "The signer refuses a transfer to a destination outside DESK_SIGNER_DESTINATIONS and the wallet ATAs, caps the lamports signed per UTC day from the durable store across restarts, and answers `refused` to a failing message while continuing to serve.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The signer offers `pending` and `reconcile` operator subcommands that settle frames from operator-supplied evidence without a key or a send.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Desk, gateway and signer load KEY=VALUE Docker secret files at start; the process environment wins and a malformed line refuses the start without echoing the value. The signer uses its own loader and imports no desk configuration.",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Compose mounts a separate secret scope per service and publishes no signer port; the signer Dockerfile carries full base-image digests and no longer copies a missing README.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "CI gains a job that builds the desk and signer images, `make check` runs the gateway and signer suites, and the review workflow installs its Qwen and Omp CLIs from checksum-pinned artifacts.",
+      "evidence_command_index": 3
+    }
+  ],
+  "unverified": [
+    "No Docker image was built and compose was not started; the new CI images job is the first build check.",
+    "The workflow changes (ci.yml, muse-review.yml) and the pinned checksums were not executed or re-verified against upstream downloads.",
+    "The compose, Dockerfile and workflow claims rest on reading the diff, not on the cited test or lint command.",
+    "Full make check was not run locally."
+  ],
+  "rollback_plan": "Code and docs change on a seat branch; this PR deploys nothing. Rollback: git revert of the merge commit on main, then restart any process running the reverted code. Operators who already created .secrets/ files per this change would need the previous single pumpgrok.env layout again."
+}

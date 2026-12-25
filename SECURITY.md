@@ -30,8 +30,12 @@ names, and it reports names and locations only, never values.
 
 - Operator configuration arrives only as `PUMPGROK_*` environment variables. The package never
   reads a `.env` file itself (`src/pumpgrok/config/settings.py`).
-- `docker-compose.yml` mounts `./.secrets/pumpgrok.env` into its services as the compose secret
-  `pumpgrok_env`. Keep that file on the host only; never commit it.
+- `docker-compose.yml` mounts `KEY=VALUE` files from `./.secrets/` as Docker secrets under
+  `/run/secrets`, one scope per service: `pumpgrok.env` (desk settings; `pumpgrok`,
+  `pumpgrok-replay` and `desk-gateway`), `desk-gateway.env` (seat tokens; `desk-gateway` only)
+  and `desk-signer.env` (signer keys; `desk-signer` only). Each process loads its own files at
+  start. Keep them on the host only; `.secrets/` is gitignored and outside the image build
+  context.
 - `.env` is gitignored and excluded from the image by `.dockerignore`. No secret is passed as a
   build argument, and nothing is baked into the image.
 - `.env.example` carries placeholders only and must pass the secrets gate (G-3).

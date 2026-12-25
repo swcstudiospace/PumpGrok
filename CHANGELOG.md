@@ -30,6 +30,18 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 - `/livez` answers 200 while the loop runs, the health server drops clients that
   never send a request, a missing genesis equity no longer aborts the
   supervisor tick, and a promotion stage change lands in one transaction.
+- The `desk-signer` image builds again (full base-image digests, no missing
+  `COPY` source). CI now builds both images and `make check` runs the gateway
+  and signer test suites.
+- Compose services now receive their settings as per-service Docker secrets
+  from `./.secrets/` (`pumpgrok.env`, `desk-gateway.env`, `desk-signer.env`)
+  and load them at start; each service needs its files to exist. The gateway
+  starts inside its container, and the signer no longer publishes a port.
+- The desk signer refuses destinations that are not listed
+  (`DESK_SIGNER_DESTINATIONS`), caps the total signed per UTC day, survives a
+  failed message, and offers `pending` and `reconcile` operator commands.
+- The review workflow installs its fallback CLIs from checksum-pinned
+  artifacts.
 
 ### Removed
 

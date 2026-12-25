@@ -35,6 +35,7 @@ from pumpgrok.cli.verbs_state import (
     _ticket_verb,
 )
 from pumpgrok.cli.wiring import _find_only, _tools_entry, _verb_label
+from pumpgrok.config.secret_files import load_secret_env
 from pumpgrok.config.settings import (
     ConfigError,
     Settings,
@@ -163,6 +164,7 @@ def _dispatch(argv: Sequence[str]) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else list(argv)
     try:
+        load_secret_env("pumpgrok_env")
         return _dispatch(arguments)
     except UsageError as exc:
         _say(sys.stderr, f"usage error: {exc}")

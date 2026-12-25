@@ -15,7 +15,11 @@ BLOCKHASH = "BH-9"
 
 
 def _policy() -> Policy:
-    return Policy(wallet_atas=frozenset({"ATA-1"}), blockhash=FixedBlockhashSource(BLOCKHASH))
+    return Policy(
+        wallet_atas=frozenset({"ATA-1"}),
+        destinations=frozenset({"DST"}),
+        blockhash=FixedBlockhashSource(BLOCKHASH),
+    )
 
 
 def _approved(policy: Policy, frame: Frame) -> Frame:

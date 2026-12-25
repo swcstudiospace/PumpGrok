@@ -2,6 +2,7 @@
 .git
 .env
 .env.*
+.secrets
 .planning/*
 !.planning/STATE.md
 .receipts

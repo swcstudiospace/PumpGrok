@@ -16,7 +16,11 @@ BLOCKHASH = "BH-9"
 
 
 def _policy() -> Policy:
-    return Policy(wallet_atas=frozenset({"ATA-1"}), blockhash=FixedBlockhashSource(BLOCKHASH))
+    return Policy(
+        wallet_atas=frozenset({"ATA-1"}),
+        destinations=frozenset({"DST"}),
+        blockhash=FixedBlockhashSource(BLOCKHASH),
+    )
 
 
 def _valid() -> tuple[Policy, Frame]:
@@ -42,6 +46,7 @@ def test_policy_order_is_pinned() -> None:
         "deny_alt",
         "deny_unlisted",
         "deny_token2022_non_ata",
+        "deny_destination",
         "deny_foreign_blockhash",
         "deny_oversize",
         "verify_final_bytes",

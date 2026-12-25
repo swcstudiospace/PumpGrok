@@ -29,7 +29,11 @@ ATTEST_KEY = bytes(32)
 
 
 def _policy(atas: frozenset[str] = frozenset({"ATA-1"})) -> Policy:
-    return Policy(wallet_atas=atas, blockhash=FixedBlockhashSource(BLOCKHASH))
+    return Policy(
+        wallet_atas=atas,
+        destinations=frozenset({"DST"}),
+        blockhash=FixedBlockhashSource(BLOCKHASH),
+    )
 
 
 def _server(

@@ -3,8 +3,8 @@
 # default run path. Key material arrives only through the signer's process
 # environment at run time; nothing secret is baked into the image.
 
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1fe13a4fa5b AS builder
-COPY --from=ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c0074046663f8723158e90297d07957c0262b /uv /uvx /bin/
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS builder
+COPY --from=ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158e90297d07957c2294640262b /uv /uvx /bin/
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
@@ -12,11 +12,11 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /build
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
-COPY services/desk-signer/pyproject.toml services/desk-signer/uv.lock services/desk-signer/README.md ./services/desk-signer/
+COPY services/desk-signer/pyproject.toml services/desk-signer/uv.lock ./services/desk-signer/
 COPY services/desk-signer/src ./services/desk-signer/src
 RUN uv sync --frozen --no-dev --no-editable --project services/desk-signer
 
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1fe13a4fa5b AS runtime
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \

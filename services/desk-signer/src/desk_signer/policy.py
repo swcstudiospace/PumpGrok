@@ -6,6 +6,8 @@ A frame passes only when every check below passes, in :data:`POLICY_ORDER`:
 - ``deny_unlisted``: every instruction must name a listed program carrying a
   listed instruction; empty frames are refused;
 - ``deny_token2022_non_ata``: Token-2022 transfers land only on wallet ATAs;
+- ``deny_destination``: every transfer lands on a configured destination or a
+  wallet ATA; with neither configured, every frame is refused;
 - ``deny_foreign_blockhash``: the desk must leave the blockhash blank; the
   signer stamps its own recent blockhash at send time and never trusts a
   desk-supplied one;
@@ -52,6 +54,7 @@ POLICY_ORDER: Final[tuple[str, ...]] = (
     "deny_alt",
     "deny_unlisted",
     "deny_token2022_non_ata",
+    "deny_destination",
     "deny_foreign_blockhash",
     "deny_oversize",
     "verify_final_bytes",
@@ -60,6 +63,10 @@ POLICY_ORDER: Final[tuple[str, ...]] = (
 
 #: Default per-frame value ceiling: 1 SOL, expressed in lamports.
 MAX_FRAME_LAMPORTS: Final[int] = LAMPORTS_PER_SOL
+
+#: Default cumulative ceiling over all frames signed in one UTC day: 5 SOL.
+#: The server enforces it from the durable store, so a restart keeps the total.
+MAX_DAILY_LAMPORTS: Final[int] = 5 * LAMPORTS_PER_SOL
 
 #: Environment variable carrying the signer-owned recent blockhash.
 BLOCKHASH_ENV: Final[str] = "DESK_SIGNER_BLOCKHASH"
@@ -247,10 +254,16 @@ class Policy:
         wallet_atas: frozenset[str],
         blockhash: BlockhashSource,
         max_frame_lamports: int = MAX_FRAME_LAMPORTS,
+        destinations: frozenset[str] = frozenset(),
+        max_daily_lamports: int = MAX_DAILY_LAMPORTS,
     ) -> None:
         if max_frame_lamports <= 0:
             raise ValueError(f"max_frame_lamports must be positive, got {max_frame_lamports}")
+        if max_daily_lamports <= 0:
+            raise ValueError(f"max_daily_lamports must be positive, got {max_daily_lamports}")
         self._wallet_atas = wallet_atas
+        self._destinations = destinations | wallet_atas
+        self.max_daily_lamports = max_daily_lamports
         self._blockhash = blockhash
         self._max_frame_lamports = max_frame_lamports
 
@@ -284,6 +297,7 @@ class Policy:
             self._deny_alt(frame),
             self._deny_unlisted(frame),
             self._deny_non_ata(frame),
+            self._deny_destination(frame),
             self._deny_supplied_blockhash(frame),
             self._deny_oversize(frame),
         ):
@@ -325,6 +339,17 @@ class Policy:
                     allowed=False,
                     step="deny_token2022_non_ata",
                     reason=f"Token-2022 destination {item.destination!r} is not a wallet ATA",
+                )
+        return None
+
+    def _deny_destination(self, frame: Frame) -> Decision | None:
+        """Refuse transfers to a destination the operator did not list."""
+        for item in frame.instructions:
+            if item.destination not in self._destinations:
+                return Decision(
+                    allowed=False,
+                    step="deny_destination",
+                    reason=f"destination {item.destination!r} is not on the allowlist",
                 )
         return None
 

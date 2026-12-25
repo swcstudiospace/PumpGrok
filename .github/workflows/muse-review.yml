@@ -227,20 +227,34 @@ jobs:
       - name: Install Qwen CLI
         env:
           QWEN_VERSION: "0.28.6"
+          # npm dist.integrity of that exact tarball; bump both together.
+          QWEN_INTEGRITY: "sha512-8gU3SWVZsn7YnDVlvdDv3qPb0bDUxdWfq3eWPLDPNSgqggTbM4eVtckcAdxFKh/JmZKUis76m7YuWQnUvP1cww=="
         run: |
           set -euo pipefail
-          npm install -g "@qwen-code/qwen-code@${QWEN_VERSION}"
+          tarball="$RUNNER_TEMP/qwen-code.tgz"
+          curl -fsSL -o "$tarball" "https://registry.npmjs.org/@qwen-code/qwen-code/-/qwen-code-${QWEN_VERSION}.tgz"
+          actual="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
+          if [ "$actual" != "$QWEN_INTEGRITY" ]; then
+            echo "::error::qwen-code tarball does not match the pinned integrity" >&2
+            exit 1
+          fi
+          npm install -g "$tarball"
           qwen --version
 
-      # Pinned binary install: the installer verifies the sha256 against
-      # the release signed manifest for v19.4.11 before installing.
+      # Pinned release asset: no install script runs, and the binary must match
+      # OMP_SHA256 before it is installed. Bump both together.
       - name: Install Omp CLI
+        env:
+          OMP_VERSION: "v19.4.11"
+          OMP_SHA256: "677e13a5741fbb7b5485799f90e2c5493d3aec9cc22ccb98bd8fe81cdac344e7"
         run: |
           set -euo pipefail
-          curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.4.11
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$PATH"
-          omp --version
+          curl -fsSL -o "$RUNNER_TEMP/omp-download" "https://github.com/can1357/oh-my-pi/releases/download/${OMP_VERSION}/omp-linux-x64"
+          sha256sum -c <<< "${OMP_SHA256}  $RUNNER_TEMP/omp-download"
+          mkdir -p "$RUNNER_TEMP/bin"
+          install -m0755 "$RUNNER_TEMP/omp-download" "$RUNNER_TEMP/bin/omp"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/omp" --version
 
       # Subscription auth for the headless CLI is its credentials FILE: the
       # muse CLI reads ~/.config/muse/auth.json and does not read

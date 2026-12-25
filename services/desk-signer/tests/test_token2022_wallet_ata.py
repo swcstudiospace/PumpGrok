@@ -16,7 +16,11 @@ WALLET_ATAS = frozenset({"ATA-1", "ATA-2"})
 
 
 def _policy(atas: frozenset[str] = WALLET_ATAS) -> Policy:
-    return Policy(wallet_atas=atas, blockhash=FixedBlockhashSource(BLOCKHASH))
+    return Policy(
+        wallet_atas=atas,
+        destinations=frozenset({"DST"}),
+        blockhash=FixedBlockhashSource(BLOCKHASH),
+    )
 
 
 def _token2022(destination: str) -> Frame:
@@ -72,7 +76,7 @@ def test_rule_is_scoped_to_token2022() -> None:
                 program="system",
                 name="transfer",
                 source="SRC",
-                destination="ANYWHERE",
+                destination="DST",  # listed, but not an ATA
                 amount_lamports=100,
             ),
         ),
