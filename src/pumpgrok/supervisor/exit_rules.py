@@ -287,6 +287,8 @@ class ExitRules:
         self._book = LedgerExitBook(exits)
         self._sold: list[RuleSell] = []
         self._slippage_rejections: set[str] = set()
+        #: (resume floor, ledger head) -> resume verdict: one bounded scan per tick.
+        self._resume_cache: dict[tuple[int, int], bool] = {}
         self._watcher = PositionWatcher(self._book, self._price, self._sell, clock)
 
     def reload_exits(self, exits: ExitsSettings) -> None:
@@ -313,8 +315,18 @@ class ExitRules:
             node = read_node(self._store, node_id)
             if node is None or node["phase"] != "held":
                 return False
-            notes = self._store.read(types=["JournalNote"], limit=None)
-            if resume_after(notes, EXIT_SEAT, int(node["floor"])):
+            floor = int(node["floor"])
+            # Bounded lookup: only notes after the hold floor can resume it, so
+            # read just those (memoized per floor/head) instead of the full ledger.
+            key = (floor, self._store.count())
+            resumed = self._resume_cache.get(key)
+            if resumed is None:
+                notes = self._store.read(
+                    since_seq=floor + 1, types=["JournalNote"], limit=None
+                )
+                resumed = resume_after(notes, EXIT_SEAT, floor)
+                self._resume_cache[key] = resumed
+            if resumed:
                 write_node(self._store, node_id, "active", failures=0)
                 return False
             resume_at = node["resume_at"]
@@ -479,12 +491,16 @@ class ExitRules:
         sold: list[RuleSell] = []
         try:
             for mint in list(self._book.positions):
+                if self._book.strategy_sell_pending(mint):
+                    continue
+                # A held exit (incl. an unknown sell awaiting a human resume) must
+                # not be flattened either: a second sell would break single-send.
+                node_id = self._book.exit_node(mint)
+                if self._deferred(node_id):
+                    continue
                 ticket = self._book.ticket(mint)
                 if not self._book.claim_ticket(ticket):
                     continue
-                # A gap is crossed once, so a flatten is attempted even while the exit
-                # is held; a failure is still recorded on the position's node.
-                node_id = self._book.exit_node(mint)
                 try:
                     row = await self._gap_flatten(mint)
                 except Exception as exc:
