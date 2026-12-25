@@ -404,16 +404,20 @@ def _build_serve(
     store = runtime.store
     try:
         resumed_at = _resume_stamp(store)
+        # A fresh ledger's last row is a setup row stamped at the recording's start, so only
+        # a later stamp shows that an earlier process ran the timeline.
+        ran_until: float | None = None
         if (
             resumed_at is not None
             and isinstance(runtime.clock, FixtureClock)
             and resumed_at > runtime.clock.now()
         ):
             runtime.clock.advance_to(resumed_at)
+            ran_until = resumed_at
         trading = _replay_trading(runtime)
         if gap_policy:
             _apply_gap_policy(trading, runtime.dataset)
-        _restore_attempts(trading, store, resumed_at)
+        _restore_attempts(trading, store, ran_until)
         degraded = DegradedState()
         seat_filter = filter_cfg
         if active_set is not None:

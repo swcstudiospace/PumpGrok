@@ -26,9 +26,9 @@
       "note": "Success: no issues found in 355 source files"
     },
     {
-      "cmd": ".venv/bin/pytest tests/supervisor/test_phase_continuum.py",
+      "cmd": "python -m pytest -q -o addopts= -p no:cacheprovider tests/backtest tests/supervisor",
       "exit_code": 0,
-      "note": "7 passed; run after the later exit hold fix, the broader runs above predate it"
+      "note": "303 passed; run after the later exit hold and backtest entry fixes, the broader runs above predate them"
     }
   ],
   "claims": [
@@ -55,6 +55,10 @@
     {
       "claim": "The src tree passes mypy.",
       "evidence_command_index": 3
+    },
+    {
+      "claim": "A fresh replay ledger treats no candidate as already passed, so backtest entries are placed; a resumed ledger still does.",
+      "evidence_command_index": 4
     }
   ],
   "unverified": [
