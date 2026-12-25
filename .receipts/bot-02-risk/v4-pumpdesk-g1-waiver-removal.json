@@ -1,0 +1,22 @@
+{
+  "task_id": "v4-pumpdesk-g1-waiver-removal",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/pumpdesk-g1-waiver-removal",
+  "approved_by": "pending: cleanup requested by the orchestrator after PRs 291-294 merged; no independent review of this change yet",
+  "task": "Remove the one-time G-1 waiver for PRs 291, 292 and 293",
+  "commands": [
+    {"cmd": "pytest ci/tests/test_no_pr_waivers.py ci/tests/test_soak_waiver_sequence.py (on a throwaway commit of this change in a temporary clone)", "exit_code": 0, "note": "7 passed"},
+    {"cmd": "ruff check and ruff format --check ci/tests/test_no_pr_waivers.py", "exit_code": 0, "note": "All checks passed; 1 file already formatted"},
+    {"cmd": "git diff 02eee7e6^ -- .github/workflows/gates.yml ci/tests/test_no_pr_waivers.py", "exit_code": 0, "note": "empty output"}
+  ],
+  "claims": [
+    {"claim": "The waiver comments and the if: exemption are removed from the G-1 Path ownership step, and PR_NUMBER_WAIVERS is empty again.", "evidence_command_index": 0},
+    {"claim": "The edited test file passes ruff.", "evidence_command_index": 1},
+    {"claim": "gates.yml and test_no_pr_waivers.py match their content before 02eee7e6.", "evidence_command_index": 2}
+  ],
+  "unverified": [
+    "The gates workflow was not executed on GitHub.",
+    "Full make check and the rest of ci/tests were not run locally."
+  ],
+  "rollback_plan": "CI-configuration change only; deploys nothing. Rollback: git revert of the merge commit on main, which restores the waiver."
+}
