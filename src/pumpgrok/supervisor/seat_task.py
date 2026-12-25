@@ -353,7 +353,7 @@ class SeatTask:
         """
         log.error("exit halt not written for %s: %s", self.seat_id, exc)
         self._latch_unreadable_ledger()
-        if self._halt_escalated or self._halt_escalated_persisted():
+        if self._halt_escalated:
             return
         try:
             append_escalation(
@@ -366,30 +366,8 @@ class SeatTask:
                 correlation_id=self._correlation_id,
             )
             self._halt_escalated = True
-            # Persist the once-only dedup alongside the phase nodes, so a restart
-            # does not re-escalate (the in-memory flag resets per constructor).
-            try:
-                write_node(
-                    self._store,
-                    f"halt|{self.seat_id}",
-                    "held",
-                    escalated=True,
-                    kind=KIND_LEDGER_READ_FAILED,
-                )
-            except Exception as node_exc:
-                log.warning(
-                    "halt escalation dedup not recorded for %s: %s", self.seat_id, node_exc
-                )
         except Exception as append_exc:
             log.warning("escalation append failed for %s: %s", self.seat_id, append_exc)
-
-    def _halt_escalated_persisted(self) -> bool:
-        """Whether the halt-missing-equity escalation already fired (phase node)."""
-        try:
-            node = read_node(self._store, f"halt|{self.seat_id}")
-        except Exception:
-            return False
-        return bool(node and node.get("escalated"))
 
     def _initial_equity(self) -> int:
         """Recorded initial equity; missing or corrupt meta raises, never 0."""
