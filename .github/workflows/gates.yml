@@ -80,7 +80,11 @@ jobs:
       - name: G-1 — Manifest self-check
         run: python3 -P ci/gates/check_ownership.py --validate-manifest
 
+      # One-time waiver for PR 291 (live serve safety, bot-02-risk): owner-approved 2026-12-24, step-scoped to this G-1 Path ownership step only (exception path: cross-seat package carrying chief-owned live_paper.py and strategies runbook plus the journal-owned changelog). Only PR 291 from this repository is waived; every other gate stays enforced. Remove this waiver (and ci/tests/test_no_pr_waivers.py PR_NUMBER_WAIVERS entry) in the cleanup change after the merge.
+      # One-time waiver for PR 292 (desk-signer build and CI, bot-02-risk): owner-approved 2026-12-24, step-scoped to this G-1 Path ownership step only (exception path: cross-seat package carrying chief-owned gateway entrypoint, setup skill and runbooks plus the journal-owned changelog). Only PR 292 from this repository is waived; every other gate stays enforced. Remove this waiver (and ci/tests/test_no_pr_waivers.py PR_NUMBER_WAIVERS entry) in the cleanup change after the merge.
+      # One-time waiver for PR 293 (supervisor holds, bot-00-chief): owner-approved 2026-12-24, step-scoped to this G-1 Path ownership step only (exception path: cross-seat package carrying risk-owned promotion stages, tests and ARCHITECTURE.md plus the journal-owned changelog). Only PR 293 from this repository is waived; every other gate stays enforced. Remove this waiver (and ci/tests/test_no_pr_waivers.py PR_NUMBER_WAIVERS entry) in the cleanup change after the merge.
       - name: G-1 — Path ownership
+        if: (github.event['pull_request']['number'] != 291 && github.event['pull_request']['number'] != 292 && github.event['pull_request']['number'] != 293) || github.event['pull_request']['head']['repo']['full_name'] != github.repository
         env:
           BOT: ${{ steps.bot.outputs.bot }}
           BASE_REF: ${{ github.base_ref || 'main' }}
