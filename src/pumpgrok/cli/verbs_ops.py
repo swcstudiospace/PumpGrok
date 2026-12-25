@@ -40,12 +40,13 @@ from pumpgrok.doctor import (
     installed_job_findings,
     inventory_json,
 )
-from pumpgrok.ledger.paths import PAPER_LEDGER_PATH
+from pumpgrok.ledger.paths import DESK_DATA_DIR, PAPER_LEDGER_PATH
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.replay.clock import WallClock
 from pumpgrok.reporting.daily import DailyReport
 from pumpgrok.reporting.render import render_daily, render_weekly
 from pumpgrok.reporting.weekly import WeeklyReport
+from pumpgrok.risk.killswitch import killswitch_file
 from pumpgrok.supervisor.scheduler import run_once_replay
 from pumpgrok.tools import ensure_paper_genesis
 
@@ -87,6 +88,7 @@ def _live_serve(args: argparse.Namespace, settings: Settings) -> int:
         rng_seed=settings.replay.seed,
         portal_ws_url=settings.data.ws_url,
         exits=settings.exits,
+        killswitch_path=killswitch_file(DESK_DATA_DIR),
     )
 
 

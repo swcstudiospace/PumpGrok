@@ -30,8 +30,7 @@ from pumpgrok.promotion.evaluator import EvidenceView, PromotionEvaluator
 from pumpgrok.promotion.stages import (
     StageRow,
     Transition,
-    append_stage_row,
-    append_transition,
+    append_stage_change,
     decision_log,
     read_stage_row,
 )
@@ -126,9 +125,9 @@ class EventDesk:
         )
         if previous is None or next_stage != previous:
             ts = format_ts_utc(self.clock.now())
-            append_stage_row(self.store, new_row, by="gate:promotion", ts_utc=ts)
-            append_transition(
+            append_stage_change(
                 self.store,
+                new_row,
                 Transition(
                     strategy_id=evidence.strategy_id,
                     previous_stage=previous,

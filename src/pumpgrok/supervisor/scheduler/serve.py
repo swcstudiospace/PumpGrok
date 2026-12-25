@@ -29,11 +29,13 @@ from pumpgrok.risk.limits import EngineLimits
 from pumpgrok.supervisor.health import HealthServer
 from pumpgrok.supervisor.lifecycle import install_signal_handlers, shutdown
 from pumpgrok.supervisor.metrics import Metrics
+from pumpgrok.supervisor.phase_nodes import read_node, write_node
 from pumpgrok.supervisor.scheduler.degraded import DegradedState, fold_latches, kill_switch_engaged
 from pumpgrok.supervisor.scheduler.orders import (
     _apply_gap_policy,
     _check_cycle_rows,
     _replay_trading,
+    buy_node,
 )
 from pumpgrok.supervisor.scheduler.replay_cycles import _replay_cycles
 from pumpgrok.supervisor.scheduler.replay_runtime import (
@@ -320,20 +322,39 @@ class _ServeRules:
         self.loaded = active
 
 
-def _restore_attempts(trading: _ReplayTrading, store: LedgerStore) -> None:
-    """Keep previously placed buys ineligible on a resumed timeline."""
-    # A BUY is attempted only when the resumed ledger already holds its OrderPlaced row:
-    # same side and mint, and the same ts_utc as the candidate stamp. Others stay eligible.
+def _restore_attempts(
+    trading: _ReplayTrading, store: LedgerStore, resumed_at: float | None
+) -> None:
+    """Keep every already-decided BUY ineligible on a resumed timeline.
+
+    A candidate is decided when the ledger holds its OrderPlaced row (same mint and stamp),
+    when its phase node exists, or when the timeline already passed it. A claim the last
+    process never finished, and a passed candidate with no record, become ``held`` nodes
+    with the reason: neither is bought at the later clock, and neither vanishes.
+    """
     placed: set[tuple[str, float]] = set()
     for row in store.read(types=["OrderPlaced"], limit=None):
         payload = row.get("payload") or {}
         if payload.get("side") == "buy":
             placed.add((str(payload.get("mint", "")), parse_ts_utc(str(row["ts_utc"]))))
-    trading.attempted.update(
-        i
-        for i, candidate in enumerate(trading.candidates)
-        if candidate.verdict.decision == BUY and (candidate.token.mint, candidate.ts) in placed
-    )
+    for index, candidate in enumerate(trading.candidates):
+        if candidate.verdict.decision != BUY:
+            continue
+        was_placed = (candidate.token.mint, candidate.ts) in placed
+        node_id = buy_node(candidate.token.mint, candidate.ts)
+        node = read_node(store, node_id)
+        passed = resumed_at is not None and candidate.ts <= resumed_at
+        if node is not None and node["phase"] == "active":
+            write_node(
+                store,
+                node_id,
+                "landed" if was_placed else "held",
+                reason="order_recorded" if was_placed else "interrupted",
+            )
+        elif node is None and passed and not was_placed:
+            write_node(store, node_id, "held", reason="passed_before_resume")
+        if was_placed or passed or node is not None:
+            trading.attempted.add(index)
 
 
 def _build_serve(
@@ -383,16 +404,20 @@ def _build_serve(
     store = runtime.store
     try:
         resumed_at = _resume_stamp(store)
+        # A fresh ledger's last row is a setup row stamped at the recording's start, so only
+        # a later stamp shows that an earlier process ran the timeline.
+        ran_until: float | None = None
         if (
             resumed_at is not None
             and isinstance(runtime.clock, FixtureClock)
             and resumed_at > runtime.clock.now()
         ):
             runtime.clock.advance_to(resumed_at)
+            ran_until = resumed_at
         trading = _replay_trading(runtime)
         if gap_policy:
             _apply_gap_policy(trading, runtime.dataset)
-        _restore_attempts(trading, store)
+        _restore_attempts(trading, store, ran_until)
         degraded = DegradedState()
         seat_filter = filter_cfg
         if active_set is not None:
@@ -582,7 +607,7 @@ async def serve_replay(
     )
     supervisor, metrics, store = parts.supervisor, parts.metrics, parts.store
     server = HealthServer(
-        supervisor.clock,
+        WallClock(),  # client read deadlines are real time; the replay clock can stand still
         supervisor.health_status,
         supervisor.ready,
         get_metrics=metrics.exposition,

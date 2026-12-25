@@ -1,5 +1,10 @@
 """run --record session and live serve paper cycles.
 
+The serve honours the operator's stops: the ``var/desk/KILLSWITCH`` latch and
+the halt, kill and strategy-kill rows of the operator ledger. Exit rules, kill
+polling and kill flatten run from one clock-scheduled task, so they act on a
+silent feed too; curve ticks only wake it early.
+
 The dataset recorder lives at the dataset directory. Portal and logs frames are
 recorded before they are pumped, and the clock is pinned to the frame's arrival
 ts for the whole pump, so each observation is stamped with that ts rather than
@@ -23,6 +28,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from pumpgrok.config.sections.engine import ExitsSettings
 from pumpgrok.core.adapter import ExitRuleReason, OrderRequest, Side
+from pumpgrok.core.approvals import ApprovalRecord
 from pumpgrok.core.errors import OrderRejectedError, OrderUnknownError
 from pumpgrok.core.ids import IdFactory, bind_calling_seat
 from pumpgrok.core.risk_budget import RiskBudget
@@ -44,7 +50,13 @@ from pumpgrok.events.sources import SourceSupervisor
 from pumpgrok.execution.curve_math import spot_price_scaled
 from pumpgrok.execution.paper_adapter.models import CurveSnapshot
 from pumpgrok.ledger.autonomy import read_autonomy
-from pumpgrok.ledger.paths import PAPER_LEDGER_PATH
+from pumpgrok.ledger.paths import DESK_DATA_DIR, PAPER_LEDGER_PATH
+from pumpgrok.ledger.stop_state import (
+    STOP_ROW_TYPES,
+    halt_reason,
+    kill_reason,
+    killed_strategy_names,
+)
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.replay.clock import Clock, format_ts_utc, parse_ts_utc
 from pumpgrok.replay.live_recorder import (
@@ -56,6 +68,7 @@ from pumpgrok.replay.live_recorder import (
 from pumpgrok.replay.rng import make_rng
 from pumpgrok.replay.sources import FixtureCurveSource
 from pumpgrok.risk.engine.constants import BUY_SEAT, SELL_SEAT
+from pumpgrok.risk.killswitch import ClearRefused, KillSwitch, killswitch_file
 from pumpgrok.risk.limits import EngineLimits
 from pumpgrok.strategies.base import Intent
 from pumpgrok.strategies.tape import Tick
@@ -66,6 +79,7 @@ from pumpgrok.supervisor.live_paper import (
     build_live_paper,
     build_live_paper_root,
 )
+from pumpgrok.tools.risk.kill_switch import flatten_hook_for
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +108,11 @@ def _serve_strategy_params(budget: RiskBudget) -> dict[str, dict[str, Any]]:
 
 
 _SERVE_CORRELATION_ID = "live-serve"
+
+#: Bounds on the exit reconciler's timer. The upper bound keeps kill polling
+#: within one 5 s risk cycle; the lower one stops a zero poll interval spinning.
+_RECONCILE_MIN_S = 0.1
+_RECONCILE_MAX_S = 5.0
 
 
 def _operator_autonomy(
@@ -145,6 +164,80 @@ def _journal_serve_refusal(store: LedgerStore, clock: Clock, intent: Intent, rea
     )
 
 
+def _operator_buy_stop(operator_ledger_path: Path, clock: Clock, strategy_id: str) -> str | None:
+    """Why the operator ledger forbids a buy now, or None when it allows one.
+
+    Read per buy, so a halt or kill recorded while the serve runs applies at
+    once. An absent ledger holds no stop; an unreadable one refuses the buy.
+    The read never creates the file.
+    """
+    if not operator_ledger_path.exists():
+        return None
+    try:
+        with closing(LedgerStore(operator_ledger_path)) as store:
+            rows = store.read(types=list(STOP_ROW_TYPES), limit=None)
+    except Exception as exc:
+        return f"operator ledger unreadable: {type(exc).__name__}"
+    halted = halt_reason(rows, through_day=format_ts_utc(clock.now())[:10])
+    if halted is not None:
+        return f"operator halt: {halted}"
+    killed = kill_reason(rows)
+    if killed is not None:
+        return f"operator kill: {killed}"
+    if killed_strategy_names(rows, strategy_id):
+        return f"operator strategy kill: {strategy_id}"
+    return None
+
+
+def _mirror_operator_clear(
+    store: LedgerStore, clock: Clock, operator_ledger_path: Path, latch_path: Path
+) -> None:
+    """Release the serve ledger's kill once the operator has cleared theirs.
+
+    The serve records a ``KillSwitchSet`` in its own ledger when it observes the
+    operator latch, and ``killswitch clear`` writes only the operator ledger.
+    The human approval of a clear newer than the serve's set is applied to the
+    serve ledger. Nothing happens while the latch file exists or the operator
+    ledger still holds a kill, and the latch file is never touched.
+    """
+    own = store.read(types=["KillSwitchSet", "KillSwitchCleared"], limit=None)
+    if not own or own[-1]["type"] != "KillSwitchSet":
+        return
+    if latch_path.is_file() or not operator_ledger_path.exists():
+        return
+    with closing(LedgerStore(operator_ledger_path)) as operator:
+        kills = operator.read(types=["KillSwitchSet", "KillSwitchCleared"], limit=None)
+        if not kills or kills[-1]["type"] != "KillSwitchCleared":
+            return
+        if parse_ts_utc(str(kills[-1]["ts_utc"])) <= parse_ts_utc(str(own[-1]["ts_utc"])):
+            return
+        approval_id = kills[-1]["payload"]["approval_id"]
+        approvals = [
+            row["payload"]
+            for row in operator.read(types=["ApprovalRecorded"], limit=None)
+            if row["payload"].get("id") == approval_id
+        ]
+    if not approvals:
+        return
+    payload = approvals[-1]
+    approval = ApprovalRecord(
+        id=payload["id"],
+        kind=payload["kind"],
+        approved_by=payload["approved_by"],
+        raw_message=payload["raw_message"],
+        at=payload["at"],
+    )
+    try:
+        KillSwitch(clock, store=store).request_clear(
+            approval,
+            str(payload["raw_message"]),
+            ts_utc=format_ts_utc(clock.now()),
+            correlation_id=_SERVE_CORRELATION_ID,
+        )
+    except ClearRefused as exc:
+        log.warning("operator kill clear not applied to the serve: %s", exc.detail)
+
+
 class _LiveCurveSource:
     """The exit rules' curve source over the root's live price source.
 
@@ -184,10 +277,10 @@ async def _run_exit_cycle(
     exit_box: dict[str, Any],
     ts: float,
 ) -> None:
-    """One serve exit cycle at tick time ``ts``; journaled, never raised.
+    """One serve exit cycle at clock time ``ts``; journaled, never raised.
 
     Throttled by the exit settings' poll interval: at most one cycle per
-    ``stop_loss_poll_seconds`` of tick time. A cycle refreshes the marks
+    ``stop_loss_poll_seconds``. A cycle refreshes the marks
     through the adapter's combined mark path (the replay cycle's order:
     marks first, so the sell's risk evaluation sees fresh marks and the
     trailing-stop peaks persist), then runs one exit-rules pass, then
@@ -239,6 +332,44 @@ async def _run_exit_cycle(
         )
 
 
+async def _reconcile_exits(
+    *,
+    desk: LivePaperDesk,
+    root: LivePaperRoot,
+    exit_box: dict[str, Any],
+    clock: Clock,
+    nudge: asyncio.Event,
+    stop: asyncio.Event,
+    operator_ledger_path: Path,
+    latch_path: Path,
+) -> None:
+    """Run kill handling and the exit cycle on the clock until ``stop`` is set.
+
+    This one task is the only driver of exits and kill flatten, so passes never
+    overlap. It wakes on its timer or on ``nudge`` (a curve tick), whichever
+    comes first, and makes one last pass after ``stop``. A failed step is logged
+    and tried again on the next pass; it never skips the other steps.
+    """
+    interval = min(max(exit_box["poll_s"], _RECONCILE_MIN_S), _RECONCILE_MAX_S)
+    while True:
+        nudge.clear()
+        try:
+            _mirror_operator_clear(desk.store, clock, operator_ledger_path, latch_path)
+        except Exception as exc:
+            log.warning("serve kill-clear check failed (%s)", type(exc).__name__)
+        try:
+            await root.risk.poll_kill_sources()
+        except Exception as exc:
+            log.warning("serve kill poll failed (%s): %s", type(exc).__name__, exc)
+        try:
+            await _run_exit_cycle(desk, root, exit_box, clock.now())
+        except Exception as exc:
+            log.warning("serve exit pass failed (%s): %s", type(exc).__name__, exc)
+        if stop.is_set():
+            return
+        await _wait_for_arrival(nudge, clock, interval)
+
+
 def _step_in_order(desk: LivePaperDesk, order: dict[str, Any], tick: Tick) -> list[Intent] | None:
     """Step one tick, or drop it (counted and journaled) if it is out of order.
 
@@ -268,8 +399,10 @@ def _step_in_order(desk: LivePaperDesk, order: dict[str, Any], tick: Tick) -> li
 def _make_trader_handler(
     desk_box: dict[str, LivePaperDesk],
     root_box: dict[str, LivePaperRoot],
-    exit_box: dict[str, Any],
     order_box: dict[str, Any] | None = None,
+    *,
+    nudge: asyncio.Event | None = None,
+    buy_stop: Callable[[Intent], str | None] | None = None,
 ) -> Callable[[Event], Awaitable[None]]:
     """Build the serve's bus handler: curve ticks drive the trading desk.
 
@@ -277,9 +410,9 @@ def _make_trader_handler(
     composed over the root), so both are late-bound through their boxes and
     a delivery before composition lands is a no-op. The handler never
     raises: a failed drive or a failed placement is journaled instead of
-    failing the bus delivery. After the tick's intents are routed, the
-    same tick drives one throttled exit cycle (marks + exit rules), so
-    positions the serve opens can also close here.
+    failing the bus delivery. ``buy_stop`` names why a buy intent is
+    forbidden, and such an intent is journaled and not routed. Every curve
+    tick, whatever its outcome, sets ``nudge`` to wake the exit reconciler.
 
     Tick ordering (SPE-41347 follow-up): the runtime requires globally
     non-decreasing tick timestamps, but the bus delivers curve ticks on
@@ -309,6 +442,13 @@ def _make_trader_handler(
         """
         if event.kind is not EventKind.curve_tick:
             return
+        try:
+            await _drive(event)
+        finally:
+            if nudge is not None:
+                nudge.set()
+
+    async def _drive(event: Event) -> None:
         desk = desk_box.get("desk")
         if desk is None:
             return
@@ -343,17 +483,24 @@ def _make_trader_handler(
                 f"strategy drive failed for {mint}: {exc}",
             )
             return
-        await _route_intents(desk, intents)
-        if root is not None:
-            await _run_exit_cycle(desk, root, exit_box, tick.ts)
+        await _route_intents(desk, intents, buy_stop)
 
     return _trade_on_tick
 
 
-async def _route_intents(desk: LivePaperDesk, intents: list[Intent]) -> None:
+async def _route_intents(
+    desk: LivePaperDesk,
+    intents: list[Intent],
+    buy_stop: Callable[[Intent], str | None] | None = None,
+) -> None:
     """Route each intent through the desk's router as the buy seat; never raise."""
     for intent in intents:
         try:
+            if buy_stop is not None and intent.side == "buy":
+                stopped = buy_stop(intent)
+                if stopped is not None:
+                    _journal_serve_refusal(desk.store, desk.clock, intent, stopped)
+                    continue
             # Placement is the sniper seat's paper write: the adapter's
             # risk evaluation reads the calling seat, and buys may only
             # come from BUY_SEAT, so bind it for the route, exactly as
@@ -466,8 +613,8 @@ def _take_next(inboxes: dict[str, asyncio.Queue[Arrival]], last: str) -> Arrival
     return None
 
 
-async def _wait_for_arrival(wake: asyncio.Event, clock: PinnedClock, seconds: float) -> None:
-    """Wait until a reader queues an arrival, or ``seconds`` pass on ``clock``."""
+async def _wait_for_arrival(wake: asyncio.Event, clock: Clock, seconds: float) -> None:
+    """Wait until ``wake`` is set, or ``seconds`` pass on ``clock``."""
     try:
         async with clock.timeout(seconds):
             await wake.wait()
@@ -610,14 +757,12 @@ async def _record_session(
         logs=factory(_ws_url(endpoint)),
     )
     rpc = RecordingJsonRpc(endpoint, routed, recorder, pinned)
-    started = pinned.monotonic()
-    deadline = started + duration_s
     try:
         await _record_subscribed(
             dataset_dir,
             pinned=pinned,
             arrivals=clock,
-            deadline=deadline,
+            duration_s=duration_s,
             mints=mints,
             recorder=recorder,
             rpc=rpc,
@@ -639,7 +784,7 @@ async def _record_subscribed(
     *,
     pinned: PinnedClock,
     arrivals: Clock,
-    deadline: float,
+    duration_s: float,
     mints: frozenset[str] | None,
     recorder: LiveRecorder,
     rpc: RecordingJsonRpc,
@@ -651,7 +796,11 @@ async def _record_subscribed(
     max_age_s: float,
     max_observations: int,
 ) -> None:
-    """Subscribe both feeds on their sockets, pump arrivals until ``deadline``, then seal."""
+    """Subscribe both feeds on their sockets, pump arrivals for ``duration_s``, then seal.
+
+    The window starts once both feeds are subscribed, so setup time does not shorten
+    the recording. ``duration_s`` also bounds the subscription retries.
+    """
     with tempfile.TemporaryDirectory() as scratch:
         scratch_path = Path(scratch)
         root = await build_live_paper_root(
@@ -719,11 +868,13 @@ async def _record_subscribed(
                     limiter=limiter,
                     metadata=metadata,
                 )
-                await _subscribe_with_retry(portal, logs, clock=pinned, deadline=deadline)
+                await _subscribe_with_retry(
+                    portal, logs, clock=pinned, deadline=pinned.monotonic() + duration_s
+                )
                 await _pump(
                     clock=pinned,
                     arrivals=arrivals,
-                    deadline=deadline,
+                    deadline=pinned.monotonic() + duration_s,
                     portal=portal,
                     logs=logs,
                     recorder=recorder,
@@ -889,6 +1040,160 @@ async def _subscribe_with_retry(
             delay = min(delay * BACKOFF_FACTOR, BACKOFF_MAX_S)
 
 
+def _serve_exit_rules(
+    root: LivePaperRoot,
+    *,
+    clock: Clock,
+    limits: EngineLimits,
+    exits: ExitsSettings,
+) -> ExitRules:
+    """The serve's exit rules, selling and graduating through the root's paper adapter."""
+    # The exit seat's writes, composed over the root's adapter: a rule
+    # sell is one paper order carrying the position's ticket and full
+    # token units, placed as SELL_SEAT exactly as buys are placed as
+    # BUY_SEAT. A risk refusal is a clean "rejected" outcome for the
+    # rules (the adapter already recorded it); an unknown outcome is
+    # reported as such so the rules hold the position out, never
+    # retrying a sell whose fate is unclear (R18, single-send).
+    exit_ids = IdFactory(clock, make_rng())
+
+    async def _place_serve_sell(mint: str, ticket: str, units: int, rule: str) -> dict[str, Any]:
+        request = OrderRequest(
+            ticket_id=ticket,
+            mint=mint,
+            side=Side.SELL,
+            decision_id=exit_ids.ulid(),
+            token_units=units,
+            max_slippage_bps=limits.max_slippage_bps,
+            approval_id=f"apr-{exit_ids.ulid()}",
+            exit_reason=cast(ExitRuleReason, rule) if rule in EXIT_REASONS else None,
+            correlation_id=_SERVE_CORRELATION_ID,
+        )
+        try:
+            with bind_calling_seat(SELL_SEAT):
+                fill = await root.adapter.place(request)
+        except OrderRejectedError as exc:
+            return {"status": "rejected", "reason": str(exc)}
+        except OrderUnknownError as exc:
+            return {"status": "unknown", "reason": str(exc)}
+        return {"status": str(fill.status), "reason": fill.reason or ""}
+
+    async def _close_serve_graduated(mint: str, last_s: int, last_t: int) -> dict[str, Any] | None:
+        with bind_calling_seat(SELL_SEAT):
+            return await root.adapter.close_on_graduation(
+                mint, last_s=last_s, last_t=last_t, source="paper"
+            )
+
+    return ExitRules(
+        store=root.store,
+        # ExitRules annotates the concrete fixture source; it relies
+        # only on the async curve read and last_open_reserves, which
+        # the live source provides over the price source.
+        curves=cast(FixtureCurveSource, _LiveCurveSource(root.prices)),
+        exits=exits,
+        clock=clock,
+        place_sell=_place_serve_sell,
+        graduate=_close_serve_graduated,
+    )
+
+
+async def _pump_serve_feeds(
+    root: LivePaperRoot,
+    routed: feed_transport.RoutedReadTransport,
+    *,
+    clock: Clock,
+    data_dir: Path,
+    rng_seed: int,
+    once: bool,
+    pump_window_s: float | None,
+) -> None:
+    """Subscribe both feeds and pump them into the root's bridge.
+
+    ``once`` pumps one window (``pump_window_s``, ``_ONCE_PUMP_WINDOW_S`` when None);
+    otherwise the pump runs until SIGTERM or SIGINT, or until both sockets end.
+    """
+    pinned = PinnedClock(clock)
+    watch = WatchSet(max_watched_mints=WATCH_CAPACITY)
+    mintbook = MintBook(watch=watch)
+    # One metadata book for the serve, shared by both feeds: the portal
+    # feed deposits creation evidence, the logs feed deposits buyer
+    # evidence and stamps it onto the ticks the recorder writes.
+    metadata = MetadataBook()
+    limiter = RollingWindowLimiter(pinned, limit=_RATE_LIMIT, window_s=_RATE_WINDOW_S)
+    portal_frames, logs_frames = _PushFrames(), _PushFrames()
+    # One supervisor per feed: the pump pins the shared clock to each
+    # arrival in turn, and arrivals interleave across the two sockets, so
+    # a supervisor shared by both feeds would see the other feed's earlier
+    # arrivals as non-monotonic frame timestamps.
+    with (
+        closing(
+            SourceSupervisor(
+                pinned, make_rng(rng_seed), path=data_dir / "portal-feed-cursor.sqlite"
+            )
+        ) as portal_supervisor,
+        closing(
+            SourceSupervisor(pinned, make_rng(rng_seed), path=data_dir / "logs-feed-cursor.sqlite")
+        ) as logs_supervisor,
+    ):
+        portal = PortalFeed(
+            boundary=root.boundary,
+            frames=portal_frames,
+            clock=pinned,
+            supervisor=portal_supervisor,
+            mintbook=mintbook,
+            bridge=root.bridge,
+            limiter=limiter,
+            metadata=metadata,
+        )
+        logs = LogsFeed(
+            boundary=root.boundary,
+            frames=logs_frames,
+            clock=pinned,
+            supervisor=logs_supervisor,
+            watch=watch,
+            bridge=root.bridge,
+            limiter=limiter,
+            metadata=metadata,
+        )
+        window = _ONCE_PUMP_WINDOW_S if pump_window_s is None else pump_window_s
+        await _subscribe_with_retry(
+            portal,
+            logs,
+            clock=pinned,
+            deadline=pinned.monotonic() + window if once else None,
+        )
+        if once:
+            await _pump(
+                clock=pinned,
+                arrivals=clock,
+                deadline=pinned.monotonic() + window,
+                portal=portal,
+                logs=logs,
+                recorder=root.bridge.recorder,
+                portal_frames=portal_frames,
+                logs_frames=logs_frames,
+                portal_socket=routed.portal_frames(),
+                logs_socket=routed.logs_frames(),
+                mints=None,
+            )
+        else:
+            await _pump_until_stopped(
+                _pump(
+                    clock=pinned,
+                    arrivals=clock,
+                    deadline=float("inf"),
+                    portal=portal,
+                    logs=logs,
+                    recorder=root.bridge.recorder,
+                    portal_frames=portal_frames,
+                    logs_frames=logs_frames,
+                    portal_socket=routed.portal_frames(),
+                    logs_socket=routed.logs_frames(),
+                    mints=None,
+                )
+            )
+
+
 async def _serve(
     *,
     endpoint: str,
@@ -906,6 +1211,7 @@ async def _serve(
     session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
     operator_ledger_path: Path = PAPER_LEDGER_PATH,
     exits: ExitsSettings | None = None,
+    killswitch_path: Path | None = None,
 ) -> None:
     """Serve the live-data paper desk: subscribe on the sockets, then pump them.
 
@@ -921,12 +1227,17 @@ async def _serve(
     paper adapter. The autonomy level is read once, here, from the operator
     ledger and passed to both the router and the root's risk engine; below
     ``autonomous-paper`` every intent is refused and journaled, and no order is
-    placed. The same ticks drive the exit cycle: marks through the adapter and
-    one exit-rules pass under the operator's exit settings (``exits``, the
-    Settings [exits] block; defaults when not passed), with rule sells placed
-    through the root's paper adapter as the exit seat -- the replay cycle's
-    machinery, composed over live curves instead of fixture curves.
+    placed. A clock-scheduled reconciler runs the exit cycle: marks through the
+    adapter and one exit-rules pass under the operator's exit settings
+    (``exits``, the Settings [exits] block; defaults when not passed), with rule
+    sells placed through the root's paper adapter as the exit seat -- the replay
+    cycle's machinery, composed over live curves instead of fixture curves.
+
+    ``killswitch_path`` is the operator kill latch, ``var/desk/KILLSWITCH`` when
+    not passed. It blocks orders and, on a flatten request, closes every open
+    position. Halt and kill rows in the operator ledger refuse buys.
     """
+    latch_path = killswitch_path if killswitch_path is not None else killswitch_file(DESK_DATA_DIR)
     portal_url = portal_ws_url if portal_ws_url is not None else _ws_url(endpoint)
     factory = (
         session_factory
@@ -947,6 +1258,11 @@ async def _serve(
     # Tick-ordering guard state for the trader handler: last stepped ts and
     # the out-of-order drop counter (journal notes carry the same facts).
     order_box: dict[str, Any] = {"last_tick_ts": None, "dropped_out_of_order": 0}
+    nudge, stop_exits = asyncio.Event(), asyncio.Event()
+    reconciler: asyncio.Task[None] | None = None
+
+    def _buy_stop(intent: Intent) -> str | None:
+        return _operator_buy_stop(operator_ledger_path, clock, intent.strategy_id)
 
     root = await build_live_paper_root(
         mode="paper",
@@ -959,11 +1275,17 @@ async def _serve(
         limits=limits,
         max_age_s=max_age_s,
         max_observations=max_observations,
-        handler=_make_trader_handler(desk_box, root_box, exit_box, order_box),
+        handler=_make_trader_handler(
+            desk_box, root_box, order_box, nudge=nudge, buy_stop=_buy_stop
+        ),
         autonomy=autonomy,
+        killswitch_path=latch_path,
     )
     root_box["root"] = root
     try:
+        root.risk.attach_flatten_hook(
+            flatten_hook_for(root.store, root.adapter.inflight_barrier, root.adapter.close_position)
+        )
         # The trading desk over the root's store and adapter. Its runtime and
         # router are the trading path; order placement reads prices through
         # the root's own price source inside the root's adapter. The desk's
@@ -980,144 +1302,39 @@ async def _serve(
             price_health=root.health,
         )
 
-        # The exit seat's writes, composed over the root's adapter: a rule
-        # sell is one paper order carrying the position's ticket and full
-        # token units, placed as SELL_SEAT exactly as buys are placed as
-        # BUY_SEAT. A risk refusal is a clean "rejected" outcome for the
-        # rules (the adapter already recorded it); an unknown outcome is
-        # reported as such so the rules hold the position out, never
-        # retrying a sell whose fate is unclear (R18, single-send).
-        exit_ids = IdFactory(clock, make_rng())
-
-        async def _place_serve_sell(
-            mint: str, ticket: str, units: int, rule: str
-        ) -> dict[str, Any]:
-            request = OrderRequest(
-                ticket_id=ticket,
-                mint=mint,
-                side=Side.SELL,
-                decision_id=exit_ids.ulid(),
-                token_units=units,
-                max_slippage_bps=limits.max_slippage_bps,
-                approval_id=f"apr-{exit_ids.ulid()}",
-                exit_reason=cast(ExitRuleReason, rule) if rule in EXIT_REASONS else None,
-                correlation_id=_SERVE_CORRELATION_ID,
-            )
-            try:
-                with bind_calling_seat(SELL_SEAT):
-                    fill = await root.adapter.place(request)
-            except OrderRejectedError as exc:
-                return {"status": "rejected", "reason": str(exc)}
-            except OrderUnknownError as exc:
-                return {"status": "unknown", "reason": str(exc)}
-            return {"status": str(fill.status), "reason": fill.reason or ""}
-
-        async def _close_serve_graduated(
-            mint: str, last_s: int, last_t: int
-        ) -> dict[str, Any] | None:
-            with bind_calling_seat(SELL_SEAT):
-                return await root.adapter.close_on_graduation(
-                    mint, last_s=last_s, last_t=last_t, source="paper"
-                )
-
-        exit_box["rules"] = ExitRules(
-            store=root.store,
-            # ExitRules annotates the concrete fixture source; it relies
-            # only on the async curve read and last_open_reserves, which
-            # the live source provides over the price source.
-            curves=cast(FixtureCurveSource, _LiveCurveSource(root.prices)),
-            exits=exit_settings,
-            clock=clock,
-            place_sell=_place_serve_sell,
-            graduate=_close_serve_graduated,
-        )
+        exit_box["rules"] = _serve_exit_rules(root, clock=clock, limits=limits, exits=exit_settings)
         await root.bridge.bus.start()
-        pinned = PinnedClock(clock)
-        watch = WatchSet(max_watched_mints=WATCH_CAPACITY)
-        mintbook = MintBook(watch=watch)
-        # One metadata book for the serve, shared by both feeds: the portal
-        # feed deposits creation evidence, the logs feed deposits buyer
-        # evidence and stamps it onto the ticks the recorder writes.
-        metadata = MetadataBook()
-        limiter = RollingWindowLimiter(pinned, limit=_RATE_LIMIT, window_s=_RATE_WINDOW_S)
-        portal_frames, logs_frames = _PushFrames(), _PushFrames()
-        # One supervisor per feed: the pump pins the shared clock to each
-        # arrival in turn, and arrivals interleave across the two sockets, so
-        # a supervisor shared by both feeds would see the other feed's earlier
-        # arrivals as non-monotonic frame timestamps.
-        with (
-            closing(
-                SourceSupervisor(
-                    pinned, make_rng(rng_seed), path=data_dir / "portal-feed-cursor.sqlite"
-                )
-            ) as portal_supervisor,
-            closing(
-                SourceSupervisor(
-                    pinned, make_rng(rng_seed), path=data_dir / "logs-feed-cursor.sqlite"
-                )
-            ) as logs_supervisor,
-        ):
-            portal = PortalFeed(
-                boundary=root.boundary,
-                frames=portal_frames,
-                clock=pinned,
-                supervisor=portal_supervisor,
-                mintbook=mintbook,
-                bridge=root.bridge,
-                limiter=limiter,
-                metadata=metadata,
+        reconciler = asyncio.create_task(
+            _reconcile_exits(
+                desk=desk_box["desk"],
+                root=root,
+                exit_box=exit_box,
+                clock=clock,
+                nudge=nudge,
+                stop=stop_exits,
+                operator_ledger_path=operator_ledger_path,
+                latch_path=latch_path,
             )
-            logs = LogsFeed(
-                boundary=root.boundary,
-                frames=logs_frames,
-                clock=pinned,
-                supervisor=logs_supervisor,
-                watch=watch,
-                bridge=root.bridge,
-                limiter=limiter,
-                metadata=metadata,
-            )
-            window = _ONCE_PUMP_WINDOW_S if pump_window_s is None else pump_window_s
-            await _subscribe_with_retry(
-                portal,
-                logs,
-                clock=pinned,
-                deadline=pinned.monotonic() + window if once else None,
-            )
-            if once:
-                await _pump(
-                    clock=pinned,
-                    arrivals=clock,
-                    deadline=pinned.monotonic() + window,
-                    portal=portal,
-                    logs=logs,
-                    recorder=root.bridge.recorder,
-                    portal_frames=portal_frames,
-                    logs_frames=logs_frames,
-                    portal_socket=routed.portal_frames(),
-                    logs_socket=routed.logs_frames(),
-                    mints=None,
-                )
-            else:
-                await _pump_until_stopped(
-                    _pump(
-                        clock=pinned,
-                        arrivals=clock,
-                        deadline=float("inf"),
-                        portal=portal,
-                        logs=logs,
-                        recorder=root.bridge.recorder,
-                        portal_frames=portal_frames,
-                        logs_frames=logs_frames,
-                        portal_socket=routed.portal_frames(),
-                        logs_socket=routed.logs_frames(),
-                        mints=None,
-                    )
-                )
+        )
+        await _pump_serve_feeds(
+            root,
+            routed,
+            clock=clock,
+            data_dir=data_dir,
+            rng_seed=rng_seed,
+            once=once,
+            pump_window_s=pump_window_s,
+        )
     finally:
-        await root.bridge.bus.shutdown()
-        root.close()
-        await routed.aclose()
+        try:
+            await root.bridge.bus.shutdown()
+        finally:
+            if reconciler is not None:
+                stop_exits.set()
+                nudge.set()
+                await reconciler
+            root.close()
+            await routed.aclose()
 
 
 def serve_once(
@@ -1137,6 +1354,7 @@ def serve_once(
     session_factory: Callable[[str], feed_transport.WebsocketSession] | None = None,
     operator_ledger_path: Path = PAPER_LEDGER_PATH,
     exits: ExitsSettings | None = None,
+    killswitch_path: Path | None = None,
 ) -> int:
     """Build the live-data paper root, subscribe on the sockets and pump live frames.
 
@@ -1145,8 +1363,10 @@ def serve_once(
     SIGTERM or SIGINT. Returns 0.
 
     ``operator_ledger_path`` is where the operator autonomy level is read
-    from (once, at startup); it defaults to the canonical paper ledger path
-    and is never written by the serve. ``exits`` carries the operator's
+    from (once, at startup) and where halt and kill rows are read before each
+    buy; it defaults to the canonical paper ledger path and is never written
+    by the serve. ``killswitch_path`` is the operator kill latch
+    (``var/desk/KILLSWITCH`` when not passed). ``exits`` carries the operator's
     exit settings (the Settings [exits] block); the model defaults apply
     when it is not passed.
     """
@@ -1167,6 +1387,7 @@ def serve_once(
             session_factory=session_factory,
             operator_ledger_path=operator_ledger_path,
             exits=exits,
+            killswitch_path=killswitch_path,
         )
     )
     return 0

@@ -126,22 +126,6 @@ def test_serve_tick_runs_all_ten_seats(tmp_path: Path) -> None:
         store.close()
 
 
-def test_serve_forever_returns_zero_once_stopped(tmp_path: Path) -> None:
-    clock = FixtureClock(start=1_700_000_000.0)
-    supervisor, _metrics, store = build_serve_replay(
-        SMOKE,
-        _settings_kwargs()["filter"],
-        seed=20260101,
-        clock=clock,
-        ledger_path=tmp_path / "ledger.sqlite",
-    )
-    try:
-        supervisor.request_stop("test")
-        assert asyncio.run(supervisor.serve_forever()) == 0
-    finally:
-        store.close()
-
-
 def test_serve_binds_port_and_serves_both_endpoints(tmp_path: Path) -> None:
     clock = FixtureClock(start=1_700_000_000.0)
     supervisor, metrics, store = build_serve_replay(

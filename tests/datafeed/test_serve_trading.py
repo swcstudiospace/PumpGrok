@@ -34,13 +34,16 @@ import base64
 import hashlib
 import json
 import struct
+import threading
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from pumpgrok.config.sections.engine import ExitsSettings
+from pumpgrok.core.approvals import ApprovalRecord
 from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.datafeed import feed_loop
 from pumpgrok.datafeed.logs import PUMP_PROGRAM_ID
@@ -48,6 +51,7 @@ from pumpgrok.datafeed.transport import WebsocketSession
 from pumpgrok.ledger.autonomy import autonomy_rows
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.replay.clock import WallClock, format_ts_utc
+from pumpgrok.risk.killswitch import KillSwitch
 from pumpgrok.risk.limits import EngineLimits
 
 _PORTAL_URL = "wss://portal.example.invalid/api/data"
@@ -393,6 +397,7 @@ def _serve(
         session_factory=factory,
         operator_ledger_path=operator_ledger_path,
         exits=exits,
+        killswitch_path=tmp_path / "desk" / "KILLSWITCH",
     )
 
 
@@ -638,6 +643,148 @@ def test_serve_marks_held_position_and_trades_beside_it(tmp_path: Path) -> None:
     assert any(event["payload"].get("reason") == "max_open_positions" for event in rejected) or any(
         "max_open_positions" in str(event.get("payload", {}).get("text", "")) for event in notes
     ), "expected the fourth buy to be refused max_open_positions"
+
+
+def _operator_rows(path: Path, *rows: tuple[str, dict[str, object]]) -> None:
+    store = LedgerStore(path)
+    try:
+        for index, (kind, payload) in enumerate(rows):
+            store.append(
+                ts_utc=format_ts_utc(WallClock().now()),
+                source="paper",
+                correlation_id="serve-trading-test",
+                idempotency_key=f"stop-{index}",
+                type=kind,
+                payload={"source": "paper", **payload},
+            )
+    finally:
+        store.close()
+
+
+def test_operator_kill_latch_blocks_the_serve_buy(tmp_path: Path) -> None:
+    operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
+    latch = tmp_path / "desk" / "KILLSWITCH"
+    latch.parent.mkdir()
+    latch.write_text("stop now", encoding="utf-8")
+
+    assert _serve(tmp_path, operator_ledger) == 0
+
+    store = LedgerStore(tmp_path / "serve" / "ledger.sqlite")
+    try:
+        opened = store.read(types=["PositionOpened"], limit=None)
+        kills = store.read(types=["KillSwitchSet"], limit=None)
+    finally:
+        store.close()
+    assert opened == []
+    assert kills and kills[0]["payload"]["reason"] == "stop now"
+
+
+def test_operator_halt_row_refuses_the_serve_buy(tmp_path: Path) -> None:
+    operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
+    _operator_rows(
+        operator_ledger,
+        (
+            "HaltSet",
+            {
+                "reason": "drawdown",
+                "detail": "test",
+                "equity_lamports": 1,
+                "day_start_equity_lamports": 1,
+                "set_by": "risk_engine",
+            },
+        ),
+    )
+
+    assert _serve(tmp_path, operator_ledger) == 0
+
+    store = LedgerStore(tmp_path / "serve" / "ledger.sqlite")
+    try:
+        placed = store.read(types=["OrderPlaced"], limit=None)
+        notes = store.read(types=["JournalNote"], limit=None)
+    finally:
+        store.close()
+    assert placed == []
+    assert any("operator halt: drawdown" in str(e["payload"].get("text", "")) for e in notes)
+
+
+def test_operator_clear_releases_the_serve_ledger_kill(tmp_path: Path) -> None:
+    operator_path = tmp_path / "operator" / "ledger.sqlite"
+    operator_path.parent.mkdir()
+    latch = tmp_path / "desk" / "KILLSWITCH"
+    clock = WallClock()
+    store = LedgerStore(tmp_path / "serve.sqlite")
+    operator = LedgerStore(operator_path)
+    try:
+        latch.parent.mkdir()
+        latch.write_text("stop now", encoding="utf-8")
+        serve_switch = KillSwitch(clock, store=store, killswitch_path=latch)
+        serve_switch.observe(ts_utc=format_ts_utc(clock.now() - 60.0))
+        latch.unlink()
+
+        feed_loop._mirror_operator_clear(store, clock, operator_path, latch)
+        assert serve_switch.poll().active, "a removed latch alone is not a clear"
+
+        approval = ApprovalRecord(
+            id="apr-01J00000000000000000000000",
+            kind="killswitch_clear",
+            approved_by="human:Ove",
+            raw_message="all clear",
+            at=datetime.now(UTC),
+        )
+        KillSwitch(clock, store=operator).request_clear(
+            approval, "all clear", ts_utc=format_ts_utc(clock.now())
+        )
+        feed_loop._mirror_operator_clear(store, clock, operator_path, latch)
+        assert not serve_switch.poll().active
+    finally:
+        operator.close()
+        store.close()
+
+
+def test_kill_flatten_closes_a_position_on_a_silent_feed(tmp_path: Path) -> None:
+    """The latch turns to FLATTEN after the fill, and no further tick arrives."""
+    operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
+    latch = tmp_path / "desk" / "KILLSWITCH"
+    latch.parent.mkdir()
+
+    def logs_replies(frame: dict[str, object]) -> list[dict[str, object]]:
+        # The breakout pair and nothing after it.
+        return _logs_replies(frame)[:3]
+
+    # The pair lands by 1.2 s; the latch is written well after the fill.
+    engage = threading.Timer(3.0, latch.write_text, args=("FLATTEN test",))
+    engage.start()
+    try:
+        assert _serve(tmp_path, operator_ledger, logs_replies=logs_replies, pump_window_s=6.0) == 0
+    finally:
+        engage.cancel()
+
+    _sells, closed, _notes = _closed_position_rows(tmp_path)
+    assert [event["payload"]["reason"] for event in closed] == ["kill_flatten"]
+
+
+def test_max_hold_exits_on_a_silent_feed(tmp_path: Path) -> None:
+    """No tick after the fill: the timer alone fires the max-hold exit."""
+    operator_ledger = _operator_ledger(tmp_path / "operator" / "ledger.sqlite", "autonomous-paper")
+    exits = ExitsSettings(max_hold_seconds=2.0, stop_loss_poll_seconds=0.0)
+
+    def logs_replies(frame: dict[str, object]) -> list[dict[str, object]]:
+        return _logs_replies(frame)[:3]
+
+    assert (
+        _serve(
+            tmp_path,
+            operator_ledger,
+            exits=exits,
+            logs_replies=logs_replies,
+            pump_window_s=6.0,
+        )
+        == 0
+    )
+
+    sells, closed, notes = _closed_position_rows(tmp_path)
+    assert sells and closed
+    assert any("max_hold" in str(event["payload"].get("text", "")) for event in notes)
 
 
 def test_operator_autonomy_defaults_without_creating_the_ledger(tmp_path: Path) -> None:

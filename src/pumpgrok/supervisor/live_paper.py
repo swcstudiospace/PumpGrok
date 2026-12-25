@@ -260,6 +260,7 @@ async def build_live_paper_root(
     rent_rpc: RentRpc | None = None,
     handler: EventHandler | None = None,
     autonomy: Literal["manual-ticket", "autonomous-paper"] | None = None,
+    killswitch_path: Path | None = None,
 ) -> LivePaperRoot:
     """Build the live-data paper root over a read-only ``endpoint`` and ``transport``.
 
@@ -276,7 +277,8 @@ async def build_live_paper_root(
     caller that trades passes its handler here; delivery still needs the caller
     to start the bridge's bus. ``autonomy`` is the operator level the root's risk
     engine enforces; None keeps the engine's ``"manual-ticket"`` default. An
-    unrecognised level is refused before any I/O.
+    unrecognised level is refused before any I/O. ``killswitch_path`` is the
+    kill latch the risk engine reads; None reads ``<data_dir>/KILLSWITCH``.
     """
     if mode != "paper":
         raise ValueError("live-data paper root builds in paper mode only")
@@ -319,7 +321,9 @@ async def build_live_paper_root(
             limits=limits,
             mode="paper",
             autonomy=autonomy if autonomy is not None else "manual-ticket",
-            killswitch_path=killswitch_file(data_dir),
+            killswitch_path=(
+                killswitch_path if killswitch_path is not None else killswitch_file(data_dir)
+            ),
             get_reserves=reserves.get,
         )
         adapter = build_paper_adapter(

@@ -70,6 +70,7 @@ __all__ = [
     "StageRow",
     "advance_stage",
     "append_stage",
+    "append_stage_change",
     "append_stage_row",
     "append_transition",
     "current_stage",
@@ -138,22 +139,55 @@ def append_stage_row(
     correlation_id: str = "desk",
 ) -> None:
     """Append one stage row; raises unless ``by`` is a writer (PRM-06)."""
+    store.append(
+        **_stage_entry(row, by=by, ts_utc=ts_utc, source=source, correlation_id=correlation_id)
+    )
+
+
+def append_stage_change(
+    store: LedgerStore,
+    row: StageRow,
+    transition: Transition,
+    *,
+    by: str,
+    ts_utc: str,
+    source: str = "paper",
+    correlation_id: str = "desk",
+) -> None:
+    """Append a stage row and its decision-log row atomically: both land or neither."""
+    store.append_batch(
+        [
+            _stage_entry(row, by=by, ts_utc=ts_utc, source=source, correlation_id=correlation_id),
+            _transition_entry(
+                transition,
+                by=by,
+                ts_utc=ts_utc,
+                source=source,
+                correlation_id=correlation_id,
+            ),
+        ]
+    )
+
+
+def _stage_entry(
+    row: StageRow, *, by: str, ts_utc: str, source: str, correlation_id: str
+) -> dict[str, Any]:
     if not is_writer(by):
         raise ValueError(f"promotion stage write refused: {by!r} is not a writer")
-    store.append(
-        ts_utc=ts_utc,
-        source=source,
-        correlation_id=correlation_id,
-        idempotency_key=f"promotion|{row.strategy_id}|{row.stage.value}|{ts_utc}",
-        type="JournalNote",
-        payload={
+    return {
+        "ts_utc": ts_utc,
+        "source": source,
+        "correlation_id": correlation_id,
+        "idempotency_key": f"promotion|{row.strategy_id}|{row.stage.value}|{ts_utc}",
+        "type": "JournalNote",
+        "payload": {
             "source": source,
             "seat": "gate:promotion",
             "note_kind": "verdict",
             "text": _row_text(row),
             "refs": [],
         },
-    )
+    }
 
 
 def read_stage_row(store: LedgerStore, strategy_id: str) -> StageRow | None:
@@ -200,19 +234,29 @@ def append_transition(
     correlation_id: str = "desk",
 ) -> None:
     """Append one decision-log row; writer-gated like stage rows."""
+    store.append(
+        **_transition_entry(
+            transition, by=by, ts_utc=ts_utc, source=source, correlation_id=correlation_id
+        )
+    )
+
+
+def _transition_entry(
+    transition: Transition, *, by: str, ts_utc: str, source: str, correlation_id: str
+) -> dict[str, Any]:
     if not is_writer(by):
         raise ValueError(f"promotion transition write refused: {by!r} is not a writer")
     previous = transition.previous_stage.value if transition.previous_stage is not None else "NONE"
-    store.append(
-        ts_utc=ts_utc,
-        source=source,
-        correlation_id=correlation_id,
-        idempotency_key=(
+    return {
+        "ts_utc": ts_utc,
+        "source": source,
+        "correlation_id": correlation_id,
+        "idempotency_key": (
             f"promotion-transition|{transition.strategy_id}|{previous}|"
             f"{transition.next_stage.value}|{ts_utc}"
         ),
-        type="JournalNote",
-        payload={
+        "type": "JournalNote",
+        "payload": {
             "source": source,
             "seat": "gate:promotion",
             "note_kind": "verdict",
@@ -224,7 +268,7 @@ def append_transition(
             ),
             "refs": [],
         },
-    )
+    }
 
 
 def decision_log(store: LedgerStore, strategy_id: str) -> list[Transition]:

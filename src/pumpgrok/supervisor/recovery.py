@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pumpgrok.engine.models import PRICE_SCALE
 from pumpgrok.ledger.reducer import initial_state, reduce
 from pumpgrok.ledger.store import LedgerInconsistent
 from pumpgrok.replay.clock import Clock, parse_ts_utc
@@ -66,10 +67,22 @@ class RestoredState:
     deadlines: dict[str, float] = field(default_factory=dict)
 
 
+def _initial_equity(store: LedgerStore, events: list[dict[str, Any]]) -> int:
+    """Recorded initial equity; required once the ledger holds a position, never assumed."""
+    meta_equity = store.get_meta("initial_equity_lamports")
+    if meta_equity is None:
+        if any(event["type"] == "PositionOpened" for event in events):
+            raise RecoveryError("initial_equity_lamports meta is missing")
+        return 0  # no position to fold: the value is not used
+    try:
+        return int(meta_equity)
+    except ValueError as exc:
+        raise RecoveryError(f"corrupt initial_equity_lamports {meta_equity!r}") from exc
+
+
 def _read_positions(store: LedgerStore, clock: Clock) -> dict[str, Any]:
     events = store.read(since_seq=1, limit=None)
-    meta_equity = store.get_meta("initial_equity_lamports")
-    initial = int(meta_equity) if meta_equity is not None else 10_000_000_000
+    initial = _initial_equity(store, events)
     meta_source = store.get_meta("source") or "paper"
     state = initial_state(
         source=meta_source, initial_equity_lamports=initial, day_utc=utc_day(clock.now())
@@ -134,7 +147,8 @@ def recover(
 
     positions = _read_positions(store, clock)
     _checkpoint()
-    peaks = {mint: int(pos.cost_basis_lamports) for mint, pos in positions.items()}
+    # Trailing-stop peaks in the same PRICE_SCALE units the exit book uses.
+    peaks = {mint: int(pos.price_peak * PRICE_SCALE) for mint, pos in positions.items()}
     _checkpoint()
     texts = _read_notes(store)
     tapes: dict[str, int] = {}

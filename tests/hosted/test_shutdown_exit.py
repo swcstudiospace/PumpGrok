@@ -10,8 +10,7 @@ from pumpgrok.ledger.store import LedgerStore, recreate_ledger_db
 from pumpgrok.replay.clock import FixtureClock
 from pumpgrok.replay.rng import make_rng
 from pumpgrok.supervisor import lifecycle
-from pumpgrok.supervisor.health_server import shutdown_exit_code
-from pumpgrok.supervisor.lifecycle import shutdown
+from pumpgrok.supervisor.lifecycle import shutdown, shutdown_exit_code
 from pumpgrok.supervisor.scheduler import ROSTER, Supervisor
 
 

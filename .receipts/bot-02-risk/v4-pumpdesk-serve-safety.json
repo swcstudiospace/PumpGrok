@@ -1,0 +1,52 @@
+{
+  "task_id": "v4-pumpdesk-serve-safety",
+  "bot": "bot-02-risk",
+  "branch": "bot-02-risk/pumpdesk-serve-safety",
+  "approved_by": "pending: no approval or independent review yet; owner G-1 waiver by PR number and Greptile review follow on the PR",
+  "task": "Make `live serve` obey the operator's stops and keep exits running on a silent or reconnecting feed",
+  "commands": [
+    {
+      "cmd": ".venv/bin/pytest tests/datafeed tests/supervisor tests/cli",
+      "exit_code": 0,
+      "note": "445 passed"
+    },
+    {
+      "cmd": ".venv/bin/ruff check and ruff format --check on the four changed source files and tests/datafeed",
+      "exit_code": 0,
+      "note": "All checks passed; 29 files already formatted"
+    },
+    {
+      "cmd": ".venv/bin/mypy src/pumpgrok/cli/verbs_ops.py src/pumpgrok/datafeed/feed_loop.py src/pumpgrok/datafeed/transport.py src/pumpgrok/supervisor/live_paper.py",
+      "exit_code": 0,
+      "note": "Success: no issues found in 4 source files"
+    }
+  ],
+  "claims": [
+    {
+      "claim": "`live serve` reads the var/desk/KILLSWITCH latch (a FLATTEN latch closes open positions) and refuses buys on halt, kill and strategy-kill rows of the operator ledger; an unreadable operator ledger also refuses the buy.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "A recorded operator `killswitch clear` releases the serve ledger's own kill; removing the latch file alone does not.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Exit rules and kill polling run from a clock-scheduled reconciler that curve ticks only wake early, so they act while the feed is silent.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "A websocket send issued during a reconnect waits for the new socket, a response awaited on a dropped socket fails at once, and a send on a closed session raises ConnectionError.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The changed source files pass ruff and mypy.",
+      "evidence_command_index": 2
+    }
+  ],
+  "unverified": [
+    "Full make check (including the whole test suite and audit) was not run locally; CI runs it on the PR.",
+    "Not exercised against a real RPC or websocket endpoint; feeds were scripted in tests.",
+    "Not deployed; a running serve keeps the old code until restarted."
+  ],
+  "rollback_plan": "Code and docs change on a seat branch; this PR deploys nothing. Rollback: git revert of the merge commit on main, then restart any process running the reverted code. No ledger schema or config change."
+}
