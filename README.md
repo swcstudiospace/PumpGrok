@@ -9,6 +9,8 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![CI](https://github.com/swcstudiospace/PumpDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/swcstudiospace/PumpDesk/actions/workflows/ci.yml)
 
+Languages: **English** | [Português (Brasil)](docs/i18n/README.pt-BR.md)
+
 PumpDesk is a self-learning, self-improving trading desk for Solana memecoins and crypto, run by AI agents. Ten specialist seats (CHIEF, SCOUT, RISK, WHALE, SNIPER, RUG, EXIT, SHILL, SIGNAL, JOURNAL) scout, size, veto, enter, exit and journal every trade. The desk prices each decision against its own recorded evidence and hard loss limits, the way an actuary prices risk, and it learns: strategies earn their way from backtest to paper trading to live eligibility only on graded results, and a scheduled check re-tests declared parameter sets and promotes the better one, with rollback.
 
 It is built for traders, not only for programmers. You don't need to drive a command line: ask the agent you already use (Muse, Dot, Claude Code, Cursor, Grok) to clone PumpDesk onto your machine and stand up the desk, then talk to it like a trading floor.
