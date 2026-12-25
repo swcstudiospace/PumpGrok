@@ -36,7 +36,7 @@ jobs:
   secrets:
     name: Gitleaks (secrets)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # security-events: write is declared per job, not at the workflow root. It is needed only
     # by the optional code-scanning upload below.
     permissions:
@@ -122,7 +122,7 @@ jobs:
   semgrep:
     name: Semgrep (SAST)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       security-events: write
@@ -200,7 +200,7 @@ jobs:
   bandit:
     name: Bandit (Python SAST)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       security-events: write
@@ -306,7 +306,7 @@ jobs:
   dependencies:
     name: pip-audit / Trivy (SCA)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       security-events: write
@@ -362,7 +362,7 @@ jobs:
   sbom:
     name: CycloneDX SBOM
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
@@ -394,7 +394,7 @@ jobs:
     # check the table's shape; expiry is checked only by this job, against the runner's real clock.
     name: SEC-005 exceptions gate
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 

@@ -26,7 +26,7 @@ jobs:
     # Pull requests only. A push to main has no head ref, so the acting bot would resolve to
     # "main" and fail attribution before any gate ran.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -182,7 +182,7 @@ jobs:
   gate-self-test:
     # The gates are only trustworthy if they still block what they claim to block.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Use trusted gate code, tests and config from base ref
