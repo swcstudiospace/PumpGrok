@@ -8,7 +8,7 @@
     {
       "cmd": "services/desk-signer/.venv/bin/pytest services/desk-signer/tests",
       "exit_code": 0,
-      "note": "53 passed"
+      "note": "55 passed"
     },
     {
       "cmd": "services/desk-gateway/.venv/bin/pytest services/desk-gateway/tests",
@@ -39,6 +39,11 @@
       "cmd": ".venv/bin/python scripts/generate-templates.py --check",
       "exit_code": 0,
       "note": "agent files clean"
+    },
+    {
+      "cmd": ".venv/bin/python -m pytest tests/safety",
+      "exit_code": 0,
+      "note": "333 passed, including the signer import allowlist"
     }
   ],
   "claims": [
@@ -51,7 +56,7 @@
       "evidence_command_index": 0
     },
     {
-      "claim": "Desk, gateway and signer load KEY=VALUE Docker secret files at start; the process environment wins and a malformed line refuses the start without echoing the value.",
+      "claim": "Desk, gateway and signer load KEY=VALUE Docker secret files at start; the process environment wins and a malformed line refuses the start without echoing the value. The signer uses its own loader and imports no desk configuration.",
       "evidence_command_index": 2
     },
     {

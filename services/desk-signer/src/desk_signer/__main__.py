@@ -43,11 +43,10 @@ from desk_signer.attest import AttestationError, load_attest_key
 from desk_signer.nonce import NonceWindow
 from desk_signer.policy import EnvBlockhashSource, FrameRejected, Policy
 from desk_signer.reconcile import recover
+from desk_signer.secret_env import load_secret_env
 from desk_signer.server import SignerConfigError, SignerServer
 from desk_signer.store import SignedStore
 from desk_signer.transport import SendTransport, default_transport
-from pumpgrok.config.secret_files import load_secret_env
-from pumpgrok.config.settings import ConfigError
 from pumpgrok.core.signer_protocol import SendOutcome
 
 EXIT_OK = 0
@@ -139,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     try:
         load_secret_env("desk_signer_env")
-    except ConfigError as exc:
+    except SignerConfigError as exc:
         _say(str(exc))
         return EXIT_CONFIG
     if args:
