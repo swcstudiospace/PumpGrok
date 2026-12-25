@@ -1,20 +1,22 @@
 {
-  "briefHash": "5b1c49a8ca0edb5b4cf215ab31cf93c54509e482e399e6d459454380c9ac26b2",
+  "briefHash": "9a489011c9861ae19dbb77e6ed2306bda270cae723a13aebc6bfb56a98e7fdcc",
   "verdict": {
-    "briefHash": "5b1c49a8ca0edb5b4cf215ab31cf93c54509e482e399e6d459454380c9ac26b2",
+    "briefHash": "9a489011c9861ae19dbb77e6ed2306bda270cae723a13aebc6bfb56a98e7fdcc",
     "repo": "swcstudiospace/PumpDesk",
     "pr": 293,
-    "headSha": "776bc4ac57d9649a7d29fa888d6baa9c55cfa4d2",
+    "headSha": "331a43afd52ee78fabb77e5585b9e6913017998d",
     "round": 1,
     "score": {
       "score": 4,
       "rubricVersion": "v2",
       "openBlockers": 0,
-      "openMajors": 1,
-      "openMinors": 0,
+      "openMajors": 0,
+      "openMinors": 1,
       "openNits": 0,
-      "minorDeduction": 0,
-      "caps": [],
+      "minorDeduction": 0.5,
+      "caps": [
+        "required stage(s) did not run (incumbent): capped at 4/5 until run or owner-waived"
+      ],
       "missingStages": [
         "incumbent"
       ],
@@ -25,12 +27,16 @@
         "id": "F-1",
         "repo": "swcstudiospace/PumpDesk",
         "pr": 293,
-        "headSha": "776bc4ac57d9649a7d29fa888d6baa9c55cfa4d2",
-        "kind": "correctness",
-        "severity": "major",
-        "provenance": "panel:ember",
-        "title": "src/pumpgrok/supervisor/exit_rules.py: _sell_failed always writes phase active when failures < EXIT_HOLD_AFTER, so a gap_flatten exception while an unknown sell is persisted held (failures=0) overwrit",
-        "body": "src/pumpgrok/supervisor/exit_rules.py: _sell_failed always writes phase active when failures < EXIT_HOLD_AFTER, so a gap_flatten exception while an unknown sell is persisted held (failures=0) overwrites it with active and clears the unknown hold; the next check then retries the sell without a human resume, violating the single-send guarantee for unknown orders.",
+        "headSha": "331a43afd52ee78fabb77e5585b9e6913017998d",
+        "kind": "security",
+        "severity": "minor",
+        "provenance": "panel:security",
+        "location": {
+          "path": "src/pumpgrok/supervisor/exit_rules.py"
+        },
+        "title": "The unknown-hold written for a timed-out sell can be cleared by a later raised sell, allowing a second sell of a position whose first sell may already have filled at the venue, breaking the single-sen",
+        "body": "The unknown-hold written for a timed-out sell can be cleared by a later raised sell, allowing a second sell of a position whose first sell may already have filled at the venue, breaking the single-send guarantee.\n\nChain: 1. A desk sell is dispatched through the gateway; the new _await_call in services/desk-gateway/src/desk_gateway/server.py returns code unknown on TimeoutError while the call keeps running and may still place the order. 2. _sell_answered in exit_rules.py persists that outcome as a held phase node with failures=0 and resume_at=None, so only a human resume of bot-06-exit may repropose it. 3. In a later pass a gap_flatten (or graduated) sell raises instead of returning a venue answer; its exception path calls _sell_failed, which reads the held node, increments failures 0->1, and because 1 < EXIT_HOLD_AFTER writes phase active, overwriting the unknown hold. 4. The next check therefore sees the exit as not deferred and places the sell again, even though the timed-out first sell may have filled, producing a duplicate exit order and potential double-sell/short exposure and loss.",
+        "evidence": "AI-derived finding; severity set by the driver's ceiling enforcement; claimed corroboration \"Second independent signal in the same diff: services/desk-gateway/src/desk_gateway/server.py _await_call converts a timeout into unknown (with a late-result log), and exit_rules.py _sell_answered/_sell_failed are the two writers of the same exit phase node.\" is not driver-verifiable and does not lift the ceiling",
         "disposition": {
           "status": "open",
           "round": 1
@@ -43,12 +49,12 @@
       {
         "stage": "kb-context",
         "status": "ran",
-        "detail": "7 parts across 29 files"
+        "detail": "8 parts across 30 files"
       },
       {
         "stage": "ember",
         "status": "ran",
-        "detail": "score 3 confidence 0.85"
+        "detail": "score 5 confidence 0.9"
       },
       {
         "stage": "claude",
@@ -58,7 +64,7 @@
       {
         "stage": "security",
         "status": "ran",
-        "detail": "0 trio findings"
+        "detail": "1 trio findings"
       },
       {
         "stage": "sca",
@@ -68,12 +74,12 @@
       {
         "stage": "opengrep",
         "status": "ran",
-        "detail": "0 finding(s) from 0 match(es) on added lines (22 file(s) scanned, engine cache)"
+        "detail": "0 finding(s) from 0 match(es) on added lines (23 file(s) scanned, engine cache)"
       },
       {
         "stage": "ai-security",
         "status": "ran",
-        "detail": "0 AI finding(s) after ceiling enforcement"
+        "detail": "1 AI finding(s) after ceiling enforcement"
       },
       {
         "stage": "adversary",
@@ -177,31 +183,33 @@
         }
       ]
     },
-    "synthesisAt": 1798157063109,
-    "signature": "67f8ddebd59fca01c377ec8a47ded58a39a708f3ef7b87e5e82728659f0933af"
+    "synthesisAt": 1798157371532,
+    "signature": "d9c90a57a2e8f25d2f3d69749ab3e66e92d231c039adf431f80e71fc3f7f0a8c"
   },
   "panelScore": {
     "score": 4,
     "rubricVersion": "v2",
     "openBlockers": 0,
-    "openMajors": 1,
-    "openMinors": 0,
+    "openMajors": 0,
+    "openMinors": 1,
     "openNits": 0,
-    "minorDeduction": 0,
-    "caps": [],
+    "minorDeduction": 0.5,
+    "caps": [
+      "required stage(s) did not run (incumbent): capped at 4/5 until run or owner-waived"
+    ],
     "missingStages": [
       "incumbent"
     ],
     "stagesComplete": false
   },
   "incumbentScore": {
-    "score": 2.5,
+    "score": 3,
     "rubricVersion": "v2",
     "openBlockers": 0,
     "openMajors": 1,
-    "openMinors": 3,
+    "openMinors": 2,
     "openNits": 0,
-    "minorDeduction": 1.5,
+    "minorDeduction": 1,
     "caps": [],
     "missingStages": [],
     "stagesComplete": true
@@ -219,24 +227,23 @@
     {
       "stage": "opengrep",
       "status": "ran",
-      "detail": "0 finding(s) from 0 match(es) on added lines (22 file(s) scanned, engine pinned-download)"
+      "detail": "0 finding(s) from 0 match(es) on added lines (23 file(s) scanned, engine pinned-download)"
     },
     {
       "stage": "ai-security",
       "status": "ran",
-      "detail": "1 AI finding(s) after ceiling enforcement"
+      "detail": "2 AI finding(s) after ceiling enforcement"
     }
   ],
   "diff": {
     "agreed": [],
     "panelOnly": [
-      "|correctness|src/pumpgrok/supervisor/exit_rules.py: _sell_failed always writes phase active when failures < EXIT_HOLD_AFTER, so a gap"
+      "src/pumpgrok/supervisor/exit_rules.py|security|The unknown-hold written for a timed-out sell can be cleared by a later raised sell, allowing a second sell of a positio"
     ],
     "incumbentOnly": [
-      "services/desk-gateway/src/desk_gateway/server.py|security|Gateway timeout contract can be combined with persisted exit holds to keep exit protection unblocked indefinitely by a r",
-      "src/pumpgrok/supervisor/exit_rules.py|correctness|Gap-flatten attempts a second sell while the exit is held, bypassing _deferred. An unknown sell is documented as held wi",
-      "src/pumpgrok/supervisor/exit_rules.py|optimisation|_deferred reads the full JournalNote history (types=[\"JournalNote\"], limit=None) to test resume_after, and it is called ",
-      "src/pumpgrok/supervisor/seat_task.py|correctness|_halt_escalated is an in-memory flag reset in every SeatTask constructor, so the EXIT halt-missing-equity escalation fir"
+      "services/desk-gateway/src/desk_gateway/server.py|security|A timed-out gateway sell can execute after the desk has recorded it as unknown-held, and because the late result is only",
+      "src/pumpgrok/supervisor/exit_rules.py|correctness|_sell_failed writes phase active whenever failures < EXIT_HOLD_AFTER, even when the node is already held for an unknown ",
+      "src/pumpgrok/supervisor/exit_rules.py|security|An unknown sell's persisted hold can be downgraded to active by a later failing sell attempt, allowing a second sell wit"
     ]
   },
   "perLens": [
@@ -249,9 +256,9 @@
     },
     {
       "lens": "ember",
-      "raised": 1,
+      "raised": 0,
       "matched": 0,
-      "precision": 0,
+      "precision": 1,
       "recall": 0
     },
     {
@@ -263,9 +270,9 @@
     },
     {
       "lens": "security",
-      "raised": 0,
+      "raised": 1,
       "matched": 0,
-      "precision": 1,
+      "precision": 0,
       "recall": 0
     },
     {
@@ -277,7 +284,7 @@
     }
   ],
   "spend": {
-    "runId": "ci-swcstudiospace/PumpDesk-293-776bc4ac57d9",
+    "runId": "ci-swcstudiospace/PumpDesk-293-331a43afd52e",
     "phase": "panel-shadow",
     "estimatedTokens": 96500
   }

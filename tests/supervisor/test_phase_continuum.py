@@ -204,6 +204,34 @@ async def test_unknown_sell_stays_held_after_restart_until_a_human_resumes(
     store.close()
 
 
+async def test_raise_on_unknown_hold_does_not_downgrade_to_active(tmp_path: Path) -> None:
+    clock = FixtureClock(start=START)
+    store = _store(tmp_path / "ledger.sqlite")
+    _open(store, clock)
+    rules = _rules(store, clock, _Venue("unknown"))
+    await rules.check(clock.now())
+    node_id = rules._book.exit_node(MINT)
+    held_before = read_node(store, node_id)
+    assert held_before is not None
+    assert held_before["phase"] == "held"
+    assert held_before["resume_at"] is None
+
+    rules._sell_failed(node_id, MINT, "stop_loss", "RuntimeError")
+    held_after = read_node(store, node_id)
+    assert held_after == held_before
+
+    venue = _Venue("filled")
+    restarted = _rules(store, clock, venue)
+    clock.advance_to(clock.now() + 600.0)
+    await restarted.check(clock.now())
+    assert venue.calls == 0
+
+    _resume_exit(store, clock)
+    await restarted.check(clock.now())
+    assert venue.calls == 1
+    store.close()
+
+
 def test_restore_never_rebuys_a_decided_candidate(tmp_path: Path) -> None:
     store = _store(tmp_path / "ledger.sqlite")
     stamps = {"claimed": START, "passed": START + 10.0, "ahead": START + 100.0}
