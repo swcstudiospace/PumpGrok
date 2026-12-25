@@ -18,6 +18,23 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 
 ## [Unreleased] - PumpMuse v5: live-data paper desk, Phase 2 loop, observability & audit
 
+### Fixed
+
+- Restarts no longer lose supervisor state: each buy candidate, seat restart
+  budget and failing exit is a persisted phase node. A resumed serve never
+  places a past candidate again; a repeatedly failing exit is held, escalated
+  once (`exit_held`) and reproposed every 30 s; an `unknown` sell waits for
+  `state resume --seat bot-06-exit`.
+- A gateway call that times out now reports `unknown` (do not retry) instead
+  of `internal_error`.
+- `/livez` answers 200 while the loop runs, the health server drops clients that
+  never send a request, a missing genesis equity no longer aborts the
+  supervisor tick, and a promotion stage change lands in one transaction.
+
+### Removed
+
+- The unused `HostedHealthServer` and `Supervisor.serve_forever`.
+
 ### Changed
 
 - The project's display identity is now **PumpDesk** (formerly PumpGrok):

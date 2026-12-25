@@ -23,6 +23,7 @@ from pumpgrok.core.errors import CorruptState
 from pumpgrok.core.ids import Clock
 from pumpgrok.replay.clock import format_ts_utc
 from pumpgrok.risk.engine import halt_key
+from pumpgrok.supervisor.phase_nodes import read_node, write_node
 from pumpgrok.supervisor.seat_relay import (
     _RELAY_KIND,
     KIND_HEARTBEAT_STALE,
@@ -33,6 +34,7 @@ from pumpgrok.supervisor.seat_relay import (
     escalation_severity,
 )
 from pumpgrok.supervisor.seat_restart import (
+    BACKOFF_CAP_S,
     ObserveOnly,
     RestartPolicy,
     resume_after,
@@ -117,37 +119,52 @@ class SeatTask:
         self.restarts = 0
         self.not_before: float | None = None
         self._stale_raised: bool = False
+        self._held = False
+        self._halt_escalated = False
 
+        self._restore_restart_budget()
         self._rebuild_exhaustion_latch()
         self._restore_latched_exit_halt()
+
+    def _restore_restart_budget(self) -> None:
+        """Continue the persisted restart budget and backoff after a process restart.
+
+        An unreadable record latches the seat: a restart must not refill a spent budget.
+        """
+        try:
+            node = read_node(self._store, f"restart|{self.seat_id}")
+            if node is None:
+                return
+            crashes = [float(ts) for ts in node["crashes"]]
+            resume_at = node["resume_at"]
+            if resume_at is not None:
+                # Never wait longer than one capped backoff, whatever clock wrote the record.
+                self.not_before = min(float(resume_at), self._clock.now() + BACKOFF_CAP_S + 1.0)
+            self._policy.crashes = crashes
+            self._held = node["phase"] == "held"
+        except Exception as exc:
+            log.error("restart budget restore failed for %s: %s", self.seat_id, exc)
+            self._latch_unreadable_ledger()
+
+    def _record_restart_budget(self) -> None:
+        """Persist the budget: ``held`` until ``resume_at`` after a crash, else ``active``."""
+        try:
+            write_node(
+                self._store,
+                f"restart|{self.seat_id}",
+                "held" if self._held else "active",
+                crashes=self._policy.crashes,
+                resume_at=self.not_before if self._held else None,
+            )
+        except Exception as exc:
+            log.warning("restart budget record failed for %s: %s", self.seat_id, exc)
 
     def _restore_latched_exit_halt(self) -> None:
         """Restore EXIT's protective halt when a rebuilt latch demands it (fail closed)."""
         if self.seat_id == "bot-06-exit" and self._observe_only.is_latched(self.seat_id):
             # A latch rebuilt from the ledger must not leave buys open because the original
             # halt write never landed: restore the protective halt before any seat runs.
-            try:
-                self._append_exit_halt(self._correlation_id)
-            except CorruptState as exc:
-                # Fail closed (INT-02): without recorded genesis equity there is no
-                # safe equity to stamp on the restored halt, so no halt is written
-                # and no zero-equity default is substituted. Treat it like an
-                # unreadable ledger: stay latched observe-only, escalate with the
-                # existing vocabulary, and never propagate out of the constructor.
-                log.error("exit halt rebuild failed for %s: %s", self.seat_id, exc)
-                self._latch_unreadable_ledger()
-                try:
-                    append_escalation(
-                        self._store,
-                        self._clock,
-                        kind=KIND_LEDGER_READ_FAILED,
-                        seat=self.seat_id,
-                        detail=f"{self.seat_id} exit halt not restored: {exc}",
-                        source=self._source,
-                        correlation_id=self._correlation_id,
-                    )
-                except Exception as append_exc:
-                    log.warning("escalation append failed for %s: %s", self.seat_id, append_exc)
+            self._append_exit_halt(self._correlation_id)
 
     def _rebuild_exhaustion_latch(self) -> None:
         """Re-latch an exhausted seat from the ledger after a restart.
@@ -245,6 +262,9 @@ class SeatTask:
         self.cycles += 1
         if outcome == "ok":
             self._stale_raised = False
+            if self._held:
+                self._held = False
+                self._record_restart_budget()
         else:
             self.crashes += 1
             await self._on_crash(ctx)
@@ -270,6 +290,8 @@ class SeatTask:
         if self._policy.record_crash(now):
             self.restarts += 1
             self.not_before = now + self._policy.backoff_s(self._rng, now)
+            self._held = True
+            self._record_restart_budget()
             return
         if self._observe_only.is_latched(self.seat_id):
             # Already latched: the escalation and relay fired once on the rising edge and
@@ -296,7 +318,11 @@ class SeatTask:
     def _append_exit_halt(self, correlation_id: str) -> None:
         """Exit seat unmanaged: HaltSet(reason=manual) via the day idempotency."""
         ts_utc = format_ts_utc(self._clock.now())
-        equity = self._initial_equity()
+        try:
+            equity = self._initial_equity()
+        except CorruptState as exc:
+            self._halt_unwritable(exc)
+            return
         try:
             self._store.append(
                 ts_utc=ts_utc,
@@ -318,6 +344,30 @@ class SeatTask:
             log.debug("exit halt already recorded for %s", ts_utc[:10])
         except Exception as exc:
             log.warning("exit halt append failed: %s", exc)
+
+    def _halt_unwritable(self, exc: CorruptState) -> None:
+        """Fail closed (INT-02) when there is no safe equity to stamp on EXIT's halt.
+
+        No halt is written and no zero-equity default is substituted. The seat stays
+        latched observe-only and escalates once; nothing propagates to the caller.
+        """
+        log.error("exit halt not written for %s: %s", self.seat_id, exc)
+        self._latch_unreadable_ledger()
+        if self._halt_escalated:
+            return
+        try:
+            append_escalation(
+                self._store,
+                self._clock,
+                kind=KIND_LEDGER_READ_FAILED,
+                seat=self.seat_id,
+                detail=f"{self.seat_id} exit halt not restored: {exc}",
+                source=self._source,
+                correlation_id=self._correlation_id,
+            )
+            self._halt_escalated = True
+        except Exception as append_exc:
+            log.warning("escalation append failed for %s: %s", self.seat_id, append_exc)
 
     def _initial_equity(self) -> int:
         """Recorded initial equity; missing or corrupt meta raises, never 0."""

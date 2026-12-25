@@ -14,6 +14,7 @@ import json
 import sqlite3
 import sys
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+from pumpgrok.engine.models import PRICE_SCALE
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.replay.clock import FixtureClock, format_ts_utc
 from pumpgrok.supervisor.recovery import (
@@ -150,7 +152,7 @@ def test_restart_recovery_restores_everything(tmp_path: Path) -> None:
     _seed(store, clock)
     restored = recover(store, clock)
     assert MINT in restored.open_positions
-    assert restored.peaks[MINT] == 100_000_000
+    assert restored.peaks[MINT] == int(Decimal("0.00001") * PRICE_SCALE)
     assert restored.probation == frozenset({"momentum_breakout"})
     assert restored.watch_set == frozenset({MINT})
     assert restored.deadlines[MINT] == clock.now() + 3600.0
@@ -193,6 +195,15 @@ def test_resume_places_no_second_buy_and_no_second_fill(tmp_path: Path) -> None:
     assert decision_recorded(store, MINT, DECISION_ID) is True
     with pytest.raises(DuplicateBuyError):
         assert_no_second_buy(store, MINT, DECISION_ID)
+
+
+def test_missing_equity_with_a_position_fails_closed(tmp_path: Path) -> None:
+    clock = FixtureClock(start=START)
+    store = LedgerStore(str(tmp_path / "ledger.sqlite"))
+    store.set_meta("source", "paper")
+    _seed(store, clock)
+    with pytest.raises(RecoveryError):
+        recover(store, clock)
 
 
 def test_fresh_candidate_has_no_decision_link(tmp_path: Path) -> None:

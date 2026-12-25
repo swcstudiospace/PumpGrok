@@ -30,7 +30,6 @@ from pumpgrok.ledger.export import export_ledger
 from pumpgrok.ledger.reducer import dump_state, initial_state, reduce
 from pumpgrok.replay.clock import format_ts_utc
 from pumpgrok.supervisor.health import write_health_json
-from pumpgrok.supervisor.health_server import shutdown_exit_code
 
 if TYPE_CHECKING:
     from pumpgrok.ledger.store import LedgerStore
@@ -189,6 +188,11 @@ async def shutdown(
         log.warning("shutdown health write failed: %s", exc)
     _notify_stopped(supervisor)
     return shutdown_exit_code(failed)
+
+
+def shutdown_exit_code(failed: bool) -> int:
+    """HOST-06: a failed final snapshot/export/health write exits non-zero."""
+    return 1 if failed else 0
 
 
 def _notify_stopped(supervisor: Supervisor) -> None:
