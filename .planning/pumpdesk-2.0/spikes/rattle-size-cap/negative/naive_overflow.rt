@@ -1,0 +1,59 @@
+//! NEGATIVE EXAMPLE, NOT FOR USE: this file is meant to FAIL verification.
+//! It is src/lib.rt with one deliberate bug, to show that the compiler refuses it.
+//! BUG: computes equity * 200 / 10000 directly, which can overflow a u64.
+//! prove.sh checks it with the same specs/ and proofs/ and expects a refusal.
+
+//! PumpDesk's per-trade size cap, with contracts that the Rattle compiler proves.
+//!
+//! The current desk (Python) caps a buy at 2 percent of equity and lets the order go on
+//! at the capped size: "capped, not rejected" (docs/RISK_POLICY.md, `risk.max_trade_fraction`).
+//! Its rule is `src/pumpgrok/risk/engine/steps.py`, `_step_max_trade_fraction`:
+//!
+//!     cap = int(self._budget.max_trade_fraction * ctx.equity)
+//!     if ctx.final_size > cap:
+//!         ctx.final_size = cap
+//!         ctx.capped = True
+//!
+//! Money is whole lamports (u64), as in the desk. The fraction is fixed here at
+//! 200 basis points (0.02), the value in every config overlay.
+
+#![targets("x86_64-linux")]
+
+/// The cap for this equity: floor(equity * 200 / 10000) lamports, which is what
+/// `int(Decimal("0.02") * equity)` gives for equity ≥ 0.
+///
+/// `equity * 200` can overflow a u64 when equity is above about 9.2e16 lamports, so
+/// the code splits equity into whole blocks of 10000 lamports and a remainder.
+/// Neither part can overflow, and the proof shows that the sum is the exact value.
+#[total]
+pub fn trade_cap(equity_lamports: u64) -> u64
+    ensures { result ≡ specs.trade_cap equity_lamports }
+{
+    // BUG: the textbook formula. It gives the right value, but equity * 200 overflows a u64
+    // for equity above about 9.2e16 lamports, and Rattle does not wrap or check at run time.
+    equity_lamports * 200 / 10000
+}
+
+/// Caps a requested buy at 2 percent of equity. Returns the size to send and whether
+/// it was capped. It never rejects: an over-size request comes back at the cap.
+#[total]
+pub fn cap_trade_size(requested_lamports: u64, equity_lamports: u64) -> (u64, bool)
+    ensures never_above_cap { result.0 ≤ specs.trade_cap equity_lamports }
+    ensures never_above_request { result.0 ≤ requested_lamports }
+    ensures within_cap_unchanged {
+        requested_lamports ≤ specs.trade_cap equity_lamports →
+            (result.0 ≡ requested_lamports) × (result.1 ≡ false)
+    }
+    ensures over_cap_is_capped {
+        specs.trade_cap equity_lamports < requested_lamports →
+            (result.0 ≡ specs.trade_cap equity_lamports) × (result.1 ≡ true)
+    }
+    ensures zero_equity { equity_lamports ≡ 0 → result.0 ≡ 0 }
+{
+    let cap = trade_cap(equity_lamports);
+    if requested_lamports > cap {
+        (cap, true)
+    } else {
+        (requested_lamports, false)
+    }
+}

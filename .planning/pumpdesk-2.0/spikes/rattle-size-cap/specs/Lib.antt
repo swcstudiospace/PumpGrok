@@ -1,0 +1,11 @@
+-- The per-trade size cap of PumpDesk, as plain mathematics over natural numbers.
+-- Nothing here overflows: ℕ has no upper bound. The code in src/lib.rt is proved to
+-- compute exactly these values with 64-bit integers.
+
+from RattleGenerated.Prelude use ℕ, ◌*◌, ◌/◌
+
+-- 2 percent of equity, rounded down to a whole lamport.
+-- The desk computes int(Decimal("0.02") * equity), which for equity ≥ 0 is
+-- floor(equity * 200 / 10000): 200 basis points out of 10000.
+abbrev pub trade_cap : ℕ → ℕ
+trade_cap equity = equity * 200 / 10000

@@ -1,0 +1,44 @@
+{
+  "approved_by": "human:SomeRandmGuyy (2026-12-23 AEDT: chose to have the 11 help wanted starter issues worked on, including #272)",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/pumpdesk-help-272",
+  "claims": [
+    {
+      "claim": "Adds a self-contained sandbox spike in .planning/pumpdesk-2.0/spikes/rattle-size-cap/ for issue #272; nothing outside that folder changes and no desk code changes.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The spike's own check passes: theorem written (exit 0); three negative examples refused at the expected goals; 0 of 240,062 sampled equities differ from the Python rule.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The repository linter exits 0 and gates G-1..G-7 pass on the committed diff.",
+      "evidence_command_index": 2
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "git diff --stat origin/main -- .planning/pumpdesk-2.0/spikes/rattle-size-cap",
+      "exit_code": 0,
+      "note": "new files in the spike folder only"
+    },
+    {
+      "cmd": "cd .planning/pumpdesk-2.0/spikes/rattle-size-cap && ./prove.sh",
+      "exit_code": 0,
+      "note": "theorem written (exit 0); three negative examples refused at the expected goals; 0 of 240,062 sampled equities differ from the Python rule"
+    },
+    {
+      "cmd": "./scripts/check.sh && python3 ci/gates/run_all.py --bot bot-00-chief --base origin/main --receipt .receipts/bot-00-chief/v4-pumpdesk-help-272.json --strict",
+      "exit_code": 0,
+      "note": "linter healthy; G-1..G-7 pass; G-8 needs the project venv and runs in CI."
+    }
+  ],
+  "task": "Issue #272: Rattle spike proving the per-trade size cap",
+  "task_id": "v4-pumpdesk-help-272",
+  "unverified": [
+    "G-8 not run locally; the gates workflow runs it.",
+    "The spike's check is not run by CI; it was run on the maintainer's build machine.",
+    "No whole-program verdict yet; that needs the core library's own theorem.",
+    "The match with the Python rule is tested, not proved."
+  ]
+}
