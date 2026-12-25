@@ -351,11 +351,6 @@ class ExitRules:
         """Count one raised sell; hold and escalate at ``EXIT_HOLD_AFTER`` in a row."""
         try:
             node = read_node(self._store, node_id)
-            if node is not None and node["phase"] == "held" and node.get("resume_at") is None:
-                # An unknown sell is held for a human resume only. A raised
-                # sell must not downgrade that hold to active: the next pass
-                # would resend without a resume and break single-send.
-                return
             failures = int(node.get("failures", 0)) + 1 if node else 1
             if failures < EXIT_HOLD_AFTER:
                 write_node(self._store, node_id, "active", rule=rule, failures=failures)
