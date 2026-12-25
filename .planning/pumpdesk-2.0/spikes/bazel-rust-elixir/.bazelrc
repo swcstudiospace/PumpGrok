@@ -1,0 +1,9 @@
+# Keep Bazel's bazel-* output symlinks out of the repository.
+build --symlink_prefix=/
+# rules_elixir 1.1.0 globs LICENSE* with no allow_empty; Bazel 8+ rejects
+# empty globs by default.
+common --noincompatible_disallow_empty_glob
+# Quiets Elixir's latin1 file-name warning when the action has no UTF-8 locale.
+build --action_env=ELIXIR_ERL_OPTIONS=+fnu
+# Do not write MODULE.bazel.lock (about 75 KB for this spike, not kept; see README.md).
+common --lockfile_mode=off

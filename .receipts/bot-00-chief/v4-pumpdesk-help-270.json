@@ -1,0 +1,43 @@
+{
+  "approved_by": "human:SomeRandmGuyy (2026-12-23 AEDT: chose to have the 11 help wanted starter issues worked on, including #270)",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/pumpdesk-help-270",
+  "claims": [
+    {
+      "claim": "Adds a self-contained sandbox spike in .planning/pumpdesk-2.0/spikes/bazel-rust-elixir/ for issue #270; nothing outside that folder changes and no desk code changes.",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "The spike's own check passes: //elixir/hello:hello_test and //rust/hello:hello_test PASSED; 2 of 2 tests pass.",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "The repository linter exits 0 and gates G-1..G-7 pass on the committed diff.",
+      "evidence_command_index": 2
+    }
+  ],
+  "commands": [
+    {
+      "cmd": "git diff --stat origin/main -- .planning/pumpdesk-2.0/spikes/bazel-rust-elixir",
+      "exit_code": 0,
+      "note": "new files in the spike folder only"
+    },
+    {
+      "cmd": "cd .planning/pumpdesk-2.0/spikes/bazel-rust-elixir && source /data/dev/env.sh && bazel test //...",
+      "exit_code": 0,
+      "note": "//elixir/hello:hello_test and //rust/hello:hello_test PASSED; 2 of 2 tests pass"
+    },
+    {
+      "cmd": "./scripts/check.sh && python3 ci/gates/run_all.py --bot bot-00-chief --base origin/main --receipt .receipts/bot-00-chief/v4-pumpdesk-help-270.json --strict",
+      "exit_code": 0,
+      "note": "linter healthy; G-1..G-7 pass; G-8 needs the project venv and runs in CI."
+    }
+  ],
+  "task": "Issue #270: Bazel spike building and testing Rust and Elixir with one command",
+  "task_id": "v4-pumpdesk-help-270",
+  "unverified": [
+    "G-8 not run locally; the gates workflow runs it.",
+    "The spike's check is not run by CI; it was run on the maintainer's build machine.",
+    "Uses the toolchains installed on the build machine, so it is not hermetic yet (2.0 requirement P2-BLD-03 not met)."
+  ]
+}

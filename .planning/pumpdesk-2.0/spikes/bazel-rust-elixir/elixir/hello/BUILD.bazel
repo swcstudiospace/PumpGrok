@@ -1,0 +1,20 @@
+load("@rules_elixir//:elixir_app.bzl", "elixir_app")
+load("@rules_elixir//:ex_unit_test.bzl", "ex_unit_test")
+
+# Compiles lib/**/*.ex into an OTP application named :hello (target :erlang_app).
+elixir_app(
+    app_name = "hello",
+)
+
+ex_unit_test(
+    name = "hello_test",
+    size = "small",
+    srcs = ["test/hello_test.exs"],
+    env = {
+        # Same settings as the rules_elixir examples; +fnu silences the
+        # latin1 file-name warning in a sandbox with no UTF-8 locale.
+        "ERL_COMPILER_OPTIONS": "deterministic",
+        "ELIXIR_ERL_OPTIONS": "+fnu",
+    },
+    deps = [":erlang_app"],
+)
